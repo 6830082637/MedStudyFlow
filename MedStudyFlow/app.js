@@ -685,8 +685,10 @@
       return '<article class="study-set-card exam-set-card"><div class="study-set-card-top"><div><span class="study-set-subject">' +
         escapeHTML(set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา') + '</span><h3>' + escapeHTML(set.title) +
         '</h3><p>' + set.questions.length + ' ข้อสอบ · โจทย์แต่ละข้อมีชนิดและเฉลยกำหนดไว้เอง</p></div><span class="study-set-count">✎ ' + set.questions.length +
-        '</span></div><div class="exam-type-list">' + labels + '</div><div class="study-set-actions">' +
-        '<button type="button" class="btn btn-primary btn-small" data-action="exam-set-start" data-id="' + escapeHTML(set.id) + '">เริ่มทำข้อสอบ →</button>' +
+        '</span></div><div class="exam-type-list">' + labels + '</div><div class="exam-set-launch-actions">' +
+        '<button type="button" class="btn btn-outline btn-small" data-action="exam-set-start" data-id="' + escapeHTML(set.id) + '">โหมดฝึก · เฉลยทันที</button>' +
+        '<label class="exam-time-control"><span>เวลาสอบ</span><select data-exam-time aria-label="เลือกเวลาสอบ"><option value="5">5 นาที</option><option value="10">10 นาที</option><option value="15">15 นาที</option><option value="20">20 นาที</option><option value="30" selected>30 นาที</option><option value="45">45 นาที</option><option value="60">60 นาที</option></select></label>' +
+        '<button type="button" class="btn btn-primary btn-small" data-action="exam-set-start-timed" data-id="' + escapeHTML(set.id) + '">เริ่มสอบจับเวลา →</button>' +
         '<button type="button" class="text-button danger-text" data-action="exam-set-delete" data-id="' + escapeHTML(set.id) + '">ลบชุดข้อสอบ</button></div></article>';
     }).join('') : '<div class="study-empty"><div class="study-empty-icon">✎</div><b>ยังไม่มีชุดข้อสอบ</b><p>วางโจทย์ที่ระบุประเภทและเฉลยตามรูปแบบด้านล่าง เพื่อสร้างข้อสอบจริง</p></div>';
 
@@ -882,20 +884,65 @@
     toast('บันทึกชุดข้อสอบแล้ว · ' + count + ' ข้อ');
   }
 
-  function startExamSet(setId) {
+
+  function clearExamTimer() {
+    if (activeExamSession?.timerId) {
+      clearInterval(activeExamSession.timerId);
+      activeExamSession.timerId = null;
+    }
+  }
+
+  function formatExamTime(seconds) {
+    const safe = Math.max(0, Number(seconds) || 0);
+    const minutes = Math.floor(safe / 60);
+    const remainder = safe % 60;
+    return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
+  }
+
+  function updateExamCountdown() {
+    const session = activeExamSession;
+    if (!session || session.mode !== 'timed' || session.finished) return;
+    const remaining = Math.max(0, Math.ceil((session.deadlineAt - Date.now()) / 1000));
+    session.remainingSeconds = remaining;
+    const display = $('#examCountdown');
+    if (display) {
+      display.textContent = formatExamTime(remaining);
+      display.classList.toggle('is-urgent', remaining <= 60);
+    }
+    if (remaining <= 0) finishTimedExam('time-up');
+  }
+
+  function startExamTimer() {
+    clearExamTimer();
+    updateExamCountdown();
+    const session = activeExamSession;
+    if (session && session.mode === 'timed' && !session.finished) {
+      session.timerId = window.setInterval(updateExamCountdown, 1000);
+    }
+  }
+
+  function startExamSet(setId, mode = 'practice', durationMinutes = 30) {
     const set = getExamSets().find((item) => item.id === setId);
     if (!set || !set.questions.length) { toast('ไม่พบชุดข้อสอบนี้'); return; }
+    clearExamTimer();
+    const isTimed = mode === 'timed';
+    const minutes = Math.max(1, Math.min(180, Number(durationMinutes) || 30));
     activeExamSession = {
       setId: set.id, title: set.title, subjectId: set.subjectId,
       questions: shuffleStudyItems(set.questions), index: 0,
-      answered: false, currentResult: null, results: [], finished: false
+      answered: false, currentResult: null, results: [], finished: false,
+      mode: isTimed ? 'timed' : 'practice',
+      durationMinutes: isTimed ? minutes : null,
+      deadlineAt: isTimed ? Date.now() + minutes * 60000 : null,
+      remainingSeconds: isTimed ? minutes * 60 : null,
+      timerId: null
     };
     activeStudySession = null;
     activeQuiz = null;
     render();
+    if (isTimed) startExamTimer();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-
   function matchingDataForQuestion(question) {
     try {
       const data = JSON.parse(Array.isArray(question.options) ? question.options[0] : '');
@@ -904,17 +951,20 @@
     } catch (error) { return null; }
   }
 
-  function examAnswerForm(question) {
+
+  function examAnswerForm(question, namePrefix = '') {
     const meta = getExamQuestionMeta(question);
     if (!meta) return '<p class="field-hint">ไม่พบประเภทของข้อสอบนี้</p>';
+    const answerName = namePrefix ? namePrefix + '-answer' : 'examAnswer';
+    const matchName = (leftId) => namePrefix ? namePrefix + '-match-' + leftId : 'match-' + leftId;
     if (meta.type === 'MCQ') {
       return '<div class="study-answer-options">' + question.options.map((option, index) =>
-        '<label class="study-answer-option"><input type="radio" name="examAnswer" value="' + index + '" required><span>' +
+        '<label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="' + index + '" required><span>' +
         String.fromCharCode(65 + index) + '. ' + escapeHTML(option) + '</span></label>').join('') + '</div>';
     }
     if (meta.type === 'TRUE_FALSE') {
-      return '<div class="study-answer-options"><label class="study-answer-option"><input type="radio" name="examAnswer" value="1" required><span>TRUE / ถูก</span></label>' +
-        '<label class="study-answer-option"><input type="radio" name="examAnswer" value="0" required><span>FALSE / ผิด</span></label></div>';
+      return '<div class="study-answer-options"><label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="1" required><span>TRUE / ถูก</span></label>' +
+        '<label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="0" required><span>FALSE / ผิด</span></label></div>';
     }
     if (meta.type === 'MATCHING') {
       const data = matchingDataForQuestion(question);
@@ -922,9 +972,30 @@
       const options = '<option value="">เลือกคำตอบ</option>' + data.right.map((right) =>
         '<option value="' + escapeHTML(right.id) + '">' + escapeHTML(right.id + ': ' + right.text) + '</option>').join('');
       return '<div class="exam-matching-answer">' + data.left.map((left) =>
-        '<label><span>' + escapeHTML(left.id + ': ' + left.text) + '</span><select name="match-' + escapeHTML(left.id) + '" required>' + options + '</select></label>').join('') + '</div>';
+        '<label><span>' + escapeHTML(left.id + ': ' + left.text) + '</span><select name="' + escapeHTML(matchName(left.id)) + '" required>' + options + '</select></label>').join('') + '</div>';
     }
-    return '<label class="exam-short-answer">คำตอบของคุณ<textarea name="examAnswer" rows="3" required placeholder="พิมพ์คำตอบที่นี่"></textarea></label>';
+    return '<label class="exam-short-answer">คำตอบของคุณ<textarea name="' + escapeHTML(answerName) + '" rows="3" required placeholder="พิมพ์คำตอบที่นี่"></textarea></label>';
+  }
+
+  function formatExamSelectedAnswer(question, selected) {
+    if (selected === null || selected === undefined || selected === '') return 'ไม่ได้ตอบ';
+    const meta = getExamQuestionMeta(question);
+    if (!meta) return String(selected);
+    if (meta.type === 'MCQ') {
+      const index = Number(selected);
+      return Number.isInteger(index) && question.options[index] !== undefined
+        ? String.fromCharCode(65 + index) + '. ' + question.options[index] : 'ไม่ได้ตอบ';
+    }
+    if (meta.type === 'TRUE_FALSE') return Number(selected) === 1 ? 'TRUE / ถูก' : 'FALSE / ผิด';
+    if (meta.type === 'MATCHING') {
+      const data = matchingDataForQuestion(question);
+      if (!data || typeof selected !== 'object') return 'ไม่ได้ตอบครบทุกคู่';
+      return data.left.map((left) => {
+        const right = data.right.find((entry) => entry.id === selected[left.id]);
+        return left.id + ': ' + left.text + ' → ' + (right ? right.id + ': ' + right.text : 'ไม่ได้เลือก');
+      }).join(' · ');
+    }
+    return String(selected);
   }
 
   function renderExamFeedback(question, result) {
@@ -939,8 +1010,12 @@
         return left.text + ' → ' + (right ? right.text : data.pairs[left.id]);
       }).join(' · ') : 'ตรวจสอบข้อมูลจับคู่';
     } else correctText = (question.options || []).join(' / ');
+    const status = result.unanswered ? 'ยังไม่ได้ตอบ' : (result.correct ? '✓ ตอบถูกต้อง' : '✕ ยังไม่ถูกต้อง');
+    const selectedText = result.showSelected
+      ? '<p>คำตอบของคุณ: ' + escapeHTML(formatExamSelectedAnswer(question, result.selected)) + '</p>'
+      : '';
     return '<div class="study-answer-feedback ' + (result.correct ? 'is-correct' : 'is-wrong') + '"><b>' +
-      (result.correct ? '✓ ตอบถูกต้อง' : '✕ ยังไม่ถูกต้อง') + '</b><p>เฉลย: ' + escapeHTML(correctText) +
+      status + '</b>' + selectedText + '<p>เฉลย: ' + escapeHTML(correctText) +
       '</p>' + (question.explanation ? '<div class="explanation-box">' + escapeHTML(question.explanation) + '</div>' : '') + '</div>';
   }
 
@@ -952,9 +1027,10 @@
       return { questionId: entry.question.id, topic: meta?.title || session.title, correct: entry.correct };
     });
     const score = details.filter((detail) => detail.correct).length;
-    const total = details.length;
+    const total = session.questions.length || details.length;
     const result = {
-      id: uid(), title: session.title + ' · ข้อสอบรวม',
+      id: uid(),
+      title: session.title + (session.mode === 'timed' ? ' · สอบจับเวลา' : ' · โหมดฝึก'),
       subject: session.subjectId ? subjectName(session.subjectId) : 'ทุกวิชา',
       score, total, percent: total ? Math.round(score / total * 100) : 0,
       createdAt: Date.now(), details
@@ -963,24 +1039,63 @@
     saveState();
     session.result = result;
     session.finished = true;
+    clearExamTimer();
   }
 
   function renderExamSessionResult() {
     const session = activeExamSession;
     const result = session?.result;
     if (!session || !result) return '';
+    const isTimed = session.mode === 'timed';
+    const finishText = session.finishReason === 'time-up'
+      ? 'หมดเวลา ระบบส่งคำตอบที่มีให้อัตโนมัติแล้ว ข้อที่ไม่ได้ตอบนับเป็นข้อไม่ถูกต้อง'
+      : 'ส่งข้อสอบเรียบร้อยแล้ว ตรวจสอบคะแนนและเฉลยได้ด้านล่าง';
+    const review = isTimed
+      ? '<section class="panel exam-timed-review"><div class="panel-heading"><div><h3>เฉลยและคำอธิบายทุกข้อ</h3><p>คำตอบที่เว้นไว้จะนับเป็นข้อไม่ถูกต้อง</p></div></div><div class="exam-review-list">' +
+        session.results.map((entry, index) => {
+          const meta = getExamQuestionMeta(entry.question);
+          return '<article class="exam-review-item"><div class="exam-review-heading"><b>' + (index + 1) + '. ' +
+            escapeHTML(entry.question.prompt) + '</b><span class="exam-type-pill type-' + String(meta?.type || '').toLowerCase() + '">' +
+            escapeHTML(EXAM_TYPE_LABELS[meta?.type] || 'ข้อสอบ') + '</span></div>' +
+            renderExamFeedback(entry.question, { correct: entry.correct, selected: entry.selected, unanswered: entry.answered === false, showSelected: true }) +
+            '</article>';
+        }).join('') + '</div></section>'
+      : '';
     return '<div class="page-heading"><div><div class="eyebrow">EXAM RESULT</div><h1>ผลการทำข้อสอบ</h1><p class="muted">' +
       escapeHTML(session.title) + '</p></div></div><section class="panel study-result-panel"><div class="study-result-ring"><strong>' +
       result.percent + '%</strong><span>คะแนน</span></div><div><h2>' + result.score + ' จาก ' + result.total + ' ข้อ</h2>' +
-      '<p>ระบบบันทึกผลไว้ในประวัติและ Learning Analytics แล้ว</p></div></section><div class="study-result-actions">' +
-      '<button class="btn btn-outline" data-action="exam-session-restart">ทำชุดนี้อีกครั้ง</button>' +
+      '<p>' + (isTimed ? escapeHTML(finishText) : 'ระบบบันทึกผลไว้ในประวัติและ Learning Analytics แล้ว') + '</p></div></section>' +
+      review + '<div class="study-result-actions"><button class="btn btn-outline" data-action="exam-session-restart">ทำชุดนี้อีกครั้ง</button>' +
       '<button class="btn btn-primary" data-action="exam-session-exit">กลับไปหน้าข้อสอบ</button></div>';
+  }
+
+  function renderTimedExamSession() {
+    const session = activeExamSession;
+    if (!session) return '';
+    const questions = session.questions.map((question, index) => {
+      const meta = getExamQuestionMeta(question);
+      if (!meta) return '';
+      const prefix = 'exam-' + question.id;
+      return '<section class="panel exam-timed-question"><div class="exam-timed-question-top"><span>ข้อ ' +
+        (index + 1) + ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' +
+        meta.type.toLowerCase() + '">' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' +
+        escapeHTML(question.prompt) + '</h2>' + examAnswerForm(question, prefix) + '</section>';
+    }).join('');
+    return '<div class="page-heading exam-page-heading"><div><div class="eyebrow">TIMED EXAM</div><h1>' +
+      escapeHTML(session.title) + '</h1><p class="muted">ตอบให้ครบทุกข้อก่อนส่ง ระบบจะยังไม่เปิดเฉลยระหว่างทำข้อสอบ</p></div>' +
+      '<div class="exam-header-actions"><div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' +
+      formatExamTime(session.remainingSeconds) + '</div><button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากข้อสอบ</button></div></div>' +
+      '<div class="exam-timed-notice">เมื่อกดส่งข้อสอบหรือหมดเวลา ระบบจะแสดงคะแนน เฉลย และคำอธิบายทุกข้อ</div>' +
+      '<form id="timedExamForm"><div class="exam-timed-question-list">' + questions +
+      '</div><div class="exam-timed-submit"><p>จำนวนข้อสอบทั้งหมด ' + session.questions.length + ' ข้อ</p>' +
+      '<button type="submit" class="btn btn-primary">ส่งข้อสอบและดูคะแนน →</button></div></form>';
   }
 
   function renderExamSession() {
     const session = activeExamSession;
     if (!session) return '';
     if (session.finished) return renderExamSessionResult();
+    if (session.mode === 'timed') return renderTimedExamSession();
     const question = session.questions[session.index];
     if (!question) return '';
     const meta = getExamQuestionMeta(question);
@@ -989,8 +1104,8 @@
     const content = session.answered ? feedback : '<form id="examAnswerForm" class="panel study-answer-form">' +
       examAnswerForm(question) + '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button></form>';
     return '<div class="page-heading"><div><div class="eyebrow">TYPED EXAM · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) +
-      '</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">ข้อสอบแต่ละข้อใช้รูปแบบที่กำหนดไว้โดยตรง ไม่มีการสร้างตัวเลือกจาก Flashcards</p></div>' +
-      '<button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากข้อสอบ</button></div>' +
+      '</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">โหมดฝึก: ตรวจคำตอบและดูเฉลยได้ทันทีหลังตอบแต่ละข้อ</p></div>' +
+      '<button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากโหมดฝึก</button></div>' +
       '<div class="study-session-progress"><span>ข้อ ' + (session.index + 1) + ' / ' + session.questions.length +
       '</span><span>ตอบถูก ' + session.results.filter((entry) => entry.correct).length + ' ข้อ</span></div>' +
       '<section class="panel study-question-panel"><span class="study-question-type">' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) +
@@ -999,45 +1114,74 @@
         (session.index === session.questions.length - 1 ? 'ดูผลคะแนน' : 'ข้อถัดไป →') + '</button></div>' : '');
   }
 
+  function gradeExamQuestion(question, formData, namePrefix = '') {
+    const meta = getExamQuestionMeta(question);
+    const answerName = namePrefix ? namePrefix + '-answer' : 'examAnswer';
+    if (!meta) return { correct: false, selected: null, answered: false };
+    if (meta.type === 'MCQ') {
+      const raw = String(formData.get(answerName) || '');
+      if (!raw) return { correct: false, selected: null, answered: false };
+      const selected = Number(raw);
+      const answered = Number.isInteger(selected) && selected >= 0 && selected < question.options.length;
+      return { correct: answered && selected === Number(question.answer), selected, answered };
+    }
+    if (meta.type === 'TRUE_FALSE') {
+      const raw = String(formData.get(answerName) || '');
+      if (raw !== '0' && raw !== '1') return { correct: false, selected: null, answered: false };
+      const selected = Number(raw);
+      return { correct: selected === Number(question.answer), selected, answered: true };
+    }
+    if (meta.type === 'MATCHING') {
+      const data = matchingDataForQuestion(question);
+      if (!data) return { correct: false, selected: null, answered: false };
+      const selected = {};
+      data.left.forEach((left) => {
+        const fieldName = namePrefix ? namePrefix + '-match-' + left.id : 'match-' + left.id;
+        selected[left.id] = String(formData.get(fieldName) || '');
+      });
+      const answered = data.left.every((left) => Boolean(selected[left.id]));
+      return {
+        correct: answered && data.left.every((left) => selected[left.id] === data.pairs[left.id]),
+        selected, answered
+      };
+    }
+    const raw = String(formData.get(answerName) || '').trim();
+    if (!raw) return { correct: false, selected: null, answered: false };
+    const accepted = Array.isArray(question.options) ? question.options : [];
+    return {
+      correct: accepted.some((answer) => normalizeStudyAnswer(answer) === normalizeStudyAnswer(raw)),
+      selected: raw, answered: true
+    };
+  }
+
+  function finishTimedExam(reason = 'submitted', formData = null) {
+    const session = activeExamSession;
+    if (!session || session.mode !== 'timed' || session.finished) return;
+    const form = $('#timedExamForm');
+    const responses = formData || (form ? new FormData(form) : new FormData());
+    session.results = session.questions.map((question) => {
+      const graded = gradeExamQuestion(question, responses, 'exam-' + question.id);
+      return { question, correct: graded.correct, selected: graded.selected, answered: graded.answered };
+    });
+    session.finishReason = reason;
+    saveExamSessionResult();
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (reason === 'time-up') toast('หมดเวลาแล้ว ระบบส่งข้อสอบและบันทึกคะแนนให้อัตโนมัติ');
+  }
+
   function submitExamAnswer(formData) {
     const session = activeExamSession;
-    if (!session || session.answered || session.finished) return;
+    if (!session || session.mode === 'timed' || session.answered || session.finished) return;
     const question = session.questions[session.index];
-    const meta = getExamQuestionMeta(question);
-    if (!meta) return;
-    let correct = false;
-    let selected = '';
-    if (meta.type === 'MCQ') {
-      const raw = String(formData.get('examAnswer') || '');
-      if (!raw) { toast('กรุณาเลือกคำตอบ'); return; }
-      selected = Number(raw);
-      correct = Number.isInteger(selected) && selected === Number(question.answer);
-    } else if (meta.type === 'TRUE_FALSE') {
-      const raw = String(formData.get('examAnswer') || '');
-      if (!raw) { toast('กรุณาเลือก TRUE หรือ FALSE'); return; }
-      selected = Number(raw);
-      correct = selected === Number(question.answer);
-    } else if (meta.type === 'MATCHING') {
-      const data = matchingDataForQuestion(question);
-      if (!data) { toast('ข้อมูลจับคู่ไม่สมบูรณ์'); return; }
-      const submitted = {};
-      data.left.forEach((left) => { submitted[left.id] = String(formData.get('match-' + left.id) || ''); });
-      if (Object.values(submitted).some((value) => !value)) { toast('กรุณาจับคู่ให้ครบทุกข้อ'); return; }
-      selected = submitted;
-      correct = data.left.every((left) => submitted[left.id] === data.pairs[left.id]);
-    } else {
-      const raw = String(formData.get('examAnswer') || '').trim();
-      if (!raw) { toast('กรุณาพิมพ์คำตอบ'); return; }
-      selected = raw;
-      const accepted = Array.isArray(question.options) ? question.options : [];
-      correct = accepted.some((answer) => normalizeStudyAnswer(answer) === normalizeStudyAnswer(raw));
-    }
-    session.currentResult = { correct, selected };
-    session.results.push({ question, correct, selected });
+    if (!question) return;
+    const result = gradeExamQuestion(question, formData);
+    if (!result.answered) { toast('กรุณาตอบคำถามก่อนตรวจคำตอบ'); return; }
+    session.currentResult = result;
+    session.results.push({ question, correct: result.correct, selected: result.selected, answered: true });
     session.answered = true;
     render();
   }
-
   function handleStudyMatching(action, cardId) {
     const session = activeStudySession;
     if (!session || session.mode !== 'matching' || session.matchedIds.includes(cardId)) return;
@@ -1421,6 +1565,9 @@
   // Global navigation and event delegation.
   $$('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
   $('#mobileMenu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && activeExamSession?.mode === 'timed') updateExamCountdown();
+  });
   $('#pageContent').addEventListener('click', (event) => {
     const goButton = event.target.closest('[data-go]');
     if (goButton) { goTo(goButton.dataset.go); return; }
@@ -1500,7 +1647,11 @@
     } else if (action === 'exam-set-save') {
       saveExamSetDraft();
     } else if (action === 'exam-set-start') {
-      startExamSet(id);
+      startExamSet(id, 'practice');
+    } else if (action === 'exam-set-start-timed') {
+      const setCard = actionButton.closest('.exam-set-card');
+      const duration = Number(setCard?.querySelector('[data-exam-time]')?.value || 30);
+      startExamSet(id, 'timed', duration);
     } else if (action === 'exam-set-delete') {
       if (confirm('ต้องการลบชุดข้อสอบและทุกข้อในชุดนี้หรือไม่?')) {
         state.questions = state.questions.filter((question) => getExamQuestionMeta(question)?.id !== id);
@@ -1508,7 +1659,7 @@
       }
     } else if (action === 'exam-session-exit') {
       if (confirm('ต้องการออกจากชุดข้อสอบนี้หรือไม่? ผลการทำที่ยังไม่จบจะไม่ถูกบันทึก')) {
-        activeExamSession = null; render();
+        clearExamTimer(); activeExamSession = null; render();
       }
     } else if (action === 'exam-session-next') {
       if (activeExamSession) {
@@ -1517,7 +1668,7 @@
         render();
       }
     } else if (action === 'exam-session-restart') {
-      if (activeExamSession) startExamSet(activeExamSession.setId);
+      if (activeExamSession) startExamSet(activeExamSession.setId, activeExamSession.mode, activeExamSession.durationMinutes || 30);
     } else if (action === 'study-match-term' || action === 'study-match-definition') {
       handleStudyMatching(action, id);
     } else if (action === 'pdf-extract') {
@@ -1568,7 +1719,7 @@
       if (confirm('ต้องการออกจากแบบทดสอบหรือไม่? คำตอบที่เลือกจะไม่ถูกบันทึก')) { activeQuiz = null; render(); }
     } else if (action === 'clear-data') {
       if (confirm('ยืนยันล้างรายวิชา งาน ข้อสอบ และประวัติทั้งหมดหรือไม่? แนะนำให้ Export ก่อน')) {
-        state = structuredClone(defaultState); activeStudySession = null; studySetDraft = null; activeExamSession = null; examSetDraft = null; saveState(); goTo('dashboard'); toast('ล้างข้อมูลแล้ว');
+        clearExamTimer(); state = structuredClone(defaultState); activeStudySession = null; studySetDraft = null; activeExamSession = null; examSetDraft = null; saveState(); goTo('dashboard'); toast('ล้างข้อมูลแล้ว');
       }
     }
   });
@@ -1606,6 +1757,8 @@
       }
     } else if (form.id === 'examAnswerForm') {
       submitExamAnswer(data);
+    } else if (form.id === 'timedExamForm') {
+      finishTimedExam('submitted', data);
     } else if (form.id === 'studyModeAnswerForm' || form.id === 'studyShortAnswerForm') {
       const session = activeStudySession;
       if (!session || session.mode === 'flashcards' || session.mode === 'matching') return;
@@ -1855,7 +2008,6 @@
 
   function renderQuizGen() {
     if (activeExamSession) return renderExamSession();
-    if (activeExamSession) return renderExamSession();
     if (activeStudySession) return renderStudySession();
     if (activeQuiz) return renderLegacyQuizGen();
     return renderNewQuizGen();
@@ -1878,6 +2030,7 @@
       activeQuiz = null;
       activeStudySession = null;
       studySetDraft = null;
+      clearExamTimer();
       activeExamSession = null;
       examSetDraft = null;
       render();
