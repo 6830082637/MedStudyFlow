@@ -16,7 +16,9 @@
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   let session = null;
   let loadedUserId = null;
+  let initializingUserId = null;
   let baseline = null;
+  let syncPaused = false;
   let syncing = false;
   let queued = false;
   let syncTimer = null;
@@ -189,9 +191,15 @@
       }
     }
   }
-  async function syncNow() {
+  async function syncNow(force = false) {
     if (!session) { showMessage('กรุณาเข้าสู่ระบบก่อนซิงก์ข้อมูล', true); return; }
+    if (syncPaused && !force) {
+      statusLine.textContent = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
+      return;
+    }
     if (syncing) { queued = true; return; }
+    const wasPaused = syncPaused;
+    syncPaused = false;
     syncing = true;
     refreshModal();
     try {
@@ -200,10 +208,13 @@
         await applyChanges(bridge.getState());
         baseline = await readCloud();
         bridge.replaceState(baseline);
-        statusLine.textContent = 'ซิงก์สำเร็จ · ' + new Date().toLocaleTimeString('th-TH');
       } while (queued);
+      localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+      statusLine.textContent = 'ซิงก์สำเร็จ · ' + new Date().toLocaleTimeString('th-TH');
       showMessage('ซิงก์ข้อมูลสำเร็จแล้ว');
     } catch (error) {
+      syncPaused = wasPaused;
+      if (syncPaused) localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
       console.error(error);
       statusLine.textContent = 'ซิงก์ไม่สำเร็จ';
       showMessage(error.message || 'เกิดข้อผิดพลาดในการซิงก์', true);
@@ -213,7 +224,7 @@
     }
   }
   function scheduleSync() {
-    if (!session || baseline === null) return;
+    if (!session || baseline === null || syncPaused) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => syncNow(), 650);
   }
@@ -221,56 +232,98 @@
     session = nextSession;
     if (!session) {
       loadedUserId = null;
+      initializingUserId = null;
       baseline = null;
+      syncPaused = false;
       refreshModal();
       return;
     }
     const userId = session.user.id;
     if (loadedUserId === userId && baseline !== null) { refreshModal(); return; }
+    if (initializingUserId === userId) return;
+    initializingUserId = userId;
     loadedUserId = userId;
     statusLine.textContent = 'กำลังโหลดข้อมูลจาก Cloud...';
     refreshModal();
+
     try {
-      const localOriginal = bridge.getState();
-      try { localStorage.setItem('medstudyflow-local-backup-' + userId, JSON.stringify(localOriginal)); }
-      catch (backupError) { console.warn('Could not create local backup:', backupError); }
+      // Keep each account's local backup separate to avoid offering one user's data to another account.
+      const previousUserId = localStorage.getItem('medstudyflow-cloud-last-user');
+      const accountChanged = Boolean(previousUserId && previousUserId !== userId);
+      let localOriginal;
+      if (accountChanged) {
+        try {
+          localOriginal = JSON.parse(localStorage.getItem('medstudyflow-local-backup-' + userId) || 'null') || clone(EMPTY);
+        } catch (backupError) {
+          console.warn('Could not read account-specific local backup:', backupError);
+          localOriginal = clone(EMPTY);
+        }
+        bridge.replaceState(localOriginal);
+      } else {
+        localOriginal = bridge.getState();
+      }
+      if (hasData(localOriginal)) {
+        try { localStorage.setItem('medstudyflow-local-backup-' + userId, JSON.stringify(localOriginal)); }
+        catch (backupError) { console.warn('Could not create local backup:', backupError); }
+      }
+
       const local = normalizeIds(localOriginal);
       const cloudState = await readCloud();
       baseline = cloudState;
-
       const markerKey = 'medstudyflow-cloud-initialized-' + userId;
+      const pausedKey = 'medstudyflow-cloud-sync-paused-' + userId;
       const initialized = localStorage.getItem(markerKey) === '1';
-      if (!initialized && hasData(local)) {
+      const previouslyPaused = localStorage.getItem(pausedKey) === '1';
+
+      if (initialized && previouslyPaused && hasData(local)) {
+        // The user previously chose not to upload local data. Keep it local until they press Sync Now.
+        syncPaused = true;
+        bridge.replaceState(local);
+        statusLine.textContent = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
+      } else if (initialized) {
+        syncPaused = false;
+        bridge.replaceState(cloudState);
+      } else if (hasData(local)) {
         if (hasData(cloudState)) {
-          const merge = window.confirm('พบข้อมูลทั้งในเครื่องนี้และ Cloud ต้องการรวมข้อมูลในเครื่องเข้ากับ Cloud หรือไม่?\\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากเครื่องนี้)\\nกด Cancel เพื่อใช้ข้อมูลจาก Cloud อย่างเดียว');
-          if (merge) {
+          const shouldMerge = window.confirm('พบข้อมูลทั้งในเครื่องนี้และ Cloud ต้องการรวมข้อมูลในเครื่องเข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากเครื่องนี้)\nกด Cancel เพื่อใช้ข้อมูลจาก Cloud อย่างเดียว');
+          if (shouldMerge) {
             bridge.replaceState(mergeStates(cloudState, local));
-            await syncNow();
-            localStorage.setItem(markerKey, '1');
+            await syncNow(true);
           } else {
             bridge.replaceState(cloudState);
-            localStorage.setItem(markerKey, '1');
           }
+          localStorage.setItem(markerKey, '1');
         } else {
-          const upload = window.confirm('พบข้อมูลเดิมในเครื่อง ต้องการสำรองและนำข้อมูลเหล่านี้ขึ้น Supabase Cloud หรือไม่?');
-          if (upload) {
+          const shouldUpload = window.confirm('พบข้อมูลเดิมในเครื่อง ต้องการสำรองและนำข้อมูลเหล่านี้ขึ้น Supabase Cloud หรือไม่?');
+          if (shouldUpload) {
             bridge.replaceState(local);
-            await syncNow();
+            await syncNow(true);
             localStorage.setItem(markerKey, '1');
           } else {
-            showMessage('เก็บข้อมูลเดิมไว้ในเครื่องแล้ว คุณสามารถกดซิงก์ภายหลังได้');
+            syncPaused = true;
+            localStorage.setItem(pausedKey, '1');
+            bridge.replaceState(local);
+            showMessage('เก็บข้อมูลเดิมไว้ในเครื่องแล้ว ยังไม่อัปโหลดขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด');
+            localStorage.setItem(markerKey, '1');
           }
         }
       } else {
+        syncPaused = false;
         bridge.replaceState(cloudState);
         localStorage.setItem(markerKey, '1');
+        localStorage.removeItem(pausedKey);
       }
+
+      localStorage.setItem('medstudyflow-cloud-last-user', userId);
       statusLine.textContent = 'เชื่อมต่อบัญชีแล้ว · ' + new Date().toLocaleTimeString('th-TH');
+      if (syncPaused) statusLine.textContent = 'เก็บข้อมูลไว้ในเครื่อง ยังไม่ซิงก์ขึ้น Cloud';
       refreshModal();
     } catch (error) {
       console.error(error);
       statusLine.textContent = 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ';
       showMessage(error.message || 'ไม่สามารถโหลดข้อมูลจาก Supabase ได้', true);
+    } finally {
+      if (initializingUserId === userId) initializingUserId = null;
     }
   }
 
@@ -278,11 +331,17 @@
   accountButton.addEventListener('click', showModal);
   $('#cloudClose').addEventListener('click', () => { modal.hidden = true; });
   modal.addEventListener('click', (event) => { if (event.target === modal) modal.hidden = true; });
-  $('#cloudSyncNow').addEventListener('click', syncNow);
+  $('#cloudSyncNow').addEventListener('click', () => syncNow(true));
   $('#cloudLogout').addEventListener('click', async () => {
+    try {
+      if (session) localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(bridge.getState()));
+    } catch (backupError) {
+      showMessage('สำรองข้อมูลก่อนออกจากระบบไม่สำเร็จ: ' + backupError.message, true);
+      return;
+    }
     const { error } = await client.auth.signOut();
     if (error) showMessage('ออกจากระบบไม่สำเร็จ: ' + error.message, true);
-    else showMessage('ออกจากระบบแล้ว ข้อมูลที่เก็บในเครื่องยังคงอยู่');
+    else showMessage('ออกจากระบบแล้ว ข้อมูลสำรองของบัญชีนี้ยังคงอยู่ในเบราว์เซอร์');
   });
   authForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -308,7 +367,7 @@
     }
     $('#cloudSignup').disabled = true;
     try {
-      const { data, error } = await client.auth.signUp({ email, password });
+      const { data, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
       if (error) throw error;
       if (data.session) showMessage('สร้างบัญชีสำเร็จ กำลังเชื่อมต่อ Cloud...');
       else showMessage('ส่งอีเมลยืนยันแล้ว กรุณายืนยันอีเมลก่อนเข้าสู่ระบบ');
