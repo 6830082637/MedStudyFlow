@@ -509,6 +509,7 @@
       return;
     }
     if (mode === 'matching' && cards.length < 2) { toast('โหมดจับคู่ต้องมีอย่างน้อย 2 บัตร'); return; }
+    if (mode === 'matching' && new Set(cards.map((card) => normalizeStudyAnswer(card.explanation))).size !== cards.length) { toast('โหมดจับคู่ต้องมีคำตอบที่ไม่ซ้ำกัน เพื่อให้เลือกคู่ได้ชัดเจน'); return; }
     let items = [];
     if (mode === 'multiple_choice') {
       items = shuffleStudyItems(cards).map((card) => {
@@ -1060,7 +1061,7 @@
     } else if (action === 'study-set-start') {
       startStudyMode(id, actionButton.dataset.mode || 'flashcards');
     } else if (action === 'study-set-start-quiz') {
-      const selector = document.querySelector('[data-study-mode-select="' + CSS.escape(id) + '"]');
+      const selector = [...document.querySelectorAll('[data-study-mode-select]')].find((element) => element.dataset.studyModeSelect === id);
       startStudyMode(id, selector?.value || 'multiple_choice');
     } else if (action === 'study-card-flip') {
       if (activeStudySession?.mode === 'flashcards') { activeStudySession.flipped = !activeStudySession.flipped; render(); }
@@ -1256,6 +1257,7 @@
   });
 
   $('#pageContent').addEventListener('input', (event) => {
+    if (studySetDraft && event.target.id === 'studySetTitle') studySetDraft.title = event.target.value;
     const studyField = event.target.dataset.studyDraftField;
     const studyIndex = Number(event.target.dataset.studyIndex);
     if (studyField && studySetDraft && Number.isInteger(studyIndex) && studySetDraft.cards[studyIndex]) {
@@ -1273,6 +1275,7 @@
   });
 
   $('#pageContent').addEventListener('change', (event) => {
+    if (studySetDraft && event.target.id === 'studySetSubject') studySetDraft.subjectId = event.target.value;
     const field = event.target.dataset.pdfField;
     const index = Number(event.target.dataset.pdfIndex);
     if (field && Number.isInteger(index) && pdfDraftQuestions[index]) {
