@@ -41,3 +41,15 @@
 - `styles.css` — รูปแบบหน้าจอและ responsive design
 - `app.js` — ฟังก์ชันและการจัดเก็บข้อมูล
 - `manifest.json`, `sw.js` — ข้อมูล PWA และ offline cache
+
+
+## Cloud Sync (Supabase)
+
+- `supabase-config.js` contains the Supabase Project URL and a publishable browser key. Publishable keys are intended for frontend use and must be protected by the configured Row Level Security (RLS) policies.
+- Never put a Supabase secret key, service-role key, or database password in frontend files or GitHub.
+- Use the Cloud button to create an account or sign in. The signed-in user can sync subjects, tasks, questions, and quiz attempts.
+- Before first cloud loading, the app saves a copy of local data in browser storage. The first sign-in asks whether to merge local records into the cloud.
+- Local edits are synced automatically after a short delay. Open the Cloud dialog and press Sync to fetch the latest data from another device.
+- This initial version uses last-write-wins if the same record is edited on two devices at almost the same time. Avoid editing the same item simultaneously on multiple devices.
+- Before testing sign-up, set Supabase Authentication > URL Configuration: Site URL to `https://medstudyflow.vercel.app` and add Redirect URLs `https://medstudyflow.vercel.app/**` and `http://localhost:8080/**`. The sign-up flow redirects back to the current site origin.
+- Email confirmation may be required after account creation, depending on Supabase Auth settings.
