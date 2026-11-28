@@ -117,6 +117,7 @@
 
 
 /* Smart Study Recommendations */
+.q-orange{background:#fff2e5;color:#c27a32}
 .recommendation-intro{display:flex;align-items:center;gap:14px;margin-bottom:15px;background:#f5f9fe;border-color:#e2edf8}
 .recommendation-intro-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:13px;background:#e4f0fc;color:#347eb8;font-size:20px}
 .recommendation-intro b{font-size:12px;color:#35516e}
