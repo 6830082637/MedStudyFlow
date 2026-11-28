@@ -638,6 +638,7 @@
       if (item.type === 'MCQ') {
         item.options = ['A', 'B', 'C', 'D'].map((letter, index) => item.options[index] || '');
         if (item.options.some((option) => !option)) errors.push('ข้อ ' + number + ': MCQ ต้องมีตัวเลือก A, B, C และ D ครบ');
+        if (new Set(item.options.map((option) => String(option).normalize('NFKC').trim().toLocaleLowerCase())).size !== 4) errors.push('ข้อ ' + number + ': ตัวเลือก A–D ต้องไม่ซ้ำกัน');
         if (item.answer < 0 || item.answer > 3) errors.push('ข้อ ' + number + ': ANSWER ของ MCQ ต้องเป็น A, B, C หรือ D');
       } else if (item.type === 'TRUE_FALSE') {
         if (![0, 1].includes(item.answer)) errors.push('ข้อ ' + number + ': ANSWER ของ TRUE_FALSE ต้องเป็น TRUE หรือ FALSE');
@@ -845,6 +846,17 @@
     const title = String($('#examSetImportForm input[name="title"]')?.value || examSetDraft.title || '').trim();
     const subjectId = String($('#examSetImportForm select[name="subjectId"]')?.value || examSetDraft.subjectId || '');
     if (!title) { toast('กรุณาตั้งชื่อชุดข้อสอบ'); return; }
+    if (examSetDraft.rawTextChanged) {
+      const rawField = $('#examSetImportForm textarea[name="rawText"]');
+      try {
+        examSetDraft.questions = parseExamImport(rawField ? rawField.value : examSetDraft.rawText);
+        examSetDraft.rawText = rawField ? rawField.value : examSetDraft.rawText;
+        examSetDraft.rawTextChanged = false;
+      } catch (error) {
+        toast(error.message || 'รูปแบบข้อสอบไม่ถูกต้อง');
+        return;
+      }
+    }
     if (!examSetDraft.questions.length) { toast('ไม่มีข้อสอบให้บันทึก'); return; }
     const setId = uid();
     const now = Date.now();
@@ -922,7 +934,10 @@
     else if (meta.type === 'TRUE_FALSE') correctText = question.answer === 1 ? 'TRUE / ถูก' : 'FALSE / ผิด';
     else if (meta.type === 'MATCHING') {
       const data = matchingDataForQuestion(question);
-      correctText = data ? data.left.map((left) => left.id + ' = ' + data.pairs[left.id]).join(' · ') : 'ตรวจสอบข้อมูลจับคู่';
+      correctText = data ? data.left.map((left) => {
+        const right = data.right.find((entry) => entry.id === data.pairs[left.id]);
+        return left.text + ' → ' + (right ? right.text : data.pairs[left.id]);
+      }).join(' · ') : 'ตรวจสอบข้อมูลจับคู่';
     } else correctText = (question.options || []).join(' / ');
     return '<div class="study-answer-feedback ' + (result.correct ? 'is-correct' : 'is-wrong') + '"><b>' +
       (result.correct ? '✓ ตอบถูกต้อง' : '✕ ยังไม่ถูกต้อง') + '</b><p>เฉลย: ' + escapeHTML(correctText) +
@@ -1684,6 +1699,10 @@
   $('#pageContent').addEventListener('input', (event) => {
     if (studySetDraft && event.target.id === 'studySetTitle') studySetDraft.title = event.target.value;
     if (examSetDraft && event.target.name === 'title') examSetDraft.title = event.target.value;
+    if (examSetDraft && event.target.closest('#examSetImportForm') && event.target.name === 'rawText') {
+      examSetDraft.rawText = event.target.value;
+      examSetDraft.rawTextChanged = true;
+    }
     const studyField = event.target.dataset.studyDraftField;
     const studyIndex = Number(event.target.dataset.studyIndex);
     if (studyField && studySetDraft && Number.isInteger(studyIndex) && studySetDraft.cards[studyIndex]) {
