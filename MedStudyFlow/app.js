@@ -13,6 +13,7 @@
   let currentPage = 'dashboard';
   let activeQuiz = null;
   let calculatorTab = 'dilution';
+  let editingSubjectId = null;
 
   function loadState() {
     try {
@@ -104,9 +105,12 @@
   }
 
   function renderSubjects() {
-    return `<div class="page-heading"><div><div class="eyebrow">STUDY ORGANIZATION</div><h1>รายวิชาของฉัน</h1><p class="muted">สร้างพื้นที่แยกตามรายวิชา เพื่อจัดการงานและข้อสอบได้ง่ายขึ้น</p></div></div>
-      <div class="section-grid form-layout"><section class="panel"><div class="panel-heading"><div><h3>เพิ่มรายวิชาใหม่</h3><p>กรอกชื่อวิชาที่กำลังศึกษา</p></div><span class="panel-icon">＋</span></div><form id="subjectForm" class="stack-form"><label>ชื่อรายวิชา <input name="name" required maxlength="70" placeholder="เช่น Hematology" /></label><label>รหัสวิชา (ถ้ามี) <input name="code" maxlength="30" placeholder="เช่น MT 203" /></label><label>รายละเอียดเพิ่มเติม <textarea name="description" rows="3" maxlength="240" placeholder="ขอบเขตหรือหมายเหตุของรายวิชา"></textarea></label><button class="btn btn-primary" type="submit">＋ เพิ่มรายวิชา</button></form></section>
-      <section class="panel"><div class="panel-heading"><div><h3>รายการรายวิชา</h3><p>${state.subjects.length} รายวิชาที่บันทึกไว้</p></div><span class="count-pill">${state.subjects.length} วิชา</span></div>${state.subjects.length ? `<div class="subject-list">${state.subjects.map((subject, index) => `<article class="subject-card"><div class="subject-symbol symbol-${index % 4}">${['H','C','M','I'][index % 4]}</div><div class="subject-content"><b>${escapeHTML(subject.name)}</b><small>${escapeHTML(subject.code || 'ไม่มีรหัสวิชา')} · ${state.tasks.filter((task) => task.subjectId === subject.id).length} งาน · ${state.questions.filter((q) => q.subjectId === subject.id).length} ข้อ</small>${subject.description ? `<p>${escapeHTML(subject.description)}</p>` : ''}</div><button class="icon-button danger-hover" data-action="delete-subject" data-id="${escapeHTML(subject.id)}" title="ลบรายวิชา">×</button></article>`).join('')}</div>` : emptyState('▤', 'ยังไม่มีรายวิชา', 'เพิ่มรายวิชาแรกเพื่อเริ่มจัดการการเรียนของคุณ', 'subjects', 'เพิ่มรายวิชา')}</section></div>`;
+    const editingSubject = state.subjects.find((subject) => subject.id === editingSubjectId) || null;
+    if (editingSubjectId && !editingSubject) editingSubjectId = null;
+    const currentSubject = editingSubject;
+    return `<div class="page-heading"><div><div class="eyebrow">STUDY ORGANIZATION</div><h1>รายวิชาของฉัน</h1><p class="muted">จัดการรายวิชาและเชื่อมโยงกับงานหรือคลังข้อสอบได้ในที่เดียว</p></div></div>
+      <div class="section-grid form-layout"><section class="panel"><div class="panel-heading"><div><h3>${currentSubject ? 'แก้ไขรายวิชา' : 'เพิ่มรายวิชาใหม่'}</h3><p>${currentSubject ? 'แก้ไขชื่อ รหัสวิชา หรือรายละเอียด โดยไม่กระทบงานและข้อสอบเดิม' : 'กรอกชื่อวิชาที่กำลังศึกษา'}</p></div><span class="panel-icon">${currentSubject ? '✎' : '＋'}</span></div><form id="subjectForm" class="stack-form"><label>ชื่อรายวิชา <input name="name" required maxlength="70" value="${escapeHTML(currentSubject?.name || '')}" placeholder="เช่น Hematology" /></label><label>รหัสวิชา (ถ้ามี) <input name="code" maxlength="30" value="${escapeHTML(currentSubject?.code || '')}" placeholder="เช่น MT 203" /></label><label>รายละเอียดเพิ่มเติม <textarea name="description" rows="3" maxlength="240" placeholder="ขอบเขตหรือหมายเหตุของรายวิชา">${escapeHTML(currentSubject?.description || '')}</textarea></label><button class="btn btn-primary" type="submit">${currentSubject ? 'บันทึกการแก้ไข' : '＋ เพิ่มรายวิชา'}</button>${currentSubject ? '<button class="btn btn-outline" type="button" data-action="cancel-edit-subject">ยกเลิกการแก้ไข</button>' : ''}</form></section>
+      <section class="panel"><div class="panel-heading"><div><h3>รายการรายวิชา</h3><p>${state.subjects.length} รายวิชาที่บันทึกไว้</p></div><span class="count-pill">${state.subjects.length} วิชา</span></div>${state.subjects.length ? `<div class="subject-list">${state.subjects.map((subject, index) => `<article class="subject-card"><div class="subject-symbol symbol-${index % 4}">${['H','C','M','I'][index % 4]}</div><div class="subject-content"><b>${escapeHTML(subject.name)}</b><small>${escapeHTML(subject.code || 'ไม่มีรหัสวิชา')} · ${state.tasks.filter((task) => task.subjectId === subject.id).length} งาน · ${state.questions.filter((q) => q.subjectId === subject.id).length} ข้อ</small>${subject.description ? `<p>${escapeHTML(subject.description)}</p>` : ''}</div><div class="subject-actions"><button class="icon-button" data-action="edit-subject" data-id="${escapeHTML(subject.id)}" title="แก้ไขรายวิชา" aria-label="แก้ไขรายวิชา">✎</button><button class="icon-button danger-hover" data-action="delete-subject" data-id="${escapeHTML(subject.id)}" title="ลบรายวิชา" aria-label="ลบรายวิชา">×</button></div></article>`).join('')}</div>` : emptyState('▤', 'ยังไม่มีรายวิชา', 'เพิ่มรายวิชาแรกเพื่อเริ่มจัดการการเรียนของคุณ', 'subjects', 'เพิ่มรายวิชา')}</section></div>`;
   }
 
   function renderPlanner() {
@@ -118,13 +122,16 @@
   }
 
   function renderLabMate() {
-    const tabs = [{ id: 'dilution', label: 'Dilution', icon: '◉' }, { id: 'molarity', label: 'Molarity', icon: '∑' }, { id: 'cfu', label: 'CFU/mL', icon: '▦' }, { id: 'serial', label: 'Serial dilution', icon: '⇢' }];
+    const tabs = [{ id: 'dilution', label: 'Dilution', icon: '◉' }, { id: 'molarity', label: 'Molarity', icon: '∑' }, { id: 'cfu', label: 'CFU/mL', icon: '▦' }, { id: 'serial', label: 'Serial dilution', icon: '⇢' }, { id: 'hemoglobin', label: 'Hb', icon: 'H' }, { id: 'wbc', label: 'WBC Diff', icon: 'W' }, { id: 'phagocytosis', label: 'Phagocytosis', icon: 'P' }];
     return `<div class="page-heading"><div><div class="eyebrow">MEDICAL LAB TOOLS</div><h1>LabMate</h1><p class="muted">เครื่องมือคำนวณพื้นฐานสำหรับการเรียนและฝึกปฏิบัติการทางห้องปฏิบัติการ</p></div><div class="safe-chip">ⓘ เพื่อการศึกษา</div></div>
       <div class="notice-banner"><span>ⓘ</span><p><b>โปรดตรวจสอบสูตร หน่วย และเงื่อนไขของโจทย์ทุกครั้ง</b><br>ผลคำนวณนี้มีไว้เพื่อการศึกษา ไม่ใช้แทนการตรวจสอบหรือรายงานผลผู้ป่วยจริง</p></div>
       <section class="panel calculator-panel"><div class="panel-heading"><div><h3>เครื่องคำนวณ</h3><p>เลือกเครื่องมือที่ต้องการใช้งาน</p></div><span class="panel-icon">⚗</span></div><div class="calc-tabs">${tabs.map((tab) => `<button class="calc-tab ${calculatorTab === tab.id ? 'selected' : ''}" data-action="calc-tab" data-tab="${tab.id}"><span>${tab.icon}</span>${tab.label}</button>`).join('')}</div><div id="calculatorArea">${renderCalculator()}</div></section>
-      <section class="panel formula-guide"><div class="panel-heading"><div><h3>สูตรที่ใช้</h3><p>ทบทวนความหมายของตัวแปรก่อนคำนวณ</p></div></div><div class="formula-grid"><div><b>Dilution</b><div class="formula">C₁V₁ = C₂V₂</div><small>ความเข้มข้นและปริมาตรก่อน-หลังเจือจาง</small></div><div><b>Molarity</b><div class="formula">M = n / V</div><small>โมลของตัวถูกละลายต่อปริมาตรสารละลาย (L)</small></div><div><b>CFU/mL</b><div class="formula">Colonies × dilution factor / volume</div><small>จำนวนโคโลนีคูณ dilution factor หารด้วยปริมาตรที่หยอด (mL)</small></div><div><b>Serial dilution</b><div class="formula">DF total = DF₁ × DF₂ × ...</div><small>คูณ dilution factor ของแต่ละขั้น</small></div></div></section>`;
+      <section class="panel formula-guide"><div class="panel-heading"><div><h3>สูตรที่ใช้</h3><p>ทบทวนความหมายของตัวแปรก่อนคำนวณ</p></div></div><div class="formula-grid"><div><b>Dilution</b><div class="formula">C₁V₁ = C₂V₂</div><small>ความเข้มข้นและปริมาตรก่อน-หลังเจือจาง</small></div><div><b>Molarity</b><div class="formula">M = n / V</div><small>โมลของตัวถูกละลายต่อปริมาตรสารละลาย (L)</small></div><div><b>CFU/mL</b><div class="formula">Colonies × dilution factor / volume</div><small>จำนวนโคโลนีคูณ dilution factor หารด้วยปริมาตรที่หยอด (mL)</small></div><div><b>Serial dilution</b><div class="formula">DF total = DF₁ × DF₂ × ...</div><small>คูณ dilution factor ของแต่ละขั้น</small></div><div><b>Hemoglobin</b><div class="formula">Hb = Abs × Factor</div><small>ใช้ factor จากวิธี/Protocol ที่กำหนด</small></div><div><b>Absolute WBC differential</b><div class="formula">WBC × (% / 100)</div><small>คำนวณจำนวนเซลล์ของเม็ดเลือดขาวแต่ละชนิด</small></div><div><b>Phagocytic activity</b><div class="formula">Phagocytes / Total × 100</div><small>สัดส่วน WBC ที่แสดงการ phagocytosis</small></div></div></section>`;
   }
   function renderCalculator() {
+    if (calculatorTab === 'hemoglobin') return `<form id="calcHb" class="calc-form"><div class="calc-description"><b>คำนวณ Hemoglobin (Hb)</b><p>คำนวณจากค่า Absorbance และ Factor ตามวิธีตรวจหรือ Protocol ของการทดลอง</p></div><div class="calc-fields"><label>Absorbance (Abs)<input type="number" name="absorbance" min="0" step="any" required placeholder="เช่น 0.25"></label><label>Factor ตาม Protocol<input type="number" name="factor" min="0" step="any" required placeholder="กรอก Factor ของวิธีที่ใช้"></label></div><button class="btn btn-primary" type="submit">คำนวณ Hb</button><div class="calc-result" id="calcResult" hidden></div></form>`;
+    if (calculatorTab === 'wbc') return `<form id="calcWbcDiff" class="calc-form"><div class="calc-description"><b>คำนวณ Absolute WBC Differential</b><p>แปลงร้อยละของเม็ดเลือดขาวแต่ละชนิดเป็นจำนวนเซลล์ โดยผลลัพธ์ใช้หน่วยเดียวกับ Total WBC ที่กรอก</p></div><div class="calc-fields"><label>Total WBC<input type="number" name="totalWbc" min="0" step="any" required placeholder="เช่น 8.0"></label><label>หน่วยของ Total WBC<select name="unit"><option value="×10³/µL">×10³/µL</option><option value="cells/µL">cells/µL</option></select></label><label>เปอร์เซ็นต์ของเซลล์ชนิดที่ต้องการ (%)<input type="number" name="percentage" min="0" max="100" step="any" required placeholder="เช่น 58"></label></div><button class="btn btn-primary" type="submit">คำนวณ Absolute Count</button><div class="calc-result" id="calcResult" hidden></div></form>`;
+    if (calculatorTab === 'phagocytosis') return `<form id="calcPhago" class="calc-form"><div class="calc-description"><b>คำนวณ Phagocytic Activity</b><p>ใช้จำนวน phagocytic WBC เทียบกับ WBC ทั้งหมดที่นับ ภายใต้เกณฑ์การนับของการทดลอง</p></div><div class="calc-fields"><label>จำนวน Phagocytic WBC<input type="number" name="phagocytes" min="0" step="1" required placeholder="เช่น 8"></label><label>จำนวน WBC ทั้งหมดที่นับ<input type="number" name="totalWbc" min="1" step="1" required placeholder="เช่น 50"></label></div><button class="btn btn-primary" type="submit">คำนวณ Phagocytic Activity</button><div class="calc-result" id="calcResult" hidden></div></form>`;
     if (calculatorTab === 'molarity') return `<form id="calcMolarity" class="calc-form"><div class="calc-description"><b>คำนวณความเข้มข้นโมลาร์ (Molarity)</b><p>คำนวณจากจำนวนโมลของตัวถูกละลายและปริมาตรสารละลายหน่วยลิตร</p></div><div class="calc-fields"><label>จำนวนโมล (mol)<input type="number" name="moles" min="0" step="any" required placeholder="เช่น 0.5"></label><label>ปริมาตรสารละลาย (L)<input type="number" name="volume" min="0" step="any" required placeholder="เช่น 1"></label></div><button class="btn btn-primary" type="submit">คำนวณ Molarity</button><div class="calc-result" id="calcResult" hidden></div></form>`;
     if (calculatorTab === 'cfu') return `<form id="calcCfu" class="calc-form"><div class="calc-description"><b>คำนวณจำนวนเชื้อ (CFU/mL)</b><p>ใช้จำนวนโคโลนี ค่า dilution factor แบบค่าผกผัน (เช่น dilution 10⁻⁴ ให้กรอก 10,000) และปริมาตรที่นำไปเพาะ (mL)</p></div><div class="calc-fields"><label>จำนวนโคโลนี (colonies)<input type="number" name="colonies" min="0" step="1" required placeholder="เช่น 86"></label><label>Dilution factor<input type="number" name="factor" min="0" step="any" required placeholder="เช่น 10000"></label><label>ปริมาตรที่หยอด (mL)<input type="number" name="volume" min="0" step="any" required placeholder="เช่น 0.1"></label></div><button class="btn btn-primary" type="submit">คำนวณ CFU/mL</button><div class="calc-result" id="calcResult" hidden></div></form>`;
     if (calculatorTab === 'serial') return `<form id="calcSerial" class="calc-form"><div class="calc-description"><b>คำนวณ Serial dilution</b><p>กรอก dilution factor ของแต่ละขั้น คั่นด้วยเครื่องหมายจุลภาค เช่น 10, 10, 100</p></div><label>ตัวคูณ dilution factor ของแต่ละขั้น<input name="steps" required placeholder="เช่น 10, 10, 100"></label><button class="btn btn-primary" type="submit">คำนวณ Dilution รวม</button><div class="calc-result" id="calcResult" hidden></div></form>`;
@@ -146,7 +153,7 @@
   }
 
   function renderSettings() {
-    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>เบราว์เซอร์นี้</b></div><div><span>บัญชีผู้ใช้</span><b>ยังไม่มี (Personal Edition)</b></div><div><span>Cloud Sync</span><b>ยังไม่เปิดใช้งาน</b></div><div><span>AI PDF Import</span><b>อยู่ในแผนพัฒนาถัดไป</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
+    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ข้อสอบ และผลสอบ</b></div><div><span>AI PDF Import</span><b>อยู่ในแผนพัฒนาถัดไป</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
   }
 
   // Global navigation and event delegation.
@@ -158,7 +165,14 @@
     const actionButton = event.target.closest('[data-action]');
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
-    if (action === 'toggle-task') {
+    if (action === 'edit-subject') {
+      editingSubjectId = id;
+      render();
+      $('#subjectForm input[name="name"]')?.focus();
+    } else if (action === 'cancel-edit-subject') {
+      editingSubjectId = null;
+      render();
+    } else if (action === 'toggle-task') {
       const task = state.tasks.find((item) => item.id === id);
       if (task) { task.done = !task.done; saveState(); render(); }
     } else if (action === 'delete-task') {
@@ -166,6 +180,7 @@
     } else if (action === 'delete-subject') {
       if (confirm('ต้องการลบรายวิชานี้หรือไม่? งานและข้อสอบเดิมจะยังอยู่ แต่จะไม่ผูกกับรายวิชา')) {
         state.subjects = state.subjects.filter((item) => item.id !== id);
+        if (editingSubjectId === id) editingSubjectId = null;
         state.tasks.forEach((task) => { if (task.subjectId === id) task.subjectId = ''; });
         state.questions.forEach((q) => { if (q.subjectId === id) q.subjectId = ''; });
         saveState(); render(); toast('ลบรายวิชาแล้ว');
@@ -189,9 +204,31 @@
     const data = new FormData(form);
     if (form.id === 'subjectForm') {
       const name = String(data.get('name') || '').trim();
+      const code = String(data.get('code') || '').trim();
+      const description = String(data.get('description') || '').trim();
       if (!name) return;
-      state.subjects.push({ id: uid(), name, code: String(data.get('code') || '').trim(), description: String(data.get('description') || '').trim(), createdAt: Date.now() });
-      saveState(); render(); toast('เพิ่มรายวิชาแล้ว');
+      const duplicate = state.subjects.find((subject) =>
+        subject.id !== editingSubjectId && subject.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase()
+      );
+      if (duplicate) { toast('มีรายวิชาชื่อนี้อยู่แล้ว กรุณาตรวจสอบชื่อวิชา'); return; }
+
+      if (editingSubjectId) {
+        const subject = state.subjects.find((item) => item.id === editingSubjectId);
+        if (!subject) {
+          editingSubjectId = null;
+          render();
+          toast('ไม่พบรายวิชาที่ต้องการแก้ไข');
+          return;
+        }
+        subject.name = name;
+        subject.code = code;
+        subject.description = description;
+        editingSubjectId = null;
+        saveState(); render(); toast('แก้ไขรายวิชาแล้ว');
+      } else {
+        state.subjects.push({ id: uid(), name, code, description, createdAt: Date.now() });
+        saveState(); render(); toast('เพิ่มรายวิชาแล้ว');
+      }
     } else if (form.id === 'taskForm') {
       const title = String(data.get('title') || '').trim();
       if (!title) return;
@@ -251,6 +288,31 @@
       const colonies = Number(data.get('colonies')); const factor = Number(data.get('factor')); const volume = Number(data.get('volume'));
       if (![colonies, factor, volume].every((n) => Number.isFinite(n) && n > 0)) { event.preventDefault(); toast('ค่าทุกช่องต้องมากกว่า 0'); return; }
       html = resultBlock('จำนวนเชื้อ', `${formatNumber((colonies * factor) / volume)} CFU/mL`, `CFU/mL = colonies × dilution factor / volume = ${colonies} × ${factor} / ${volume}`, 'ตรวจสอบว่า dilution factor ที่กรอกเป็นค่าผกผันของ dilution ที่ใช้จริง และเลือกจำนวนโคโลนีตามเกณฑ์ของการทดลอง');
+    } else if (form.id === 'calcHb') {
+      const absorbance = Number(data.get('absorbance'));
+      const factor = Number(data.get('factor'));
+      if (!Number.isFinite(absorbance) || absorbance < 0 || !Number.isFinite(factor) || factor <= 0) {
+        event.preventDefault(); toast('Absorbance ต้องไม่น้อยกว่า 0 และ Factor ต้องมากกว่า 0'); return;
+      }
+      const hb = absorbance * factor;
+      html = resultBlock('Hemoglobin (Hb)', `${formatNumber(hb)} g/dL`, `Hb = Abs × Factor = ${absorbance} × ${factor}`, 'ใช้ Factor ที่ตรงกับวิธีตรวจและ Protocol ของการทดลองเท่านั้น');
+    } else if (form.id === 'calcWbcDiff') {
+      const totalWbc = Number(data.get('totalWbc'));
+      const percentage = Number(data.get('percentage'));
+      const unit = String(data.get('unit') || '');
+      if (!Number.isFinite(totalWbc) || totalWbc <= 0 || !Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
+        event.preventDefault(); toast('Total WBC ต้องมากกว่า 0 และเปอร์เซ็นต์ต้องอยู่ระหว่าง 0–100'); return;
+      }
+      const absoluteCount = totalWbc * percentage / 100;
+      html = resultBlock('Absolute WBC Count', `${formatNumber(absoluteCount)} ${unit}`, `Absolute count = Total WBC × (% / 100) = ${totalWbc} × (${percentage} / 100)`, 'ผลลัพธ์ใช้หน่วยเดียวกับ Total WBC ที่กรอก ควรตรวจสอบหน่วยและรูปแบบการรายงานของห้องปฏิบัติการ');
+    } else if (form.id === 'calcPhago') {
+      const phagocytes = Number(data.get('phagocytes'));
+      const totalWbc = Number(data.get('totalWbc'));
+      if (!Number.isInteger(phagocytes) || !Number.isInteger(totalWbc) || totalWbc <= 0 || phagocytes < 0 || phagocytes > totalWbc) {
+        event.preventDefault(); toast('กรอกจำนวนเซลล์เป็นจำนวนเต็ม และ Phagocytic WBC ต้องไม่เกิน WBC ทั้งหมด'); return;
+      }
+      const activity = phagocytes / totalWbc * 100;
+      html = resultBlock('Phagocytic Activity', `${formatNumber(activity)}%`, `Phagocytic activity = (Phagocytic WBC / Total WBC) × 100 = (${phagocytes} / ${totalWbc}) × 100`, 'ใช้จำนวนเซลล์และเกณฑ์การนับตาม Protocol ของการทดลอง');
     } else if (form.id === 'calcSerial') {
       const raw = String(data.get('steps') || '').split(',').map((part) => Number(part.trim()));
       if (!raw.length || raw.some((n) => !Number.isFinite(n) || n <= 0)) { event.preventDefault(); toast('กรอกตัวเลขมากกว่า 0 คั่นด้วยจุลภาค'); return; }
