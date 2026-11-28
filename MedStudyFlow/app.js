@@ -73,8 +73,11 @@
   }
   function render() {
     const container = $('#pageContent');
+    const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
     const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
     container.innerHTML = (pages[currentPage] || renderDashboard)();
+    const legacyDetails = container.querySelector('.legacy-quiz-details');
+    if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
   }
 
   function renderDashboard() {
