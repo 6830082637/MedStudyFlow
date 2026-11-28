@@ -266,3 +266,40 @@
   .exam-matching-answer label{grid-template-columns:1fr}
   .exam-type-list{gap:5px}
 }
+
+
+/* Timed exam mode */
+.exam-set-launch-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:13px}
+.exam-time-control{display:flex;align-items:center;gap:7px;color:#74869a;font-size:10px;white-space:nowrap}
+.exam-time-control select{min-width:105px;border:1px solid #dfe7ef;background:#fbfcfe;border-radius:8px;padding:8px 9px;color:#405872;font:500 10px 'IBM Plex Sans Thai',sans-serif}
+.exam-countdown{display:inline-flex;align-items:center;justify-content:center;min-width:94px;padding:10px 13px;border-radius:10px;background:#edf5ff;border:1px solid #dceafa;color:#2d74b4;font:800 19px Inter,monospace;letter-spacing:1px;font-variant-numeric:tabular-nums}
+.exam-countdown.is-urgent{background:#fff1ed;border-color:#f3d9d1;color:#bd5142}
+.exam-header-actions{display:flex;align-items:center;gap:9px}
+.exam-page-heading{align-items:flex-start}
+.exam-timed-notice{margin:8px 0 15px;padding:11px 14px;border:1px solid #e1ebf5;border-radius:9px;background:#f7fafe;color:#6e8299;font-size:10px;line-height:1.7}
+.exam-timed-question-list{display:grid;gap:13px}
+.exam-timed-question{scroll-margin-top:18px}
+.exam-timed-question-top{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#7a8da2;font-size:10px;font-weight:600;margin-bottom:9px}
+.exam-timed-question h2{font-size:14px;line-height:1.7;color:#304b68;margin:0 0 12px}
+.exam-timed-question .study-answer-options{grid-template-columns:1fr 1fr}
+.exam-timed-question .study-answer-option{align-items:flex-start}
+.exam-timed-submit{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:15px;padding:15px 17px;border:1px solid #e4ebf2;border-radius:11px;background:#fbfcfe}
+.exam-timed-submit p{margin:0;color:#76899e;font-size:10px}
+.exam-timed-review{margin-top:15px}
+.exam-review-list{display:grid;gap:11px}
+.exam-review-item{padding:13px;border:1px solid #e8edf3;border-radius:10px;background:#fcfdff}
+.exam-review-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
+.exam-review-heading>b{color:#354e69;font-size:11px;line-height:1.7}
+.exam-review-item .study-answer-feedback{margin-top:8px}
+@media(max-width:700px){
+  .exam-set-launch-actions{align-items:stretch}
+  .exam-set-launch-actions>button{flex:1}
+  .exam-time-control{width:100%;justify-content:space-between}
+  .exam-time-control select{flex:1}
+  .exam-page-heading{flex-direction:column}
+  .exam-header-actions{width:100%;justify-content:space-between}
+  .exam-timed-question .study-answer-options{grid-template-columns:1fr}
+  .exam-timed-submit{align-items:stretch;flex-direction:column}
+  .exam-timed-submit .btn{width:100%}
+  .exam-review-heading{flex-direction:column}
+}
