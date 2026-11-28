@@ -494,7 +494,7 @@
         '<label>วางข้อมูลคำถามและคำตอบ<textarea name="rawText" id="studySetRawText" rows="7" placeholder="Fc receptor&#9;ตัวรับบนผิวเซลล์ที่จับกับส่วน Fc ของแอนติบอดี&#10;Phagocytosis&#9;กระบวนการที่เซลล์กลืนกินอนุภาค">' + escapeHTML(draft?.rawText || '') + '</textarea></label>' +
         '<div class="study-import-controls"><label>ตัวคั่นระหว่างคำถามกับคำตอบ<select name="delimiter"><option value="auto" ' + (!draft || draft.delimiter === 'auto' ? 'selected' : '') + '>ตรวจหาอัตโนมัติ</option><option value="tab" ' + (draft?.delimiter === 'tab' ? 'selected' : '') + '>Tab (แนะนำสำหรับ Excel)</option><option value="comma" ' + (draft?.delimiter === 'comma' ? 'selected' : '') + '>จุลภาค (,)</option><option value="pipe" ' + (draft?.delimiter === 'pipe' ? 'selected' : '') + '>|</option><option value="dash" ' + (draft?.delimiter === 'dash' ? 'selected' : '') + '>ขีดกลาง ( - )</option></select></label>' +
         '<button type="button" class="btn btn-outline" data-action="study-set-manual">＋ กรอกเอง</button><button type="submit" class="btn btn-primary">แปลงข้อมูลเป็นบัตร →</button></div>' +
-        '<p class="study-import-hint">หนึ่งบรรทัดต่อหนึ่งบัตร · แยกคำถามและคำตอบด้วย Tab, จุลภาค, | หรือขีดกลาง · ระบบจะแสดงตัวอย่างให้ตรวจแก้ก่อนบันทึก</p>' +
+        '<p class="study-import-hint">หนึ่งบรรทัดต่อหนึ่งบัตร · แยกคำถามและคำตอบด้วย Tab, จุลภาค, | หรือขีดกลาง · Multiple Choice/ถูก–ผิดต้องมีคำตอบต่างกันอย่างน้อย 2 แบบ · ระบบจะแสดงตัวอย่างให้ตรวจแก้ก่อนบันทึก</p>' +
       '</form>' + renderStudySetDraft() + '</section>' +
       '<section class="panel study-set-list-panel"><div class="panel-heading"><div><h3>ชุดการเรียนของฉัน</h3><p>เลือกเปิด Flashcards หรือสร้างแบบฝึกจากชุดเดียวกันได้หลายรูปแบบ</p></div><span class="count-pill">' + sets.length + ' ชุด</span></div><div class="study-set-list">' + setCards + '</div></section>' +
       '<details class="legacy-quiz-details"><summary>คลังข้อสอบแบบเดิม / PDF-to-Quiz (' + legacyCount + ' ข้อ)</summary><div class="legacy-quiz-content">' + renderLegacyQuizGen() + '</div></details>';
@@ -510,6 +510,7 @@
     }
     if (mode === 'matching' && cards.length < 2) { toast('โหมดจับคู่ต้องมีอย่างน้อย 2 บัตร'); return; }
     if (mode === 'matching' && new Set(cards.map((card) => normalizeStudyAnswer(card.explanation))).size !== cards.length) { toast('โหมดจับคู่ต้องมีคำตอบที่ไม่ซ้ำกัน เพื่อให้เลือกคู่ได้ชัดเจน'); return; }
+    if (mode === 'true_false' && new Set(cards.map((card) => normalizeStudyAnswer(card.explanation))).size < 2) { toast('โหมดถูก–ผิดต้องมีคำตอบที่แตกต่างกันอย่างน้อย 2 แบบ'); return; }
     let items = [];
     if (mode === 'multiple_choice') {
       items = shuffleStudyItems(cards).map((card) => {
