@@ -65,13 +65,13 @@
     activeQuiz = null;
     $$('.nav-item[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === page));
     $('#sidebar').classList.remove('open');
-    const labels = { dashboard: 'ภาพรวม', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
+    const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
     $('#breadcrumbCurrent').textContent = labels[page] || 'ภาพรวม';
     render();
   }
   function render() {
     const container = $('#pageContent');
-    const pages = { dashboard: renderDashboard, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
+    const pages = { dashboard: renderDashboard, analytics: renderAnalytics, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
     container.innerHTML = (pages[currentPage] || renderDashboard)();
   }
 
@@ -107,6 +107,86 @@
   }
   function emptyState(icon, title, description, page, button) {
     return `<div class="empty-state"><div class="empty-icon">${icon}</div><b>${title}</b><p>${description}</p><button class="btn btn-primary btn-small" data-go="${page}">${button}</button></div>`;
+  }
+
+
+  function renderAnalytics() {
+    const attempts = state.attempts.map((attempt) => {
+      const score = Number(attempt.score), total = Number(attempt.total), stored = Number(attempt.percent);
+      const percent = Number.isFinite(score) && Number.isFinite(total) && total > 0 ? score / total * 100
+        : (attempt.percent !== undefined && Number.isFinite(stored) ? stored : null);
+      const time = Number(attempt.createdAt);
+      return { ...attempt, analyticsPercent: percent === null ? null : Math.max(0, Math.min(100, percent)), analyticsTime: Number.isFinite(time) ? time : 0 };
+    }).filter((item) => item.analyticsPercent !== null).sort((a, b) => a.analyticsTime - b.analyticsTime);
+    const average = attempts.length ? Math.round(attempts.reduce((sum, item) => sum + item.analyticsPercent, 0) / attempts.length) : null;
+    const best = attempts.length ? Math.round(Math.max(...attempts.map((item) => item.analyticsPercent))) : null;
+    const practiceDays = new Set(attempts.map((item) => {
+      const date = new Date(item.analyticsTime);
+      return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    })).size;
+    const trend = attempts.slice(-10);
+    const trendMarkup = trend.length
+      ? `<div class="analytics-trend">${trend.map((item) => {
+          const date = new Date(item.analyticsTime).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+          return `<div class="analytics-trend-item" title="${escapeHTML(item.title || 'แบบทดสอบ')} · ${item.analyticsPercent.toFixed(0)}%"><div class="analytics-trend-bar" style="height:${Math.max(4, item.analyticsPercent)}%"><b>${item.analyticsPercent.toFixed(0)}%</b></div><small>${escapeHTML(date)}</small></div>`;
+        }).join('')}</div><p class="analytics-footnote">แสดง 10 ครั้งล่าสุด เรียงจากซ้ายไปขวาตามเวลา</p>`
+      : '<div class="analytics-empty">ยังไม่มีประวัติการทำแบบทดสอบ <button class="btn btn-primary btn-small" data-go="quizgen">ไปที่ QuizGen</button></div>';
+
+    const subjects = new Map();
+    const topics = new Map();
+    attempts.forEach((attempt) => {
+      const subject = String(attempt.subject || 'ไม่ระบุรายวิชา').trim() || 'ไม่ระบุรายวิชา';
+      if (!subjects.has(subject)) subjects.set(subject, { name: subject, attempts: 0, correct: 0, total: 0 });
+      const subjectItem = subjects.get(subject);
+      subjectItem.attempts += 1;
+      const details = Array.isArray(attempt.details) ? attempt.details.filter((d) => typeof d?.correct === 'boolean') : [];
+      if (details.length) {
+        subjectItem.correct += details.filter((d) => d.correct).length;
+        subjectItem.total += details.length;
+        details.forEach((detail) => {
+          const question = state.questions.find((q) => String(q.id) === String(detail.questionId || ''));
+          const topic = String(detail.topic || question?.topic || 'ไม่ระบุบท').trim() || 'ไม่ระบุบท';
+          const key = `${subject}::${topic}`;
+          if (!topics.has(key)) topics.set(key, { subject, topic, correct: 0, total: 0 });
+          const topicItem = topics.get(key);
+          topicItem.total += 1;
+          if (detail.correct) topicItem.correct += 1;
+        });
+      } else {
+        const score = Number(attempt.score), total = Number(attempt.total);
+        if (Number.isFinite(score) && Number.isFinite(total) && total > 0) {
+          subjectItem.correct += score;
+          subjectItem.total += total;
+        }
+      }
+    });
+    const subjectRows = [...subjects.values()].map((item) => ({ ...item, accuracy: item.total ? Math.round(item.correct / item.total * 100) : null }))
+      .sort((a, b) => (b.accuracy ?? -1) - (a.accuracy ?? -1));
+    const subjectMarkup = subjectRows.length
+      ? `<div class="analytics-performance-list">${subjectRows.map((item) => `<div class="analytics-performance-row"><div class="analytics-row-heading"><b>${escapeHTML(item.name)}</b><span>${item.accuracy === null ? 'ไม่มีข้อมูล' : `${item.accuracy}%`} · ${item.attempts} ครั้ง</span></div><div class="analytics-progress"><span style="width:${item.accuracy ?? 0}%"></span></div><small>${item.correct} / ${item.total} ข้อที่ตอบถูก</small></div>`).join('')}</div>`
+      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลรายวิชา</div>';
+    const weakTopics = [...topics.values()].map((item) => ({ ...item, accuracy: Math.round(item.correct / item.total * 100) }))
+      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total).slice(0, 6);
+    const topicMarkup = weakTopics.length
+      ? `<div class="analytics-topic-list">${weakTopics.map((item) => `<div class="analytics-topic-row"><div><b>${escapeHTML(item.topic)}</b><small>${escapeHTML(item.subject)} · ตอบ ${item.total} ข้อ</small></div><strong class="${item.accuracy < 60 ? 'analytics-low' : ''}">${item.accuracy}%</strong></div>`).join('')}</div><p class="analytics-footnote">เรียงจากความแม่นยำน้อยไปมาก โดยอ้างอิงจากผลตอบถูก/ผิดรายข้อ</p>`
+      : '<div class="analytics-empty compact">เมื่อทำแบบทดสอบ ระบบจะแสดงหัวข้อที่ควรทบทวนจากรายละเอียดคำตอบที่บันทึกไว้</div>';
+    const recentMarkup = attempts.length
+      ? `<div class="attempt-list">${attempts.slice(-6).reverse().map((item) => `<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>${escapeHTML(item.title || 'แบบทดสอบ')}</b><small>${escapeHTML(item.subject || 'ไม่ระบุวิชา')} · ${new Date(item.analyticsTime).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}</small></div><strong class="score-text">${item.analyticsPercent.toFixed(0)}%</strong></div>`).join('')}</div>`
+      : '<div class="analytics-empty compact">ยังไม่มีประวัติการทำ Quiz</div>';
+
+    return `<div class="page-heading"><div><div class="eyebrow">LEARNING ANALYTICS</div><h1>Learning Analytics</h1><p class="muted">ติดตามคะแนน วิเคราะห์รายวิชา และค้นหาหัวข้อที่ควรทบทวนจากประวัติ Quiz</p></div><div class="heading-stat"><strong>${attempts.length}</strong><span>ครั้งที่ทำแบบทดสอบ</span></div></div>
+      <div class="stats-grid analytics-stat-grid">
+        <article class="stat-card"><div class="stat-icon purple">◈</div><div><span class="stat-label">คะแนนเฉลี่ย</span><strong>${average === null ? '—' : `${average}%`}</strong><small>คำนวณจากทุกครั้งที่ทำ</small></div></article>
+        <article class="stat-card"><div class="stat-icon green">↑</div><div><span class="stat-label">คะแนนสูงสุด</span><strong>${best === null ? '—' : `${best}%`}</strong><small>ผลการทำแบบทดสอบที่ดีที่สุด</small></div></article>
+        <article class="stat-card"><div class="stat-icon blue">▣</div><div><span class="stat-label">วันที่ได้ฝึก</span><strong>${practiceDays}</strong><small>นับวันที่มีการทำ Quiz</small></div></article>
+        <article class="stat-card"><div class="stat-icon orange">◷</div><div><span class="stat-label">หัวข้อที่พบ</span><strong>${topics.size}</strong><small>จากรายละเอียดคำตอบทั้งหมด</small></div></article>
+      </div>
+      <div class="analytics-grid">
+        <section class="panel"><div class="panel-heading"><div><h3>แนวโน้มคะแนน</h3><p>ติดตามคะแนนที่เปลี่ยนแปลงตามเวลา</p></div></div>${trendMarkup}</section>
+        <section class="panel"><div class="panel-heading"><div><h3>ผลตามรายวิชา</h3><p>ความแม่นยำจากคำตอบรายข้อ</p></div></div>${subjectMarkup}</section>
+      </div>
+      <section class="panel analytics-weak-panel"><div class="panel-heading"><div><h3>หัวข้อที่ควรทบทวน</h3><p>เรียงหัวข้อที่มีความแม่นยำน้อยก่อน</p></div></div>${topicMarkup}</section>
+      <section class="panel analytics-recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำล่าสุด</h3><p>แสดงผล 6 ครั้งล่าสุด</p></div><button class="text-button" data-go="quizgen">ไปที่ QuizGen →</button></div>${recentMarkup}</section>`;
   }
 
   function renderSubjects() {
