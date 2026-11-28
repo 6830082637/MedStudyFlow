@@ -529,6 +529,8 @@
     activeStudySession = {
       setId, title: set.title, subjectId: set.subjectId, mode,
       cards, items, index: 0, selectedTermId: null, selectedDefinitionId: null,
+      termOrder: mode === 'matching' ? shuffleStudyItems(cards.map((card) => card.id)) : [],
+      definitionOrder: mode === 'matching' ? shuffleStudyItems(cards.map((card) => card.id)) : [],
       matchedIds: [], failedIds: [], mistakes: 0, finished: false, resultSaved: false
     };
     render();
@@ -571,8 +573,8 @@
         saveStudySessionResult();
         return renderStudySessionResult();
       }
-      const terms = shuffleStudyItems(session.cards);
-      const definitions = shuffleStudyItems(session.cards);
+      const terms = (session.termOrder || session.cards.map((card) => card.id)).map((id) => session.cards.find((card) => card.id === id)).filter(Boolean);
+      const definitions = (session.definitionOrder || session.cards.map((card) => card.id)).map((id) => session.cards.find((card) => card.id === id)).filter(Boolean);
       return '<div class="page-heading"><div><div class="eyebrow">MATCHING</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">เลือกคำศัพท์ทางซ้าย แล้วเลือกคำอธิบายที่ตรงกันทางขวา</p></div>' + goBack + '</div>' +
         '<div class="study-session-progress"><span>จับคู่แล้ว ' + session.matchedIds.length + ' / ' + session.cards.length + '</span><span>จับคู่ผิด ' + session.mistakes + ' ครั้ง</span></div>' +
         '<div class="study-matching-grid"><div><h3>คำถาม / คำศัพท์</h3>' + terms.map((card) => '<button type="button" class="study-match-tile ' + (session.matchedIds.includes(card.id) ? 'is-matched' : '') + ' ' + (session.selectedTermId === card.id ? 'is-selected' : '') + '" data-action="study-match-term" data-id="' + escapeHTML(card.id) + '" ' + (session.matchedIds.includes(card.id) ? 'disabled' : '') + '>' + escapeHTML(card.prompt) + '</button>').join('') + '</div><div><h3>คำตอบ / คำอธิบาย</h3>' + definitions.map((card) => '<button type="button" class="study-match-tile ' + (session.matchedIds.includes(card.id) ? 'is-matched' : '') + ' ' + (session.selectedDefinitionId === card.id ? 'is-selected' : '') + '" data-action="study-match-definition" data-id="' + escapeHTML(card.id) + '" ' + (session.matchedIds.includes(card.id) ? 'disabled' : '') + '>' + escapeHTML(card.explanation) + '</button>').join('') + '</div></div>' +
@@ -599,6 +601,57 @@
     }
     return '<div class="page-heading"><div><div class="eyebrow">' + escapeHTML(STUDY_MODE_LABELS[session.mode]) + '</div><h1>' + escapeHTML(session.title) + '</h1></div>' + goBack + '</div>' + progress + prompt;
   }
+
+  function saveStudySetDraft() {
+    if (!studySetDraft) return;
+    const title = String($('#studySetTitle')?.value || studySetDraft.title || '').trim();
+    const subjectId = String($('#studySetSubject')?.value || studySetDraft.subjectId || '');
+    if (!title) { toast('กรุณาตั้งชื่อชุดการเรียนก่อนบันทึก'); return; }
+    const cards = studySetDraft.cards.filter((card) => String(card.term || '').trim() && String(card.definition || '').trim());
+    if (!cards.length) { toast('เพิ่มคำถามและคำตอบอย่างน้อย 1 คู่ก่อนบันทึก'); return; }
+    if (studySetDraft.setId) {
+      state.questions = state.questions.filter((question) => getStudySetMeta(question)?.id !== studySetDraft.setId);
+    }
+    const setId = studySetDraft.setId || uid();
+    const now = Date.now();
+    state.questions.push(...cards.map((card) => ({
+      id: card.id || uid(),
+      subjectId,
+      topic: getStudySetTopic(setId, title),
+      prompt: String(card.term).trim(),
+      options: [],
+      answer: 0,
+      explanation: String(card.definition).trim(),
+      createdAt: card.createdAt || now
+    })));
+    const count = cards.length;
+    studySetDraft = null;
+    saveState();
+    render();
+    toast('บันทึกชุดการเรียนแล้ว · ' + count + ' บัตร');
+  }
+
+  function handleStudyMatching(action, cardId) {
+    const session = activeStudySession;
+    if (!session || session.mode !== 'matching' || session.matchedIds.includes(cardId)) return;
+    if (action === 'study-match-term') session.selectedTermId = cardId;
+    if (action === 'study-match-definition') session.selectedDefinitionId = cardId;
+    if (session.selectedTermId && session.selectedDefinitionId) {
+      if (session.selectedTermId === session.selectedDefinitionId) {
+        if (!session.matchedIds.includes(session.selectedTermId)) session.matchedIds.push(session.selectedTermId);
+      } else {
+        session.mistakes += 1;
+        [session.selectedTermId, session.selectedDefinitionId].forEach((id) => {
+          if (!session.failedIds.includes(id)) session.failedIds.push(id);
+        });
+      }
+      session.selectedTermId = null;
+      session.selectedDefinitionId = null;
+      if (session.matchedIds.length === session.cards.length) saveStudySessionResult();
+    }
+    render();
+  }
+
   function renderStudySessionResult() {
     const session = activeStudySession;
     if (!session) return '';
@@ -967,7 +1020,68 @@
     const actionButton = event.target.closest('[data-action]');
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
-    if (action === 'pdf-extract') {
+
+    if (action === 'study-set-save') {
+      saveStudySetDraft();
+    } else if (action === 'study-set-add-row') {
+      if (studySetDraft) { studySetDraft.cards.push({ id: '', term: '', definition: '' }); render(); }
+    } else if (action === 'study-set-remove-row') {
+      const index = Number(id);
+      if (studySetDraft && Number.isInteger(index) && index >= 0 && index < studySetDraft.cards.length) {
+        studySetDraft.cards.splice(index, 1); render();
+      }
+    } else if (action === 'study-set-cancel') {
+      studySetDraft = null; render();
+    } else if (action === 'study-set-edit') {
+      const set = getStudySets().find((item) => item.id === id);
+      if (set) {
+        studySetDraft = {
+          setId: set.id, title: set.title, subjectId: set.subjectId, delimiter: 'auto', rawText: '',
+          cards: set.cards.map((card) => ({ id: card.id, term: card.prompt, definition: card.explanation, createdAt: card.createdAt }))
+        };
+        render(); window.scrollTo({top:0,behavior:'smooth'});
+      }
+    } else if (action === 'study-set-delete') {
+      if (confirm('ต้องการลบชุดการเรียนและบัตรทั้งหมดในชุดนี้หรือไม่?')) {
+        state.questions = state.questions.filter((question) => getStudySetMeta(question)?.id !== id);
+        saveState(); render(); toast('ลบชุดการเรียนแล้ว');
+      }
+    } else if (action === 'study-set-start') {
+      startStudyMode(id, actionButton.dataset.mode || 'flashcards');
+    } else if (action === 'study-set-start-quiz') {
+      const selector = document.querySelector('[data-study-mode-select="' + CSS.escape(id) + '"]');
+      startStudyMode(id, selector?.value || 'multiple_choice');
+    } else if (action === 'study-card-flip') {
+      if (activeStudySession?.mode === 'flashcards') { activeStudySession.flipped = !activeStudySession.flipped; render(); }
+    } else if (action === 'study-card-prev') {
+      if (activeStudySession?.mode === 'flashcards' && activeStudySession.index > 0) {
+        activeStudySession.index -= 1; activeStudySession.flipped = false; render();
+      }
+    } else if (action === 'study-card-known' || action === 'study-card-review') {
+      if (activeStudySession?.mode === 'flashcards') {
+        const session = activeStudySession;
+        if (action === 'study-card-known') {
+          const currentId = session.cards[session.index]?.id;
+          if (currentId && !session.knownIds.includes(currentId)) session.knownIds.push(currentId);
+        }
+        if (session.index >= session.cards.length - 1) session.finished = true;
+        else session.index += 1;
+        session.flipped = false; render();
+      }
+    } else if (action === 'study-session-next') {
+      if (activeStudySession && activeStudySession.mode !== 'flashcards') {
+        if (activeStudySession.index >= activeStudySession.items.length - 1) {
+          activeStudySession.finished = true; saveStudySessionResult();
+        } else activeStudySession.index += 1;
+        render();
+      }
+    } else if (action === 'study-session-exit') {
+      activeStudySession = null; render();
+    } else if (action === 'study-session-restart') {
+      if (activeStudySession) startStudyMode(activeStudySession.setId, activeStudySession.mode);
+    } else if (action === 'study-match-term' || action === 'study-match-definition') {
+      handleStudyMatching(action, id);
+    } else if (action === 'pdf-extract') {
       extractPdfText();
     } else if (action === 'pdf-copy-prompt') {
       copyPdfPrompt();
@@ -1024,7 +1138,42 @@
     const form = event.target;
     event.preventDefault();
     const data = new FormData(form);
-    if (form.id === 'subjectForm') {
+    if (form.id === 'studySetImportForm') {
+      const title = String(data.get('title') || '').trim();
+      const subjectId = String(data.get('subjectId') || '');
+      const rawText = String(data.get('rawText') || '');
+      const delimiter = String(data.get('delimiter') || 'auto');
+      if (!title) { toast('กรุณาตั้งชื่อชุดการเรียน'); return; }
+      const parsed = parseStudySetImport(rawText, delimiter);
+      if (!parsed.cards.length) { toast('ยังไม่พบข้อมูลคู่คำถาม–คำตอบ ตรวจสอบตัวคั่นและข้อมูลที่วาง'); return; }
+      studySetDraft = {
+        setId: studySetDraft?.setId || '',
+        title, subjectId, rawText, delimiter,
+        cards: studySetDraft?.cards?.length ? studySetDraft.cards : parsed.cards,
+        skipped: parsed.skipped
+      };
+      render();
+      toast('แปลงข้อมูลแล้ว ' + studySetDraft.cards.length + ' บัตร · ตรวจแก้ก่อนบันทึก');
+    } else if (form.id === 'studyModeAnswerForm' || form.id === 'studyShortAnswerForm') {
+      const session = activeStudySession;
+      if (!session || session.mode === 'flashcards' || session.mode === 'matching') return;
+      const item = session.items[session.index];
+      const rawAnswer = String(data.get('studyAnswer') || '');
+      if (!item || !rawAnswer.trim()) { toast('กรุณาเลือกหรือพิมพ์คำตอบ'); return; }
+      if (session.mode === 'multiple_choice') {
+        const selected = Number(rawAnswer);
+        item.correct = Number.isInteger(selected) && selected === item.correctIndex;
+        item.selected = selected;
+      } else if (session.mode === 'true_false') {
+        item.correct = rawAnswer === item.correctValue;
+        item.selected = rawAnswer;
+      } else {
+        item.correct = normalizeStudyAnswer(rawAnswer) === normalizeStudyAnswer(item.answer);
+        item.selected = rawAnswer;
+      }
+      item.answered = true;
+      render();
+    } else if (form.id === 'subjectForm') {
       const name = String(data.get('name') || '').trim();
       const code = String(data.get('code') || '').trim();
       const description = String(data.get('description') || '').trim();
@@ -1096,6 +1245,12 @@
   });
 
   $('#pageContent').addEventListener('input', (event) => {
+    const studyField = event.target.dataset.studyDraftField;
+    const studyIndex = Number(event.target.dataset.studyIndex);
+    if (studyField && studySetDraft && Number.isInteger(studyIndex) && studySetDraft.cards[studyIndex]) {
+      studySetDraft.cards[studyIndex][studyField] = event.target.value;
+      return;
+    }
     const field = event.target.dataset.pdfField;
     const index = Number(event.target.dataset.pdfIndex);
     if (!field || !Number.isInteger(index) || !pdfDraftQuestions[index]) return;
