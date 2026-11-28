@@ -205,6 +205,12 @@
     try {
       do {
         queued = false;
+        if (wasPaused) {
+          // Re-read remote rows before merging a deliberately paused local snapshot,
+          // so rows created on another device are not mistaken for local deletions.
+          baseline = await readCloud();
+          bridge.replaceState(mergeStates(baseline, bridge.getState()));
+        }
         await applyChanges(bridge.getState());
         baseline = await readCloud();
         bridge.replaceState(baseline);
@@ -212,12 +218,14 @@
       localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
       statusLine.textContent = 'ซิงก์สำเร็จ · ' + new Date().toLocaleTimeString('th-TH');
       showMessage('ซิงก์ข้อมูลสำเร็จแล้ว');
+      return true;
     } catch (error) {
       syncPaused = wasPaused;
       if (syncPaused) localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
       console.error(error);
       statusLine.textContent = 'ซิงก์ไม่สำเร็จ';
       showMessage(error.message || 'เกิดข้อผิดพลาดในการซิงก์', true);
+      return false;
     } finally {
       syncing = false;
       refreshModal();
@@ -288,7 +296,11 @@
           const shouldMerge = window.confirm('พบข้อมูลทั้งในเครื่องนี้และ Cloud ต้องการรวมข้อมูลในเครื่องเข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากเครื่องนี้)\nกด Cancel เพื่อใช้ข้อมูลจาก Cloud อย่างเดียว');
           if (shouldMerge) {
             bridge.replaceState(mergeStates(cloudState, local));
-            await syncNow(true);
+            const merged = await syncNow(true);
+            if (!merged) {
+              syncPaused = true;
+              localStorage.setItem(pausedKey, '1');
+            }
           } else {
             bridge.replaceState(cloudState);
           }
@@ -297,7 +309,11 @@
           const shouldUpload = window.confirm('พบข้อมูลเดิมในเครื่อง ต้องการสำรองและนำข้อมูลเหล่านี้ขึ้น Supabase Cloud หรือไม่?');
           if (shouldUpload) {
             bridge.replaceState(local);
-            await syncNow(true);
+            const uploaded = await syncNow(true);
+            if (!uploaded) {
+              syncPaused = true;
+              localStorage.setItem(pausedKey, '1');
+            }
             localStorage.setItem(markerKey, '1');
           } else {
             syncPaused = true;
