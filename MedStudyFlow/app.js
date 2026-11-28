@@ -14,6 +14,10 @@
   let activeQuiz = null;
   let calculatorTab = 'dilution';
   let editingSubjectId = null;
+  let pdfImportContext = { text: '', filename: '', topic: '', subjectId: '', requestedCount: 5, pagesRead: 0, totalPages: 0 };
+  let pdfDraftQuestions = [];
+  let pdfExtracting = false;
+
 
   function loadState() {
     try {
@@ -174,6 +178,260 @@
     return `<div class="topic-group-list">${groups.map((group) => `<article class="topic-group"><div class="topic-group-heading"><div><span class="topic-subject">${escapeHTML(subjectName(group.subjectId))}</span><b>${escapeHTML(group.topic)}</b></div><span class="count-pill">${group.questions.length} ข้อ</span></div><div class="question-bank">${group.questions.map((question) => `<article class="bank-row"><div class="bank-type">Q</div><div class="bank-content"><b>${escapeHTML(question.prompt)}</b><small>คำถามในบท ${escapeHTML(group.topic)}</small></div><button class="icon-button danger-hover" data-action="delete-question" data-id="${escapeHTML(question.id)}" title="ลบข้อสอบ" aria-label="ลบข้อสอบ">×</button></article>`).join('')}</div></article>`).join('')}</div>`;
   }
 
+  const PDF_MAX_BYTES = 25 * 1024 * 1024;
+  const PDF_MAX_PAGES = 60;
+  const PDF_MAX_TEXT_CHARS = 60000;
+  const PDFJS_VERSION = '3.11.174';
+
+  function renderPdfImportPanel() {
+    const subjectOptionsHtml = '<option value="">ไม่ระบุรายวิชา</option>' + state.subjects.map((subject) =>
+      `<option value="${escapeHTML(subject.id)}">${escapeHTML(subject.name)}</option>`
+    ).join('');
+    return `<section class="panel pdf-import-panel">
+      <div class="panel-heading"><div><h3>สร้างข้อสอบจาก PDF</h3><p>อ่านเอกสารในเบราว์เซอร์ แล้วใช้ AI ช่วยร่างข้อสอบก่อนตรวจแก้และบันทึก</p></div><span class="panel-icon">PDF</span></div>
+      <div class="pdf-privacy-note"><b>ความเป็นส่วนตัว:</b> ไฟล์ PDF จะถูกอ่านในเบราว์เซอร์และไม่ถูกอัปโหลดไปยัง MedStudyFlow หรือ Supabase อัตโนมัติ การนำข้อความไปให้ AI ต้องกดคัดลอก Prompt แล้ววางในเครื่องมือ AI ที่คุณเลือกเอง</div>
+      <div class="pdf-step-grid">
+        <div class="pdf-step">
+          <span class="pdf-step-number">01</span><h4>เลือกเอกสารและอ่านข้อความ</h4>
+          <label>ไฟล์เอกสาร PDF<input type="file" id="pdfSourceFile" accept=".pdf,application/pdf"></label>
+          <div class="form-two">
+            <label>รายวิชา <select id="pdfSubjectId">${subjectOptionsHtml}</select></label>
+            <label>จำนวนข้อที่ต้องการ <select id="pdfQuestionCount"><option value="5">5 ข้อ</option><option value="10">10 ข้อ</option><option value="15">15 ข้อ</option><option value="20">20 ข้อ</option></select></label>
+          </div>
+          <label>บท / หัวข้อ <input id="pdfTopic" maxlength="80" placeholder="เช่น RBC Morphology" /></label>
+          <button type="button" class="btn btn-primary" data-action="pdf-extract" ${pdfExtracting ? 'disabled' : ''}>${pdfExtracting ? 'กำลังอ่าน PDF...' : 'อ่านข้อความจาก PDF'}</button>
+          <p id="pdfImportStatus" class="pdf-status" aria-live="polite">รองรับ PDF ที่มีข้อความเลือกได้ ขนาดไม่เกิน 25 MB และอ่านได้สูงสุด 60 หน้า</p>
+          <label>ตัวอย่างข้อความที่อ่านได้ <textarea id="pdfExtractedPreview" rows="5" readonly placeholder="ข้อความจาก PDF จะแสดงที่นี่"></textarea></label>
+          <button type="button" class="btn btn-outline" data-action="pdf-copy-prompt" ${pdfImportContext.text ? '' : 'disabled'}>คัดลอก Prompt สำหรับ AI</button>
+          <textarea id="pdfPromptOutput" class="pdf-prompt-output" rows="5" readonly hidden></textarea>
+        </div>
+        <div class="pdf-step">
+          <span class="pdf-step-number">02</span><h4>ให้ AI ช่วยร่างข้อสอบ</h4>
+          <ol class="pdf-instructions"><li>กดคัดลอก Prompt หลังอ่าน PDF เสร็จ</li><li>เปิด ChatGPT หรือ AI ที่คุณใช้งาน แล้ววาง Prompt</li><li>คัดลอกผลลัพธ์ JSON ที่ AI ส่งกลับมา</li><li>นำ JSON มาวางในช่องด้านล่างเพื่อตรวจสอบ</li></ol>
+          <label>วางผลลัพธ์ JSON จาก AI <textarea id="pdfAiJson" rows="10" placeholder='{"questions":[{"topic":"บทที่ 1","prompt":"คำถาม...","options":["A","B","C","D"],"answer":0,"explanation":"เหตุผล..."}]}'></textarea></label>
+          <button type="button" class="btn btn-primary" data-action="pdf-parse-json">ตรวจสอบ JSON และสร้างแบบร่าง</button>
+          <p class="field-hint">answer ใช้เลข 0–3 (0 = A, 1 = B, 2 = C, 3 = D) หรือ A–D ก็ได้ ระบบจะตรวจรูปแบบก่อนแสดงแบบร่าง</p>
+        </div>
+      </div>
+      ${renderPdfDraftReview()}
+    </section>`;
+  }
+
+  function renderPdfDraftReview() {
+    if (!pdfDraftQuestions.length) return '';
+    const included = pdfDraftQuestions.filter((question) => question.include).length;
+    return `<div class="pdf-review-area">
+      <div class="panel-heading"><div><h3>03 ตรวจแก้ก่อนบันทึก</h3><p>ตรวจความถูกต้องของเนื้อหา ตัวเลือก และเฉลยทุกข้อก่อนนำเข้าคลัง</p></div><span class="count-pill">${included}/${pdfDraftQuestions.length} ข้อที่เลือก</span></div>
+      <div class="pdf-draft-list">${pdfDraftQuestions.map((question, index) => `<article class="pdf-draft-card">
+        <div class="pdf-draft-top"><label class="pdf-include"><input type="checkbox" data-pdf-index="${index}" data-pdf-field="include" ${question.include ? 'checked' : ''}> นำเข้าข้อนี้</label><span class="question-number">DRAFT ${index + 1}</span><button type="button" class="icon-button danger-hover" data-action="pdf-remove-draft" data-id="${index}" title="นำข้อนี้ออก">×</button></div>
+        <label>บท / หัวข้อ <input data-pdf-index="${index}" data-pdf-field="topic" maxlength="80" value="${escapeHTML(question.topic)}"></label>
+        <label>โจทย์ <textarea data-pdf-index="${index}" data-pdf-field="prompt" rows="2" maxlength="500">${escapeHTML(question.prompt)}</textarea></label>
+        <div class="option-fields">${question.options.map((option, optionIndex) => `<label>ตัวเลือก ${String.fromCharCode(65 + optionIndex)} <input data-pdf-index="${index}" data-pdf-field="option${optionIndex}" maxlength="240" value="${escapeHTML(option)}"></label>`).join('')}</div>
+        <div class="form-two">
+          <label>เฉลยที่ถูกต้อง <select data-pdf-index="${index}" data-pdf-field="answer">${[0,1,2,3].map((value) => `<option value="${value}" ${question.answer === value ? 'selected' : ''}>${String.fromCharCode(65+value)}</option>`).join('')}</select></label>
+          <label>คำอธิบายเฉลย <textarea data-pdf-index="${index}" data-pdf-field="explanation" rows="2" maxlength="600">${escapeHTML(question.explanation)}</textarea></label>
+        </div>
+      </article>`).join('')}</div>
+      <div class="pdf-review-actions"><button type="button" class="btn btn-primary" data-action="pdf-save-drafts" ${included ? '' : 'disabled'}>บันทึกข้อที่เลือกเข้า QuizGen</button><button type="button" class="btn btn-outline" data-action="pdf-clear-drafts">ยกเลิกร่างทั้งหมด</button></div>
+    </div>`;
+  }
+
+  async function extractPdfText() {
+    const fileInput = $('#pdfSourceFile');
+    const file = fileInput?.files?.[0];
+    const status = $('#pdfImportStatus');
+    const preview = $('#pdfExtractedPreview');
+    const button = $('[data-action="pdf-extract"]', $('#pageContent'));
+    if (!file) { toast('กรุณาเลือกไฟล์ PDF ก่อน'); return; }
+    if (!(file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))) {
+      toast('รองรับเฉพาะไฟล์ PDF'); return;
+    }
+    if (file.size > PDF_MAX_BYTES) { toast('ไฟล์ใหญ่เกิน 25 MB กรุณาเลือกไฟล์ที่เล็กกว่า'); return; }
+    if (!window.pdfjsLib?.getDocument) {
+      if (status) status.textContent = 'โหลดตัวอ่าน PDF ไม่สำเร็จ กรุณารีเฟรชหน้าเว็บขณะออนไลน์แล้วลองอีกครั้ง';
+      return;
+    }
+
+    pdfExtracting = true;
+    if (button) { button.disabled = true; button.textContent = 'กำลังอ่าน PDF...'; }
+    if (status) status.textContent = 'กำลังเปิดเอกสาร...';
+    if (preview) preview.value = '';
+    pdfImportContext = { text: '', filename: '', topic: '', subjectId: '', requestedCount: 5, pagesRead: 0, totalPages: 0 };
+
+    try {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.worker.min.js`;
+      const data = new Uint8Array(await file.arrayBuffer());
+      const loadingTask = window.pdfjsLib.getDocument({ data });
+      const pdf = await loadingTask.promise;
+      const pagesToRead = Math.min(pdf.numPages, PDF_MAX_PAGES);
+      const pageTexts = [];
+      let emptyPages = 0;
+      let extracted = '';
+
+      for (let pageNumber = 1; pageNumber <= pagesToRead; pageNumber += 1) {
+        const page = await pdf.getPage(pageNumber);
+        const content = await page.getTextContent();
+        const pageText = content.items.map((item) => {
+          if (typeof item.str !== 'string') return '';
+          return item.str + (item.hasEOL ? '\\n' : ' ');
+        }).join('').replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+        if (!pageText) emptyPages += 1;
+        const pageBlock = `\\n\\n--- หน้า ${pageNumber} ---\\n${pageText}`;
+        const remaining = PDF_MAX_TEXT_CHARS - extracted.length;
+        if (remaining <= 0) break;
+        extracted += pageBlock.slice(0, remaining);
+        pageTexts.push(pageNumber);
+        if (extracted.length >= PDF_MAX_TEXT_CHARS) break;
+        if (status && pageNumber % 5 === 0) status.textContent = `กำลังอ่านหน้า ${pageNumber}/${pagesToRead}...`;
+      }
+      await pdf.destroy();
+
+      if (!extracted.trim() || extracted.replace(/[^\\p{L}\\p{N}]/gu, '').length < 80) {
+        throw new Error('ไม่พบข้อความที่อ่านได้เพียงพอ ไฟล์นี้อาจเป็น PDF สแกนภาพซึ่งยังไม่รองรับ OCR');
+      }
+
+      pdfImportContext = {
+        text: extracted,
+        filename: file.name,
+        topic: String($('#pdfTopic')?.value || '').trim(),
+        subjectId: String($('#pdfSubjectId')?.value || ''),
+        requestedCount: Number($('#pdfQuestionCount')?.value || 5),
+        pagesRead: pageTexts.length,
+        totalPages: pdf.numPages
+      };
+      if (preview) preview.value = extracted;
+      const notes = [
+        `อ่านได้ ${pageTexts.length}/${pdf.numPages} หน้า`,
+        `${extracted.length.toLocaleString('th-TH')} ตัวอักษร`,
+        emptyPages ? `มี ${emptyPages} หน้าที่ไม่พบข้อความ` : '',
+        pdf.numPages > PDF_MAX_PAGES ? `จำกัดการอ่านไว้ ${PDF_MAX_PAGES} หน้าแรก` : '',
+        extracted.length >= PDF_MAX_TEXT_CHARS ? 'ข้อความยาวเกินขีดจำกัด จึงตัดส่วนท้ายออก' : ''
+      ].filter(Boolean);
+      if (status) status.textContent = `อ่าน PDF สำเร็จ: ${file.name} · ${notes.join(' · ')}`;
+      const promptOutput = $('#pdfPromptOutput');
+      if (promptOutput) promptOutput.hidden = true;
+      toast('อ่าน PDF สำเร็จแล้ว');
+    } catch (error) {
+      console.error('PDF text extraction failed:', error);
+      if (status) status.textContent = error.message || 'อ่าน PDF ไม่สำเร็จ';
+      if (preview) preview.value = '';
+      toast('อ่าน PDF ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด'));
+    } finally {
+      pdfExtracting = false;
+      if (button) { button.disabled = false; button.textContent = 'อ่านข้อความจาก PDF'; }
+    }
+  }
+
+  function buildPdfQuizPrompt() {
+    if (!pdfImportContext.text) return '';
+    const subject = state.subjects.find((item) => item.id === pdfImportContext.subjectId);
+    const topic = pdfImportContext.topic || 'ระบุบท/หัวข้อจากเนื้อหา';
+    return [
+      'ช่วยสร้างข้อสอบเพื่อการเรียนจากข้อความในเอกสารที่ให้ไว้เท่านั้น',
+      `ชื่อไฟล์: ${pdfImportContext.filename}`,
+      `รายวิชา: ${subject?.name || 'ไม่ระบุ'}`,
+      `บท/หัวข้อ: ${topic}`,
+      `จำนวนข้อเป้าหมาย: ${pdfImportContext.requestedCount} ข้อ`,
+      '',
+      'ข้อกำหนด:',
+      '1. สร้างข้อสอบปรนัย 4 ตัวเลือก ภาษาไทย โดยคงศัพท์เทคนิคภาษาอังกฤษที่จำเป็น',
+      '2. ใช้เฉพาะข้อมูลที่มีอยู่ในข้อความต้นฉบับ ห้ามแต่งข้อเท็จจริงเพิ่ม หากเนื้อหาไม่พอให้สร้างน้อยกว่าจำนวนเป้าหมาย',
+      '3. แต่ละข้อมีคำตอบที่ถูกต้องเพียงข้อเดียว ตัวเลือกต้องสมเหตุสมผลและไม่ซ้ำกัน',
+      '4. เขียนโจทย์และตัวเลือกใหม่ด้วยถ้อยคำของตนเอง ไม่คัดลอกข้อความยาวจากเอกสาร',
+      '5. ใส่คำอธิบายเฉลยสั้น ๆ ที่อ้างอิงแนวคิดจากเอกสาร',
+      '6. กระจายคำถามให้ครอบคลุมเนื้อหาสำคัญ ไม่ถามซ้ำประเด็นเดิม',
+      '7. ตอบกลับเป็น JSON เท่านั้น ห้ามใส่ Markdown หรือข้อความเกริ่นนำ',
+      '',
+      'รูปแบบ JSON ที่ต้องส่งกลับ:',
+      '{"questions":[{"topic":"ชื่อบท/หัวข้อ","prompt":"โจทย์","options":["ตัวเลือก A","ตัวเลือก B","ตัวเลือก C","ตัวเลือก D"],"answer":0,"explanation":"คำอธิบายเฉลย"}]}',
+      'answer ต้องเป็นเลข 0 ถึง 3 โดย 0=A, 1=B, 2=C, 3=D',
+      '',
+      'ข้อความจาก PDF:',
+      pdfImportContext.text
+    ].join('\\n');
+  }
+
+  async function copyPdfPrompt() {
+    const prompt = buildPdfQuizPrompt();
+    if (!prompt) { toast('กรุณาอ่าน PDF ให้สำเร็จก่อน'); return; }
+    const output = $('#pdfPromptOutput');
+    if (output) { output.value = prompt; output.hidden = false; }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(prompt);
+      } else if (output) {
+        output.focus();
+        output.select();
+        if (!document.execCommand('copy')) throw new Error('เบราว์เซอร์ไม่อนุญาตให้คัดลอกอัตโนมัติ');
+      } else {
+        throw new Error('ไม่พบช่อง Prompt สำหรับคัดลอก');
+      }
+      toast('คัดลอก Prompt แล้ว นำไปวางใน AI ได้เลย');
+    } catch (error) {
+      toast('แสดง Prompt ไว้แล้ว กรุณาเลือกข้อความและคัดลอกด้วยตนเอง');
+    }
+  }
+
+  function parsePdfAiQuestions() {
+    const input = String($('#pdfAiJson')?.value || '').trim();
+    if (!input) { toast('กรุณาวาง JSON จาก AI ก่อน'); return; }
+    if (input.length > 100000) { toast('JSON ยาวเกิน 100,000 ตัวอักษร กรุณาแบ่งนำเข้าทีละชุด'); return; }
+    let parsed;
+    try {
+      const cleaned = input.replace(/^\uFEFF/, '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+      parsed = JSON.parse(cleaned);
+    } catch (error) {
+      throw new Error('รูปแบบ JSON ไม่ถูกต้อง กรุณาคัดลอกเฉพาะ JSON ที่ AI ส่งกลับมา');
+    }
+    const questions = Array.isArray(parsed) ? parsed : parsed?.questions;
+    if (!Array.isArray(questions) || !questions.length) throw new Error('ไม่พบรายการ questions ใน JSON');
+    if (questions.length > 30) throw new Error('นำเข้าได้สูงสุด 30 ข้อต่อครั้ง กรุณาแบ่ง JSON เป็นชุดเล็กลง');
+
+    const normalized = questions.map((item, index) => {
+      const prompt = String(item?.prompt || item?.question || '').trim();
+      const options = Array.isArray(item?.options) ? item.options.map((option) => String(option ?? '').trim()) : [];
+      const rawAnswer = item?.answer ?? item?.answerIndex ?? item?.correctAnswer;
+      let answer = Number.isInteger(rawAnswer) ? rawAnswer : (typeof rawAnswer === 'string' && /^[A-D]$/i.test(rawAnswer.trim()) ? rawAnswer.trim().toUpperCase().charCodeAt(0) - 65 : Number(rawAnswer));
+      const topic = String(item?.topic || pdfImportContext.topic || 'PDF Import').trim();
+      const explanation = String(item?.explanation || '').trim();
+      if (!prompt) throw new Error(`ข้อที่ ${index + 1}: ไม่มีข้อความโจทย์`);
+      if (options.length !== 4 || options.some((option) => !option)) throw new Error(`ข้อที่ ${index + 1}: ต้องมีตัวเลือกครบ 4 ตัวเลือก`);
+      if (!Number.isInteger(answer) || answer < 0 || answer > 3) throw new Error(`ข้อที่ ${index + 1}: เฉลยต้องเป็น 0–3 หรือ A–D`);
+      return { topic, prompt, options, answer, explanation, include: true };
+    });
+    pdfDraftQuestions = normalized;
+    render();
+    toast(`ตรวจ JSON แล้ว พบ ${normalized.length} ข้อ กรุณาตรวจแก้ก่อนบันทึก`);
+  }
+
+  function savePdfDraftQuestions() {
+    const selected = pdfDraftQuestions.filter((question) => question.include);
+    if (!selected.length) { toast('กรุณาเลือกอย่างน้อย 1 ข้อ'); return; }
+    const invalid = selected.find((question) =>
+      !question.prompt.trim() || !question.topic.trim() || question.options.length !== 4 ||
+      question.options.some((option) => !String(option).trim()) ||
+      !Number.isInteger(question.answer) || question.answer < 0 || question.answer > 3
+    );
+    if (invalid) { toast('มีข้อที่ข้อมูลไม่ครบ กรุณาตรวจโจทย์ บท ตัวเลือก และเฉลย'); return; }
+    const subjectId = String($('#pdfSubjectId')?.value || pdfImportContext.subjectId || '');
+    const now = Date.now();
+    state.questions.push(...selected.map((question) => ({
+      id: uid(),
+      subjectId,
+      topic: question.topic.trim(),
+      prompt: question.prompt.trim(),
+      options: question.options.map((option) => String(option).trim()),
+      answer: question.answer,
+      explanation: question.explanation.trim(),
+      createdAt: now
+    })));
+    saveState();
+    const savedCount = selected.length;
+    pdfDraftQuestions = [];
+    render();
+    toast(`เพิ่ม ${savedCount} ข้อเข้า QuizGen แล้ว`);
+  }
+
   function renderQuizGen() {
     if (activeQuiz) return renderActiveQuiz();
     const latest = [...state.attempts].sort((a,b) => b.createdAt-a.createdAt).slice(0,5);
@@ -184,6 +442,7 @@
       ? `<div class="wrong-topic-list">${wrongGroups.map((group) => `<div class="wrong-topic-row"><span>${escapeHTML(subjectName(group.subjectId))} · ${escapeHTML(group.topic)}</span><b>${group.questions.length} ข้อ</b></div>`).join('')}</div>`
       : '<div class="inline-empty">ยังไม่มีข้อที่ต้องกลับมาทบทวน เมื่อทำข้อสอบแล้วตอบผิด ระบบจะรวบรวมไว้ที่นี่</div>';
     return `<div class="page-heading"><div><div class="eyebrow">ACTIVE RECALL & PRACTICE</div><h1>QuizGen</h1><p class="muted">แยกชุดข้อสอบตามรายวิชาและบท พร้อมนำข้อที่ตอบผิดกลับมาฝึกซ้ำ</p></div><div class="heading-stat"><strong>${state.questions.length}</strong><span>ข้อในคลัง</span></div></div>
+      ${renderPdfImportPanel()}
       <div class="section-grid quiz-layout">
         <section class="panel"><div class="panel-heading"><div><h3>เพิ่มข้อสอบลงคลัง</h3><p>สร้างคำถามปรนัย 4 ตัวเลือกด้วยตนเอง</p></div><span class="panel-icon">＋</span></div>
           <form id="questionForm" class="stack-form">
@@ -212,7 +471,7 @@
       <section class="panel bank-panel"><div class="panel-heading"><div><h3>คลังข้อสอบแยกตามบท</h3><p>จัดกลุ่มตามรายวิชาและบท/หัวข้อ · รวม ${state.questions.length} ข้อ</p></div></div>${renderQuestionGroups(questionGroups, 'คลังข้อสอบยังว่างอยู่ เพิ่มคำถามแรกจากแบบฟอร์มด้านบน')}</section>
       <section class="panel recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำแบบทดสอบ</h3><p>คะแนนย้อนหลังของคุณ</p></div></div>
         ${latest.length ? `<div class="attempt-list">${latest.map((attempt) => `<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ทุกวิชา')} · ${new Date(attempt.createdAt).toLocaleString('th-TH')}</small></div><strong class="score-text">${attempt.score}/${attempt.total} (${attempt.percent}%)</strong></div>`).join('')}</div>` : '<div class="inline-empty">เมื่อทำแบบทดสอบแล้ว คะแนนและประวัติจะปรากฏที่นี่</div>'}
-      </section>`;
+      </section>${renderPdfDraftReview()}`;
   }
 
   function renderActiveQuiz() {
@@ -220,7 +479,7 @@
   }
 
   function renderSettings() {
-    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ข้อสอบ และผลสอบ</b></div><div><span>AI PDF Import</span><b>อยู่ในแผนพัฒนาถัดไป</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
+    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ข้อสอบ และผลสอบ</b></div><div><span>PDF-to-Quiz</span><b>อ่าน PDF และตรวจแก้ก่อนนำเข้า</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
   }
 
   // Global navigation and event delegation.
@@ -232,7 +491,27 @@
     const actionButton = event.target.closest('[data-action]');
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
-    if (action === 'edit-subject') {
+    if (action === 'pdf-extract') {
+      extractPdfText();
+    } else if (action === 'pdf-copy-prompt') {
+      copyPdfPrompt();
+    } else if (action === 'pdf-parse-json') {
+      try { parsePdfAiQuestions(); }
+      catch (error) { toast(error.message || 'ตรวจสอบ JSON ไม่สำเร็จ'); }
+    } else if (action === 'pdf-save-drafts') {
+      savePdfDraftQuestions();
+    } else if (action === 'pdf-remove-draft') {
+      const index = Number(id);
+      if (Number.isInteger(index) && index >= 0 && index < pdfDraftQuestions.length) {
+        pdfDraftQuestions.splice(index, 1);
+        render();
+      }
+    } else if (action === 'pdf-clear-drafts') {
+      if (confirm('ยกเลิกร่างข้อสอบทั้งหมดที่ยังไม่ได้บันทึกหรือไม่?')) {
+        pdfDraftQuestions = [];
+        render();
+      }
+    } else if (action === 'edit-subject') {
       editingSubjectId = id;
       render();
       $('#subjectForm input[name="name"]')?.focus();
@@ -340,7 +619,24 @@
     }
   });
 
+  $('#pageContent').addEventListener('input', (event) => {
+    const field = event.target.dataset.pdfField;
+    const index = Number(event.target.dataset.pdfIndex);
+    if (!field || !Number.isInteger(index) || !pdfDraftQuestions[index]) return;
+    if (field === 'prompt' || field === 'topic' || field === 'explanation') {
+      pdfDraftQuestions[index][field] = event.target.value;
+    } else if (/^option[0-3]$/.test(field)) {
+      pdfDraftQuestions[index].options[Number(field.slice(-1))] = event.target.value;
+    }
+  });
+
   $('#pageContent').addEventListener('change', (event) => {
+    const field = event.target.dataset.pdfField;
+    const index = Number(event.target.dataset.pdfIndex);
+    if (field && Number.isInteger(index) && pdfDraftQuestions[index]) {
+      if (field === 'include') pdfDraftQuestions[index].include = event.target.checked;
+      if (field === 'answer') pdfDraftQuestions[index].answer = Number(event.target.value);
+    }
     if (event.target.id === 'quizSubjectFilter') {
       const topicFilter = $('#quizTopicFilter');
       if (topicFilter) topicFilter.innerHTML = topicOptionsHtml(event.target.value);
