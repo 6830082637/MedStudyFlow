@@ -92,6 +92,32 @@
     accountButton.title = signedIn ? 'บัญชี ' + (session.user.email || '') : 'เข้าสู่ระบบเพื่อซิงก์ข้อมูล';
   }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
+  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'ข้อสอบ', attempts: 'ผลสอบ' };
+  function getStateCounts(source) {
+    return TABLES.reduce((counts, table) => {
+      counts[table] = Array.isArray(source?.[table]) ? source[table].length : 0;
+      return counts;
+    }, {});
+  }
+  function formatCounts(counts) {
+    return TABLES.map((table) => COUNT_LABELS[table] + ' ' + Number(counts?.[table] || 0)).join(' · ');
+  }
+  function readSavedSyncRecord(userId) {
+    try {
+      const record = JSON.parse(localStorage.getItem('medstudyflow-cloud-last-sync-' + userId) || 'null');
+      if (record && record.syncedAt && !Number.isNaN(Date.parse(record.syncedAt))) return record;
+    } catch (error) {
+      console.warn('Could not read previous sync status:', error);
+    }
+    return null;
+  }
+  function formatSyncRecord(record) {
+    const time = new Date(record.syncedAt).toLocaleString('th-TH', {
+      day: 'numeric', month: 'short', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+    return 'ซิงก์ล่าสุด ' + time + ' · ' + formatCounts(record.counts || {});
+  }
   function hasData(value) { return TABLES.some((table) => Array.isArray(value[table]) && value[table].length > 0); }
   function makeUuid() {
     if (crypto.randomUUID) return crypto.randomUUID();
@@ -274,9 +300,15 @@
       } while (queued);
 
       localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
-      lastStatusText = 'ซิงก์สำเร็จ · ' + new Date().toLocaleTimeString('th-TH');
+      const syncRecord = { syncedAt: new Date().toISOString(), counts: getStateCounts(baseline || EMPTY) };
+      try {
+        localStorage.setItem('medstudyflow-cloud-last-sync-' + session.user.id, JSON.stringify(syncRecord));
+      } catch (storageError) {
+        console.warn('Could not save sync history locally:', storageError);
+      }
+      lastStatusText = formatSyncRecord(syncRecord);
       statusLine.textContent = lastStatusText;
-      showMessage('ซิงก์ข้อมูลสำเร็จแล้ว');
+      showMessage('ซิงก์ข้อมูลสำเร็จแล้ว · ' + formatCounts(syncRecord.counts));
       return true;
     } catch (error) {
       // A failed sync must survive a page reload. Otherwise initializeSession may
@@ -414,7 +446,14 @@
       }
 
       localStorage.setItem('medstudyflow-cloud-last-user', userId);
-      lastStatusText = syncPaused ? 'เก็บข้อมูลไว้ในเครื่อง ยังไม่ซิงก์ขึ้น Cloud' : 'เชื่อมต่อบัญชีแล้ว · ' + new Date().toLocaleTimeString('th-TH');
+      if (syncPaused) {
+        lastStatusText = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
+      } else {
+        const previousSync = readSavedSyncRecord(userId);
+        lastStatusText = previousSync
+          ? formatSyncRecord(previousSync)
+          : 'เชื่อมต่อ Cloud แล้ว · อ่านข้อมูลได้: ' + formatCounts(getStateCounts(cloudState));
+      }
       statusLine.textContent = lastStatusText;
       refreshModal();
     } catch (error) {
