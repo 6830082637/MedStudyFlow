@@ -12,6 +12,8 @@
   let state = loadState();
   let currentPage = 'dashboard';
   let activeQuiz = null;
+  let activeStudySession = null;
+  let studySetDraft = null;
   let calculatorTab = 'dilution';
   let editingSubjectId = null;
   let pdfImportContext = { text: '', filename: '', topic: '', subjectId: '', requestedCount: 5, pagesRead: 0, totalPages: 0 };
@@ -194,7 +196,7 @@
     }
 
     const untriedBySubject = new Map();
-    state.questions.forEach((question) => {
+    getLegacyQuestions().forEach((question) => {
       if (attemptedQuestionIds.has(String(question.id))) return;
       const subjectId = String(question.subjectId || '');
       const key = subjectId || 'unsorted';
@@ -366,8 +368,256 @@
     return `<form id="calcDilution" class="calc-form"><div class="calc-description"><b>คำนวณการเจือจาง (C₁V₁ = C₂V₂)</b><p>คำนวณปริมาตรสารตั้งต้น V₁ ที่ต้องใช้เพื่อเตรียมสารละลายตามความเข้มข้นและปริมาตรที่กำหนด</p></div><div class="calc-fields four-fields"><label>C₁ ความเข้มข้นตั้งต้น<input type="number" name="c1" min="0" step="any" required placeholder="เช่น 10"></label><label>V₁ ปริมาตรตั้งต้น (mL)<input type="number" name="v1" min="0" step="any" placeholder="คำนวณอัตโนมัติ"></label><label>C₂ ความเข้มข้นสุดท้าย<input type="number" name="c2" min="0" step="any" required placeholder="เช่น 2"></label><label>V₂ ปริมาตรสุดท้าย (mL)<input type="number" name="v2" min="0" step="any" required placeholder="เช่น 10"></label></div><p class="field-hint">กรอก C₁, C₂ และ V₂ เพื่อคำนวณ V₁ โดยใช้สมการ C₁V₁ = C₂V₂</p><button class="btn btn-primary" type="submit">คำนวณ V₁</button><div class="calc-result" id="calcResult" hidden></div></form>`;
   }
 
+
+  const STUDY_SET_PREFIX = '__MSF_SET__|';
+  const STUDY_MODE_LABELS = {
+    flashcards: 'Flashcards',
+    multiple_choice: 'Multiple Choice',
+    true_false: 'ถูก / ผิด',
+    matching: 'จับคู่',
+    short_answer: 'เติมคำสั้น ๆ'
+  };
+
+  function getStudySetMeta(question) {
+    const topic = String(question?.topic || '');
+    if (!topic.startsWith(STUDY_SET_PREFIX)) return null;
+    const parts = topic.split('|');
+    if (parts.length < 3) return null;
+    try {
+      return { id: decodeURIComponent(parts[1]), title: decodeURIComponent(parts.slice(2).join('|')) };
+    } catch (error) {
+      return null;
+    }
+  }
+  function isStudySetCard(question) { return Boolean(getStudySetMeta(question)); }
+  function getStudySetTopic(setId, title) {
+    return STUDY_SET_PREFIX + encodeURIComponent(setId) + '|' + encodeURIComponent(title);
+  }
+  function getLegacyQuestions() {
+    return state.questions.filter((question) => !isStudySetCard(question));
+  }
+  function getStudySets() {
+    const groups = new Map();
+    state.questions.forEach((question) => {
+      const meta = getStudySetMeta(question);
+      if (!meta) return;
+      if (!groups.has(meta.id)) {
+        groups.set(meta.id, { id: meta.id, title: meta.title, subjectId: question.subjectId || '', cards: [], createdAt: question.createdAt || 0 });
+      }
+      const group = groups.get(meta.id);
+      group.cards.push(question);
+      if (!group.subjectId && question.subjectId) group.subjectId = question.subjectId;
+      if (question.createdAt && (!group.createdAt || question.createdAt < group.createdAt)) group.createdAt = question.createdAt;
+    });
+    return [...groups.values()].map((group) => ({
+      ...group,
+      cards: group.cards.sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0))
+    })).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  }
+  function parseStudySetImport(rawText, delimiterMode) {
+    const lines = String(rawText || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const cards = [];
+    let skipped = 0;
+    lines.forEach((line) => {
+      let delimiter = '';
+      if (delimiterMode === 'tab') delimiter = '\t';
+      else if (delimiterMode === 'comma') delimiter = ',';
+      else if (delimiterMode === 'pipe') delimiter = '|';
+      else if (delimiterMode === 'dash') delimiter = ' - ';
+      else {
+        if (line.includes('\t')) delimiter = '\t';
+        else if (line.includes('|')) delimiter = '|';
+        else if (/\s{2,}/.test(line)) delimiter = '  ';
+        else if (line.includes(' - ')) delimiter = ' - ';
+        else if (line.includes(',')) delimiter = ',';
+      }
+      const splitAt = delimiter ? line.indexOf(delimiter) : -1;
+      if (splitAt <= 0) { skipped += 1; return; }
+      const term = line.slice(0, splitAt).trim();
+      const definition = line.slice(splitAt + delimiter.length).trim();
+      if (!term || !definition) { skipped += 1; return; }
+      cards.push({ id: '', term, definition });
+    });
+    return { cards, skipped, rows: lines.length };
+  }
+  function normalizeStudyAnswer(value) {
+    return String(value || '').normalize('NFKC').toLocaleLowerCase().trim()
+      .replace(/\s+/g, ' ').replace(/[.,;:!?。！？]+$/g, '');
+  }
+  function shuffleStudyItems(items) {
+    const copy = [...items];
+    for (let index = copy.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(Math.random() * (index + 1));
+      [copy[index], copy[swap]] = [copy[swap], copy[index]];
+    }
+    return copy;
+  }
+  function renderStudySetDraft() {
+    if (!studySetDraft) return '';
+    const rows = studySetDraft.cards.map((card, index) =>
+      '<article class="study-draft-row">' +
+        '<div class="study-draft-row-head"><span>บัตรที่ ' + (index + 1) + '</span>' +
+        '<button type="button" class="icon-button danger-hover" data-action="study-set-remove-row" data-id="' + index + '" aria-label="ลบบัตรนี้">×</button></div>' +
+        '<label>คำถาม / คำศัพท์<input data-study-draft-field="term" data-study-index="' + index + '" value="' + escapeHTML(card.term) + '" placeholder="เช่น Fc receptor"></label>' +
+        '<label>คำตอบ / คำอธิบาย<textarea data-study-draft-field="definition" data-study-index="' + index + '" rows="2" placeholder="ใส่ความหมายหรือคำตอบ">' + escapeHTML(card.definition) + '</textarea></label>' +
+      '</article>'
+    ).join('');
+    return '<section class="study-draft-panel"><div class="study-draft-heading"><div><h3>ตรวจสอบรายการก่อนสร้าง</h3><p>แก้ไขคำถามและคำตอบได้ทุกบัตร · ' + studySetDraft.cards.length + ' บัตร</p></div><span class="count-pill">' + studySetDraft.cards.length + ' รายการ</span></div>' +
+      (studySetDraft.skipped ? '<p class="study-import-warning">ข้าม ' + studySetDraft.skipped + ' บรรทัดที่ไม่พบตัวคั่นหรือข้อมูลไม่ครบ</p>' : '') +
+      '<div class="study-draft-list">' + rows + '</div>' +
+      '<div class="study-draft-actions"><button type="button" class="btn btn-outline btn-small" data-action="study-set-add-row">＋ เพิ่มบัตรเปล่า</button><div><button type="button" class="btn btn-outline btn-small" data-action="study-set-cancel">ยกเลิก</button> <button type="button" class="btn btn-primary" data-action="study-set-save">บันทึกชุดการเรียน</button></div></div></section>';
+  }
+  function renderNewQuizGen() {
+    const sets = getStudySets();
+    const legacyCount = getLegacyQuestions().length;
+    const draft = studySetDraft;
+    const setCards = sets.length ? sets.map((set) => {
+      const subject = set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา';
+      const preview = set.cards.slice(0, 3).map((card) => escapeHTML(card.prompt)).join(' · ');
+      return '<article class="study-set-card">' +
+        '<div class="study-set-card-top"><div><span class="study-set-subject">' + escapeHTML(subject) + '</span><h3>' + escapeHTML(set.title) + '</h3><p>' + set.cards.length + ' บัตร · ' + escapeHTML(preview) + '</p></div><span class="study-set-count">▤ ' + set.cards.length + '</span></div>' +
+        '<div class="study-set-actions"><button type="button" class="btn btn-primary btn-small" data-action="study-set-start" data-id="' + escapeHTML(set.id) + '" data-mode="flashcards">เปิด Flashcards</button>' +
+        '<select aria-label="เลือกรูปแบบข้อสอบ" data-study-mode-select="' + escapeHTML(set.id) + '"><option value="multiple_choice">Multiple Choice</option><option value="true_false">ถูก / ผิด</option><option value="matching">จับคู่</option><option value="short_answer">เติมคำสั้น ๆ</option></select>' +
+        '<button type="button" class="btn btn-outline btn-small" data-action="study-set-start-quiz" data-id="' + escapeHTML(set.id) + '">เริ่มฝึก</button>' +
+        '<button type="button" class="text-button" data-action="study-set-edit" data-id="' + escapeHTML(set.id) + '">แก้ไข</button>' +
+        '<button type="button" class="text-button danger-text" data-action="study-set-delete" data-id="' + escapeHTML(set.id) + '">ลบ</button></div></article>';
+    }).join('') : '<div class="study-empty"><div class="study-empty-icon">▤</div><b>ยังไม่มีชุดการเรียน</b><p>วางคำถามและคำตอบจากเอกสาร หรือเพิ่มรายการด้วยตนเองเพื่อสร้างชุดแรก</p></div>';
+
+    return '<div class="page-heading"><div><div class="eyebrow">STUDY SETS & ACTIVE RECALL</div><h1>QuizGen</h1><p class="muted">สร้างชุดการเรียนจากคำถามและคำตอบของคุณ แล้วเลือกวิธีฝึกที่เหมาะสม</p></div><div class="heading-stat"><strong>' + sets.length + '</strong><span>ชุดการเรียน</span></div></div>' +
+      '<section class="panel study-set-builder"><div class="panel-heading"><div><h3>＋ สร้างชุดการเรียนใหม่</h3><p>ใส่ข้อมูลเป็นคู่คำถาม–คำตอบ หรือคัดลอกจาก Word, Excel และ Google Docs</p></div><span class="panel-icon">✦</span></div>' +
+      '<form id="studySetImportForm" class="study-import-form">' +
+        '<div class="study-builder-fields"><label>ชื่อชุดการเรียน<input id="studySetTitle" name="title" required maxlength="100" value="' + escapeHTML(draft?.title || '') + '" placeholder="เช่น Hematology: RBC Morphology"></label>' +
+        '<label>รายวิชา (ไม่บังคับ)<select id="studySetSubject" name="subjectId">' + subjectOptions(draft?.subjectId || '') + '</select></label></div>' +
+        '<label>วางข้อมูลคำถามและคำตอบ<textarea name="rawText" id="studySetRawText" rows="7" placeholder="Fc receptor&#9;ตัวรับบนผิวเซลล์ที่จับกับส่วน Fc ของแอนติบอดี&#10;Phagocytosis&#9;กระบวนการที่เซลล์กลืนกินอนุภาค">' + escapeHTML(draft?.rawText || '') + '</textarea></label>' +
+        '<div class="study-import-controls"><label>ตัวคั่นระหว่างคำถามกับคำตอบ<select name="delimiter"><option value="auto" ' + (!draft || draft.delimiter === 'auto' ? 'selected' : '') + '>ตรวจหาอัตโนมัติ</option><option value="tab" ' + (draft?.delimiter === 'tab' ? 'selected' : '') + '>Tab (แนะนำสำหรับ Excel)</option><option value="comma" ' + (draft?.delimiter === 'comma' ? 'selected' : '') + '>จุลภาค (,)</option><option value="pipe" ' + (draft?.delimiter === 'pipe' ? 'selected' : '') + '>|</option><option value="dash" ' + (draft?.delimiter === 'dash' ? 'selected' : '') + '>ขีดกลาง ( - )</option></select></label>' +
+        '<button type="submit" class="btn btn-primary">แปลงข้อมูลเป็นบัตร →</button></div>' +
+        '<p class="study-import-hint">หนึ่งบรรทัดต่อหนึ่งบัตร · แยกคำถามและคำตอบด้วย Tab, จุลภาค, | หรือขีดกลาง · ระบบจะแสดงตัวอย่างให้ตรวจแก้ก่อนบันทึก</p>' +
+      '</form>' + renderStudySetDraft() + '</section>' +
+      '<section class="panel study-set-list-panel"><div class="panel-heading"><div><h3>ชุดการเรียนของฉัน</h3><p>เลือกเปิด Flashcards หรือสร้างแบบฝึกจากชุดเดียวกันได้หลายรูปแบบ</p></div><span class="count-pill">' + sets.length + ' ชุด</span></div><div class="study-set-list">' + setCards + '</div></section>' +
+      '<details class="legacy-quiz-details"><summary>คลังข้อสอบแบบเดิม / PDF-to-Quiz (' + legacyCount + ' ข้อ)</summary><div class="legacy-quiz-content">' + renderLegacyQuizGen() + '</div></details>';
+  }
+  function renderLegacyQuizGen() {
+    if (activeStudySession) return renderStudySession();
+    if (activeQuiz) return renderLegacyQuizGen();
+    return renderNewQuizGen();
+  }
+  function startStudyMode(setId, mode) {
+    const set = getStudySets().find((item) => item.id === setId);
+    if (!set || !set.cards.length) { toast('ไม่พบชุดการเรียนนี้'); return; }
+    const cards = [...set.cards];
+    if (mode === 'flashcards') {
+      activeStudySession = { setId, title: set.title, subjectId: set.subjectId, mode, cards: shuffleStudyItems(cards), index: 0, flipped: false, knownIds: [] };
+      render();
+      return;
+    }
+    if (mode === 'matching' && cards.length < 2) { toast('โหมดจับคู่ต้องมีอย่างน้อย 2 บัตร'); return; }
+    let items = [];
+    if (mode === 'multiple_choice') {
+      items = shuffleStudyItems(cards).map((card) => {
+        const others = shuffleStudyItems(cards.filter((other) => other.id !== card.id && normalizeStudyAnswer(other.explanation) !== normalizeStudyAnswer(card.explanation)));
+        const choices = shuffleStudyItems([card, ...others.slice(0, 3)]);
+        return { cardId: card.id, prompt: card.prompt, answer: card.explanation, options: choices.map((choice) => choice.explanation), correctIndex: choices.findIndex((choice) => choice.id === card.id), answered: false };
+      });
+      if (items.some((item) => item.options.length < 2)) { toast('Multiple Choice ต้องมีคำตอบที่แตกต่างกันอย่างน้อย 2 แบบ'); return; }
+    } else if (mode === 'true_false') {
+      items = shuffleStudyItems(cards).map((card) => {
+        const useFalse = cards.length > 1 && Math.random() < 0.5;
+        const alternatives = cards.filter((other) => other.id !== card.id && normalizeStudyAnswer(other.explanation) !== normalizeStudyAnswer(card.explanation));
+        const falseCard = alternatives.length ? alternatives[Math.floor(Math.random() * alternatives.length)] : null;
+        const isTrue = !(useFalse && falseCard);
+        return { cardId: card.id, prompt: card.prompt, answer: card.explanation, displayAnswer: isTrue ? card.explanation : falseCard.explanation, correctValue: isTrue ? 'true' : 'false', options: [{value:'true',label:'ถูกต้อง'},{value:'false',label:'ไม่ถูกต้อง'}], answered: false };
+      });
+    } else if (mode === 'short_answer') {
+      items = shuffleStudyItems(cards).map((card) => ({ cardId: card.id, prompt: card.prompt, answer: card.explanation, answered: false }));
+    }
+    if (!items.length && mode !== 'matching') { toast('ไม่สามารถสร้างแบบฝึกจากชุดนี้ได้'); return; }
+    activeStudySession = {
+      setId, title: set.title, subjectId: set.subjectId, mode,
+      cards, items, index: 0, selectedTermId: null, selectedDefinitionId: null,
+      matchedIds: [], failedIds: [], mistakes: 0, finished: false, resultSaved: false
+    };
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function saveStudySessionResult() {
+    const session = activeStudySession;
+    if (!session || session.mode === 'flashcards' || session.resultSaved) return;
+    const details = session.mode === 'matching'
+      ? session.cards.map((card) => ({ questionId: card.id, topic: session.title, correct: !session.failedIds.includes(card.id) }))
+      : session.items.map((item) => ({ questionId: item.cardId, topic: session.title, correct: item.correct === true }));
+    const score = details.filter((item) => item.correct).length;
+    const total = details.length;
+    const result = {
+      id: uid(), title: session.title + ' · ' + (STUDY_MODE_LABELS[session.mode] || session.mode),
+      subject: session.subjectId ? subjectName(session.subjectId) : 'ทุกวิชา',
+      score, total, percent: total ? Math.round(score / total * 100) : 0,
+      createdAt: Date.now(), details
+    };
+    state.attempts.push(result);
+    saveState();
+    session.result = result;
+    session.resultSaved = true;
+  }
+  function renderStudySession() {
+    const session = activeStudySession;
+    if (!session) return '';
+    const goBack = '<button class="btn btn-outline btn-small" data-action="study-session-exit">← กลับชุดการเรียน</button>';
+    if (session.mode === 'flashcards') {
+      const card = session.cards[session.index];
+      if (!card) return '';
+      const knownCount = session.knownIds.length;
+      return '<div class="page-heading"><div><div class="eyebrow">FLASHCARDS</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">พลิกบัตรเพื่อดูคำตอบ แล้วเลือกว่าจำได้หรือควรทบทวน</p></div>' + goBack + '</div>' +
+        '<div class="study-session-progress"><span>บัตร ' + (session.index + 1) + ' / ' + session.cards.length + '</span><span>จำได้ ' + knownCount + ' ใบ</span></div>' +
+        '<div class="study-flashcard-wrap"><button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip"><span class="study-card-side">' + (session.flipped ? 'คำตอบ' : 'คำถาม / คำศัพท์') + '</span><strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong><small>คลิกเพื่อพลิกบัตร</small></button></div>' +
+        '<div class="study-session-controls"><button type="button" class="btn btn-outline" data-action="study-card-review">ทบทวนอีกครั้ง</button><button type="button" class="btn btn-outline" data-action="study-card-prev" ' + (session.index === 0 ? 'disabled' : '') + '>← ก่อนหน้า</button><button type="button" class="btn btn-primary" data-action="study-card-known">จำได้ · ถัดไป →</button></div>';
+    }
+    if (session.mode === 'matching') {
+      if (session.matchedIds.length === session.cards.length) {
+        saveStudySessionResult();
+        return renderStudySessionResult();
+      }
+      const terms = shuffleStudyItems(session.cards);
+      const definitions = shuffleStudyItems(session.cards);
+      return '<div class="page-heading"><div><div class="eyebrow">MATCHING</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">เลือกคำศัพท์ทางซ้าย แล้วเลือกคำอธิบายที่ตรงกันทางขวา</p></div>' + goBack + '</div>' +
+        '<div class="study-session-progress"><span>จับคู่แล้ว ' + session.matchedIds.length + ' / ' + session.cards.length + '</span><span>จับคู่ผิด ' + session.mistakes + ' ครั้ง</span></div>' +
+        '<div class="study-matching-grid"><div><h3>คำถาม / คำศัพท์</h3>' + terms.map((card) => '<button type="button" class="study-match-tile ' + (session.matchedIds.includes(card.id) ? 'is-matched' : '') + ' ' + (session.selectedTermId === card.id ? 'is-selected' : '') + '" data-action="study-match-term" data-id="' + escapeHTML(card.id) + '" ' + (session.matchedIds.includes(card.id) ? 'disabled' : '') + '>' + escapeHTML(card.prompt) + '</button>').join('') + '</div><div><h3>คำตอบ / คำอธิบาย</h3>' + definitions.map((card) => '<button type="button" class="study-match-tile ' + (session.matchedIds.includes(card.id) ? 'is-matched' : '') + ' ' + (session.selectedDefinitionId === card.id ? 'is-selected' : '') + '" data-action="study-match-definition" data-id="' + escapeHTML(card.id) + '" ' + (session.matchedIds.includes(card.id) ? 'disabled' : '') + '>' + escapeHTML(card.explanation) + '</button>').join('') + '</div></div>' +
+        '<p class="study-import-hint">เมื่อเลือกคู่ที่ถูกต้อง บัตรทั้งสองฝั่งจะถูกทำเครื่องหมายว่าเชื่อมกันแล้ว</p>';
+    }
+    if (session.finished) return renderStudySessionResult();
+    const item = session.items[session.index];
+    if (!item) return '';
+    const progress = '<div class="study-session-progress"><span>ข้อ ' + (session.index + 1) + ' / ' + session.items.length + '</span><span>คะแนน ' + session.items.filter((entry) => entry.correct === true).length + '</span></div>';
+    let prompt = '<section class="panel study-question-panel"><span class="study-question-type">' + escapeHTML(STUDY_MODE_LABELS[session.mode]) + '</span><h2>' + escapeHTML(item.prompt) + '</h2>';
+    if (session.mode === 'true_false') prompt += '<p class="study-statement">' + escapeHTML(item.displayAnswer) + '</p>';
+    prompt += '</section>';
+    if (!item.answered) {
+      if (session.mode === 'short_answer') {
+        prompt += '<form id="studyShortAnswerForm" class="panel study-answer-form"><label>พิมพ์คำตอบของคุณ<textarea name="studyAnswer" rows="3" required placeholder="พิมพ์คำตอบสั้น ๆ ที่นี่"></textarea></label><button class="btn btn-primary" type="submit">ตรวจคำตอบ</button><p class="study-import-hint">ระบบเปรียบเทียบข้อความหลังปรับตัวพิมพ์และช่องว่างให้เหมือนกัน</p></form>';
+      } else {
+        prompt += '<form id="studyModeAnswerForm" class="panel study-answer-form"><div class="study-answer-options">' + item.options.map((option, index) => {
+          const value = session.mode === 'true_false' ? option.value : String(index);
+          return '<label class="study-answer-option"><input type="radio" name="studyAnswer" value="' + escapeHTML(value) + '" required><span>' + (session.mode === 'multiple_choice' ? String.fromCharCode(65 + index) + '. ' : '') + escapeHTML(session.mode === 'true_false' ? option.label : option) + '</span></label>';
+        }).join('') + '</div><button class="btn btn-primary" type="submit">ตรวจคำตอบ</button></form>';
+      }
+    } else {
+      prompt += '<div class="study-answer-feedback ' + (item.correct ? 'is-correct' : 'is-wrong') + '"><b>' + (item.correct ? '✓ ตอบถูกต้อง' : '✕ ยังไม่ถูกต้อง') + '</b><p>คำตอบ: ' + escapeHTML(item.answer) + '</p></div><div class="study-session-controls"><button type="button" class="btn btn-primary" data-action="study-session-next">' + (session.index === session.items.length - 1 ? 'ดูผลคะแนน' : 'ข้อถัดไป →') + '</button></div>';
+    }
+    return '<div class="page-heading"><div><div class="eyebrow">' + escapeHTML(STUDY_MODE_LABELS[session.mode]) + '</div><h1>' + escapeHTML(session.title) + '</h1></div>' + goBack + '</div>' + progress + prompt;
+  }
+  function renderStudySessionResult() {
+    const session = activeStudySession;
+    if (!session) return '';
+    const result = session.result || null;
+    const score = result ? result.score : session.knownIds?.length || 0;
+    const total = result ? result.total : session.cards.length;
+    const percent = total ? Math.round(score / total * 100) : 0;
+    return '<div class="page-heading"><div><div class="eyebrow">STUDY SESSION COMPLETE</div><h1>จบการฝึกแล้ว</h1><p class="muted">' + escapeHTML(session.title) + ' · ' + escapeHTML(STUDY_MODE_LABELS[session.mode]) + '</p></div></div>' +
+      '<section class="panel study-result-panel"><div class="study-result-ring"><strong>' + (session.mode === 'flashcards' ? score + ' / ' + total : percent + '%') + '</strong><span>' + (session.mode === 'flashcards' ? 'บัตรที่จำได้' : 'คะแนน') + '</span></div><div><h2>' + (session.mode === 'flashcards' ? 'ทบทวนตามจังหวะของคุณ' : score + ' จาก ' + total + ' ข้อ') + '</h2><p>' + (session.mode === 'flashcards' ? 'ฝึกซ้ำได้ทุกเมื่อเพื่อช่วยจำคำศัพท์และคำอธิบาย' : 'ผลการฝึกถูกบันทึกในประวัติและ Learning Analytics แล้ว') + '</p></div></section>' +
+      '<div class="study-result-actions"><button class="btn btn-outline" data-action="study-session-restart">ฝึกอีกครั้ง</button><button class="btn btn-primary" data-action="study-session-exit">กลับชุดการเรียน</button></div>';
+  }
+
   function getQuizTopics(subjectId = '') {
-    const topics = state.questions.filter((question) => !subjectId || question.subjectId === subjectId).map((question) => String(question.topic || 'ไม่ระบุบท').trim() || 'ไม่ระบุบท');
+    const topics = getLegacyQuestions().filter((question) => !subjectId || question.subjectId === subjectId).map((question) => String(question.topic || 'ไม่ระบุบท').trim() || 'ไม่ระบุบท');
     return [...new Set(topics)].sort((a, b) => a.localeCompare(b, 'th'));
   }
   function topicOptionsHtml(subjectId = '') {
@@ -384,7 +634,7 @@
       });
     });
     return [...latestOutcome.entries()].filter(([, correct]) => correct === false)
-      .map(([questionId]) => state.questions.find((question) => String(question.id) === questionId)).filter(Boolean);
+      .map(([questionId]) => getLegacyQuestions().find((question) => String(question.id) === questionId)).filter(Boolean);
   }
   function groupQuestionsByTopic(questions) {
     const groups = new Map();
@@ -667,11 +917,12 @@
     const latest = [...state.attempts].sort((a,b) => b.createdAt-a.createdAt).slice(0,5);
     const wrongQuestions = getWrongQuestionPool();
     const wrongGroups = groupQuestionsByTopic(wrongQuestions);
-    const questionGroups = groupQuestionsByTopic(state.questions);
+    const legacyQuestions = getLegacyQuestions();
+    const questionGroups = groupQuestionsByTopic(legacyQuestions);
     const wrongTopicSummary = wrongGroups.length
       ? `<div class="wrong-topic-list">${wrongGroups.map((group) => `<div class="wrong-topic-row"><span>${escapeHTML(subjectName(group.subjectId))} · ${escapeHTML(group.topic)}</span><b>${group.questions.length} ข้อ</b></div>`).join('')}</div>`
       : '<div class="inline-empty">ยังไม่มีข้อที่ต้องกลับมาทบทวน เมื่อทำข้อสอบแล้วตอบผิด ระบบจะรวบรวมไว้ที่นี่</div>';
-    return `<div class="page-heading"><div><div class="eyebrow">ACTIVE RECALL & PRACTICE</div><h1>QuizGen</h1><p class="muted">แยกชุดข้อสอบตามรายวิชาและบท พร้อมนำข้อที่ตอบผิดกลับมาฝึกซ้ำ</p></div><div class="heading-stat"><strong>${state.questions.length}</strong><span>ข้อในคลัง</span></div></div>
+    return `<div class="page-heading"><div><div class="eyebrow">ACTIVE RECALL & PRACTICE</div><h1>QuizGen</h1><p class="muted">แยกชุดข้อสอบตามรายวิชาและบท พร้อมนำข้อที่ตอบผิดกลับมาฝึกซ้ำ</p></div><div class="heading-stat"><strong>${legacyQuestions.length}</strong><span>ข้อในคลัง</span></div></div>
       ${renderPdfImportPanel()}
       <div class="section-grid quiz-layout">
         <section class="panel"><div class="panel-heading"><div><h3>เพิ่มข้อสอบลงคลัง</h3><p>สร้างคำถามปรนัย 4 ตัวเลือกด้วยตนเอง</p></div><span class="panel-icon">＋</span></div>
@@ -689,16 +940,16 @@
             <label>รายวิชา <select name="subjectId" id="quizSubjectFilter"><option value="">ทุกวิชา</option>${state.subjects.map((subject) => `<option value="${escapeHTML(subject.id)}">${escapeHTML(subject.name)}</option>`).join('')}</select></label>
             <label>บท / หัวข้อ <select name="topic" id="quizTopicFilter">${topicOptionsHtml()}</select></label>
             <label>จำนวนข้อ <select name="count"><option value="5">5 ข้อ</option><option value="10">10 ข้อ</option><option value="20">20 ข้อ</option></select></label>
-            <div class="quiz-ready"><div class="ready-icon">✦</div><div><b>${state.questions.length} ข้อพร้อมฝึก</b><small>${questionGroups.length} ชุดตามบท · ${state.questions.filter((question) => question.subjectId).length} ข้อมีการระบุรายวิชา</small></div></div>
-            <button class="btn btn-primary" type="submit" ${state.questions.length ? '' : 'disabled'}>เริ่มทำแบบทดสอบ →</button>
-            ${!state.questions.length ? '<p class="field-hint">เพิ่มข้อสอบอย่างน้อย 1 ข้อ จึงจะเริ่มทำแบบทดสอบได้</p>' : ''}
+            <div class="quiz-ready"><div class="ready-icon">✦</div><div><b>${legacyQuestions.length} ข้อพร้อมฝึก</b><small>${questionGroups.length} ชุดตามบท · ${legacyQuestions.filter((question) => question.subjectId).length} ข้อมีการระบุรายวิชา</small></div></div>
+            <button class="btn btn-primary" type="submit" ${legacyQuestions.length ? '' : 'disabled'}>เริ่มทำแบบทดสอบ →</button>
+            ${!legacyQuestions.length ? '<p class="field-hint">เพิ่มข้อสอบอย่างน้อย 1 ข้อ จึงจะเริ่มทำแบบทดสอบได้</p>' : ''}
           </form></section>
       </div>
       <section class="panel review-queue-panel"><div class="panel-heading"><div><h3>ทบทวนข้อที่เคยตอบผิด</h3><p>ระบบติดตามผลล่าสุดของแต่ละข้อ และนำข้อที่ยังตอบผิดกลับมาให้ฝึกซ้ำ</p></div><span class="review-count">${wrongQuestions.length} ข้อ</span></div>
         ${wrongQuestions.length ? `<form id="startReviewForm" class="review-start-form"><label>จำนวนข้อที่จะทบทวน <select name="count"><option value="5">5 ข้อ</option><option value="10">10 ข้อ</option><option value="20">20 ข้อ</option><option value="all">ทุกข้อ (${wrongQuestions.length})</option></select></label><button class="btn btn-primary" type="submit">เริ่มทบทวนข้อที่ตอบผิด ↻</button></form>` : ''}
         ${wrongTopicSummary}
       </section>
-      <section class="panel bank-panel"><div class="panel-heading"><div><h3>คลังข้อสอบแยกตามบท</h3><p>จัดกลุ่มตามรายวิชาและบท/หัวข้อ · รวม ${state.questions.length} ข้อ</p></div></div>${renderQuestionGroups(questionGroups, 'คลังข้อสอบยังว่างอยู่ เพิ่มคำถามแรกจากแบบฟอร์มด้านบน')}</section>
+      <section class="panel bank-panel"><div class="panel-heading"><div><h3>คลังข้อสอบแยกตามบท</h3><p>จัดกลุ่มตามรายวิชาและบท/หัวข้อ · รวม ${legacyQuestions.length} ข้อ</p></div></div>${renderQuestionGroups(questionGroups, 'คลังข้อสอบยังว่างอยู่ เพิ่มคำถามแรกจากแบบฟอร์มด้านบน')}</section>
       <section class="panel recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำแบบทดสอบ</h3><p>คะแนนย้อนหลังของคุณ</p></div></div>
         ${latest.length ? `<div class="attempt-list">${latest.map((attempt) => `<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ทุกวิชา')} · ${new Date(attempt.createdAt).toLocaleString('th-TH')}</small></div><strong class="score-text">${attempt.score}/${attempt.total} (${attempt.percent}%)</strong></div>`).join('')}</div>` : '<div class="inline-empty">เมื่อทำแบบทดสอบแล้ว คะแนนและประวัติจะปรากฏที่นี่</div>'}
       </section>${renderPdfDraftReview()}`;
@@ -819,7 +1070,7 @@
       const subjectId = String(data.get('subjectId') || '');
       const topic = String(data.get('topic') || '');
       const count = Number(data.get('count') || 5);
-      const pool = state.questions.filter((question) =>
+      const pool = getLegacyQuestions().filter((question) =>
         (!subjectId || question.subjectId === subjectId) &&
         (!topic || String(question.topic || 'ไม่ระบุบท').trim() === topic)
       );
@@ -978,10 +1229,9 @@
   });
 
   // Replace quiz page with score and answer explanations after submission.
-  const originalRenderQuizGen = renderQuizGen;
-  // Result rendering is checked before the standard quiz view.
-  const standardQuizRenderer = originalRenderQuizGen;
-  renderQuizGen = function renderQuizGenWithResult() {
+  const originalLegacyQuizRenderer = renderLegacyQuizGen;
+  const standardLegacyQuizRenderer = originalLegacyQuizRenderer;
+  renderLegacyQuizGen = function renderLegacyQuizGenWithResult() {
     if (activeQuiz?.result) {
       const result = activeQuiz.result;
       const review = activeQuiz.review;
@@ -989,8 +1239,15 @@
       review.forEach((q) => { if (!q.correct) weak[q.topic] = (weak[q.topic] || 0) + 1; });
       return `<div class="page-heading"><div><div class="eyebrow">QUIZ RESULT</div><h1>ผลการทำแบบทดสอบ</h1><p class="muted">ทบทวนคำตอบและดูหัวข้อที่ควรกลับไปอ่าน</p></div><button class="btn btn-outline" data-action="quiz-review-back">กลับไป QuizGen</button></div><section class="panel score-panel"><div class="score-ring" style="--score:${result.percent}"><div><strong>${result.percent}%</strong><small>คะแนนของคุณ</small></div></div><div class="score-summary"><span class="eyebrow">YOUR RESULT</span><h2>${result.score} จาก ${result.total} ข้อ</h2><p>${result.percent >= 80 ? 'ทำได้ดีมาก รักษาความสม่ำเสมอในการทบทวนต่อไป' : result.percent >= 60 ? 'ทำได้ดี ลองทบทวนข้อที่ผิดเพื่อเพิ่มความแม่นยำ' : 'ลองกลับไปอ่านเนื้อหาและฝึกทำข้อสอบอีกครั้ง'}</p></div></section>${Object.keys(weak).length ? `<section class="panel"><div class="panel-heading"><div><h3>หัวข้อที่ควรทบทวน</h3><p>อ้างอิงจากข้อที่ตอบผิดในการทำครั้งนี้</p></div></div><div class="weak-topic-list">${Object.entries(weak).map(([topic, count]) => `<div class="weak-topic"><b>${escapeHTML(topic)}</b><span>${count} ข้อที่ตอบผิด</span></div>`).join('')}</div></section>` : '<div class="notice-banner success-banner"><span>✓</span><p><b>ยอดเยี่ยม!</b><br>คุณตอบถูกทุกข้อในการทำครั้งนี้</p></div>'}<section class="panel"><div class="panel-heading"><div><h3>เฉลยและคำอธิบาย</h3><p>ตรวจสอบคำตอบของแต่ละข้อ</p></div></div><div class="review-list">${review.map((q, index) => `<article class="review-item"><div class="review-heading"><b>${index + 1}. ${escapeHTML(q.prompt)}</b><span class="${q.correct ? 'correct-label' : 'wrong-label'}">${q.correct ? '✓ ถูกต้อง' : '✕ ไม่ถูกต้อง'}</span></div><p>คำตอบที่ถูก: <b>${String.fromCharCode(65 + q.answer)}. ${escapeHTML(q.options[q.answer])}</b></p>${!q.correct ? `<p>คำตอบของคุณ: ${String.fromCharCode(65 + q.selected)}. ${escapeHTML(q.options[q.selected])}</p>` : ''}${q.explanation ? `<div class="explanation-box">${escapeHTML(q.explanation)}</div>` : ''}</article>`).join('')}</div></section>`;
     }
-    return standardQuizRenderer();
+    return standardLegacyQuizRenderer();
   };
+
+
+  function renderQuizGen() {
+    if (activeStudySession) return renderStudySession();
+    if (activeQuiz) return renderLegacyQuizGen();
+    return renderNewQuizGen();
+  }
 
   // Bridge lets cloud.js safely load remote data and observe local changes.
   window.MedStudyFlowBridge = {
