@@ -1142,7 +1142,7 @@
       if (confirm('ต้องการออกจากแบบทดสอบหรือไม่? คำตอบที่เลือกจะไม่ถูกบันทึก')) { activeQuiz = null; render(); }
     } else if (action === 'clear-data') {
       if (confirm('ยืนยันล้างรายวิชา งาน ข้อสอบ และประวัติทั้งหมดหรือไม่? แนะนำให้ Export ก่อน')) {
-        state = structuredClone(defaultState); saveState(); goTo('dashboard'); toast('ล้างข้อมูลแล้ว');
+        state = structuredClone(defaultState); activeStudySession = null; studySetDraft = null; saveState(); goTo('dashboard'); toast('ล้างข้อมูลแล้ว');
       }
     }
   });
@@ -1429,6 +1429,8 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
       activeQuiz = null;
+      activeStudySession = null;
+      studySetDraft = null;
       render();
     }
   };
