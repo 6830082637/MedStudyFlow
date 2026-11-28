@@ -32,6 +32,10 @@
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (typeof window.MedStudyFlowBridge?.onLocalStateChanged === 'function') {
+        try { window.MedStudyFlowBridge.onLocalStateChanged(structuredClone(state)); }
+        catch (bridgeError) { console.warn('Cloud sync notification failed:', bridgeError); }
+      }
     } catch (error) {
       toast('บันทึกไม่สำเร็จ พื้นที่จัดเก็บอาจเต็ม กรุณา Export ข้อมูล');
       console.error(error);
@@ -314,6 +318,25 @@
       return `<div class="page-heading"><div><div class="eyebrow">QUIZ RESULT</div><h1>ผลการทำแบบทดสอบ</h1><p class="muted">ทบทวนคำตอบและดูหัวข้อที่ควรกลับไปอ่าน</p></div><button class="btn btn-outline" data-action="quiz-review-back">กลับไป QuizGen</button></div><section class="panel score-panel"><div class="score-ring" style="--score:${result.percent}"><div><strong>${result.percent}%</strong><small>คะแนนของคุณ</small></div></div><div class="score-summary"><span class="eyebrow">YOUR RESULT</span><h2>${result.score} จาก ${result.total} ข้อ</h2><p>${result.percent >= 80 ? 'ทำได้ดีมาก รักษาความสม่ำเสมอในการทบทวนต่อไป' : result.percent >= 60 ? 'ทำได้ดี ลองทบทวนข้อที่ผิดเพื่อเพิ่มความแม่นยำ' : 'ลองกลับไปอ่านเนื้อหาและฝึกทำข้อสอบอีกครั้ง'}</p></div></section>${Object.keys(weak).length ? `<section class="panel"><div class="panel-heading"><div><h3>หัวข้อที่ควรทบทวน</h3><p>อ้างอิงจากข้อที่ตอบผิดในการทำครั้งนี้</p></div></div><div class="weak-topic-list">${Object.entries(weak).map(([topic, count]) => `<div class="weak-topic"><b>${escapeHTML(topic)}</b><span>${count} ข้อที่ตอบผิด</span></div>`).join('')}</div></section>` : '<div class="notice-banner success-banner"><span>✓</span><p><b>ยอดเยี่ยม!</b><br>คุณตอบถูกทุกข้อในการทำครั้งนี้</p></div>'}<section class="panel"><div class="panel-heading"><div><h3>เฉลยและคำอธิบาย</h3><p>ตรวจสอบคำตอบของแต่ละข้อ</p></div></div><div class="review-list">${review.map((q, index) => `<article class="review-item"><div class="review-heading"><b>${index + 1}. ${escapeHTML(q.prompt)}</b><span class="${q.correct ? 'correct-label' : 'wrong-label'}">${q.correct ? '✓ ถูกต้อง' : '✕ ไม่ถูกต้อง'}</span></div><p>คำตอบที่ถูก: <b>${String.fromCharCode(65 + q.answer)}. ${escapeHTML(q.options[q.answer])}</b></p>${!q.correct ? `<p>คำตอบของคุณ: ${String.fromCharCode(65 + q.selected)}. ${escapeHTML(q.options[q.selected])}</p>` : ''}${q.explanation ? `<div class="explanation-box">${escapeHTML(q.explanation)}</div>` : ''}</article>`).join('')}</div></section>`;
     }
     return standardQuizRenderer();
+  };
+
+  // Bridge lets cloud.js safely load remote data and observe local changes.
+  window.MedStudyFlowBridge = {
+    onLocalStateChanged: null,
+    getState() { return structuredClone(state); },
+    replaceState(nextState) {
+      const clean = nextState && typeof nextState === 'object' ? nextState : {};
+      state = {
+        subjects: Array.isArray(clean.subjects) ? clean.subjects : [],
+        tasks: Array.isArray(clean.tasks) ? clean.tasks : [],
+        questions: Array.isArray(clean.questions) ? clean.questions : [],
+        attempts: Array.isArray(clean.attempts) ? clean.attempts : []
+      };
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+      catch (error) { console.error('Could not cache cloud data locally:', error); }
+      activeQuiz = null;
+      render();
+    }
   };
 
   $('#todayLabel').textContent = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
