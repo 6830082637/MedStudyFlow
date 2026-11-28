@@ -1,0 +1,332 @@
+/* MedStudyFlow Supabase authentication and personal cloud sync. */
+(() => {
+  'use strict';
+  const config = window.MEDSTUDYFLOW_SUPABASE_CONFIG;
+  const bridge = window.MedStudyFlowBridge;
+  if (!config || !window.supabase?.createClient || !bridge) {
+    console.warn('Cloud features unavailable; local workspace remains usable.');
+    return;
+  }
+
+  const client = window.supabase.createClient(config.url, config.publishableKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+  const TABLES = ['subjects', 'tasks', 'questions', 'attempts'];
+  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [] };
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  let session = null;
+  let loadedUserId = null;
+  let baseline = null;
+  let syncing = false;
+  let queued = false;
+  let syncTimer = null;
+
+  const accountButton = document.createElement('button');
+  accountButton.type = 'button';
+  accountButton.id = 'cloudAccountButton';
+  accountButton.className = 'cloud-account-button';
+  accountButton.textContent = '☁ เข้าสู่ระบบ';
+  document.querySelector('.topbar-right')?.prepend(accountButton);
+
+  const modal = document.createElement('div');
+  modal.className = 'cloud-modal';
+  modal.hidden = true;
+  modal.innerHTML = `
+    <section class="cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="cloudTitle">
+      <div class="cloud-dialog-head">
+        <div><h2 id="cloudTitle">บัญชี MedStudyFlow</h2><p>เข้าสู่ระบบเพื่อซิงก์รายวิชา งาน คลังข้อสอบ และคะแนนระหว่างอุปกรณ์</p></div>
+        <button type="button" class="cloud-close" id="cloudClose" aria-label="ปิด">×</button>
+      </div>
+      <form class="cloud-form" id="cloudAuthForm">
+        <label>อีเมล<input type="email" id="cloudEmail" autocomplete="email" required placeholder="name@example.com"></label>
+        <label>รหัสผ่าน<input type="password" id="cloudPassword" autocomplete="current-password" minlength="6" required placeholder="อย่างน้อย 6 ตัวอักษร"></label>
+        <div class="cloud-actions">
+          <button type="submit" class="btn btn-primary" id="cloudLogin">เข้าสู่ระบบ</button>
+          <button type="button" class="btn btn-outline" id="cloudSignup">สร้างบัญชี</button>
+        </div>
+        <p class="cloud-note">หากเปิดการยืนยันอีเมลไว้ Supabase จะส่งอีเมลให้ยืนยันก่อนเข้าสู่ระบบได้</p>
+      </form>
+      <div class="cloud-session" id="cloudSession" hidden>
+        <strong id="cloudUserEmail"></strong>
+        <small>บัญชีนี้จะเข้าถึงได้เฉพาะข้อมูลที่เป็นของบัญชีเดียวกัน</small>
+        <div class="cloud-session-actions">
+          <button type="button" class="btn btn-primary" id="cloudSyncNow">ซิงก์ข้อมูลตอนนี้</button>
+          <button type="button" class="btn btn-outline" id="cloudLogout">ออกจากระบบ</button>
+        </div>
+        <div class="cloud-status-line" id="cloudStatusLine">กำลังตรวจสอบสถานะ...</div>
+      </div>
+      <div class="cloud-message" id="cloudMessage" role="status"></div>
+    </section>`;
+  document.body.appendChild(modal);
+
+  const $ = (selector) => modal.querySelector(selector);
+  const message = $('#cloudMessage');
+  const authForm = $('#cloudAuthForm');
+  const sessionPanel = $('#cloudSession');
+  const statusLine = $('#cloudStatusLine');
+
+  function showMessage(text, isError = false) {
+    message.textContent = text;
+    message.className = 'cloud-message visible' + (isError ? ' error' : '');
+  }
+  function hideMessage() { message.textContent = ''; message.className = 'cloud-message'; }
+  function showModal() {
+    modal.hidden = false;
+    hideMessage();
+    refreshModal();
+    if (!session) $('#cloudEmail').focus();
+  }
+  function refreshModal() {
+    const signedIn = Boolean(session);
+    authForm.hidden = signedIn;
+    sessionPanel.hidden = !signedIn;
+    if (signedIn) {
+      $('#cloudUserEmail').textContent = session.user.email || 'เข้าสู่ระบบแล้ว';
+      statusLine.textContent = 'สถานะ: ' + (syncing ? 'กำลังซิงก์ข้อมูล...' : 'พร้อมซิงก์ข้อมูล');
+    }
+    accountButton.textContent = signedIn ? '☁ Cloud Sync' : '☁ เข้าสู่ระบบ';
+    accountButton.classList.toggle('is-connected', signedIn);
+    accountButton.title = signedIn ? 'บัญชี ' + (session.user.email || '') : 'เข้าสู่ระบบเพื่อซิงก์ข้อมูล';
+  }
+  function clone(value) { return JSON.parse(JSON.stringify(value)); }
+  function hasData(value) { return TABLES.some((table) => Array.isArray(value[table]) && value[table].length > 0); }
+  function makeUuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-');
+  }
+  function normalizeIds(source) {
+    const next = clone(source || EMPTY);
+    const subjectIds = new Map();
+    TABLES.forEach((table) => {
+      next[table] = Array.isArray(next[table]) ? next[table] : [];
+      next[table].forEach((item) => {
+        const oldId = String(item.id || '');
+        if (!UUID_RE.test(oldId)) {
+          const newId = makeUuid();
+          if (table === 'subjects') subjectIds.set(oldId, newId);
+          item.id = newId;
+        }
+      });
+    });
+    next.tasks.forEach((item) => {
+      if (item.subjectId && subjectIds.has(String(item.subjectId))) item.subjectId = subjectIds.get(String(item.subjectId));
+    });
+    next.questions.forEach((item) => {
+      if (item.subjectId && subjectIds.has(String(item.subjectId))) item.subjectId = subjectIds.get(String(item.subjectId));
+    });
+    return next;
+  }
+  function mergeStates(cloudState, localState) {
+    const result = clone(cloudState || EMPTY);
+    TABLES.forEach((table) => {
+      const map = new Map((result[table] || []).map((item) => [item.id, item]));
+      (localState[table] || []).forEach((item) => map.set(item.id, item));
+      result[table] = [...map.values()];
+    });
+    return result;
+  }
+  function stable(value) {
+    if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
+    if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
+    return JSON.stringify(value);
+  }
+  function dateToIso(value) {
+    const date = typeof value === 'number' ? new Date(value) : new Date(value || Date.now());
+    return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+  }
+  function toRows(table, items, userId) {
+    return items.map((item) => {
+      const base = { id: item.id, user_id: userId, created_at: dateToIso(item.createdAt) };
+      if (table === 'subjects') return { ...base, name: String(item.name || ''), code: String(item.code || ''), description: String(item.description || '') };
+      if (table === 'tasks') return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done) };
+      if (table === 'questions') return { ...base, subject_id: item.subjectId || null, topic: String(item.topic || ''), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
+      return { ...base, title: String(item.title || 'แบบทดสอบ'), subject: String(item.subject || 'ทุกวิชา'), score: Number(item.score || 0), total: Number(item.total || 0), percent: Number(item.percent || 0), details: Array.isArray(item.details) ? item.details : [] };
+    });
+  }
+  function fromRows(table, rows) {
+    return rows.map((row) => {
+      const base = { id: row.id, createdAt: Date.parse(row.created_at) || Date.now() };
+      if (table === 'subjects') return { ...base, name: row.name, code: row.code || '', description: row.description || '' };
+      if (table === 'tasks') return { ...base, title: row.title, subjectId: row.subject_id || '', due: row.due || '', kind: row.kind || 'อื่น ๆ', notes: row.notes || '', done: Boolean(row.done) };
+      if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic, prompt: row.prompt, options: row.options || [], answer: Number(row.answer), explanation: row.explanation || '' };
+      return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: Array.isArray(row.details) ? row.details : [] };
+    });
+  }
+  async function readCloud() {
+    const result = {};
+    for (const table of TABLES) {
+      const { data, error } = await client.from(table).select('*').order('created_at', { ascending: true });
+      if (error) throw new Error('อ่าน ' + table + ' ไม่สำเร็จ: ' + error.message);
+      result[table] = fromRows(table, data || []);
+    }
+    return result;
+  }
+  const byId = (items) => new Map((items || []).map((item) => [item.id, item]));
+  async function applyChanges(currentState) {
+    const previous = baseline || clone(EMPTY);
+    const current = normalizeIds(currentState);
+    if (stable(current) !== stable(currentState)) bridge.replaceState(current);
+
+    for (const table of TABLES) {
+      const oldMap = byId(previous[table]);
+      const changed = current[table].filter((item) => stable(item) !== stable(oldMap.get(item.id)));
+      if (changed.length) {
+        const { error } = await client.from(table).upsert(toRows(table, changed, session.user.id), { onConflict: 'id' });
+        if (error) throw new Error('บันทึก ' + table + ' ไม่สำเร็จ: ' + error.message);
+      }
+    }
+    for (const table of ['attempts', 'questions', 'tasks', 'subjects']) {
+      const present = new Set(current[table].map((item) => item.id));
+      const deleted = (previous[table] || []).filter((item) => !present.has(item.id)).map((item) => item.id);
+      if (deleted.length) {
+        const { error } = await client.from(table).delete().eq('user_id', session.user.id).in('id', deleted);
+        if (error) throw new Error('ลบข้อมูลใน ' + table + ' ไม่สำเร็จ: ' + error.message);
+      }
+    }
+  }
+  async function syncNow() {
+    if (!session) { showMessage('กรุณาเข้าสู่ระบบก่อนซิงก์ข้อมูล', true); return; }
+    if (syncing) { queued = true; return; }
+    syncing = true;
+    refreshModal();
+    try {
+      do {
+        queued = false;
+        await applyChanges(bridge.getState());
+        baseline = await readCloud();
+        bridge.replaceState(baseline);
+        statusLine.textContent = 'ซิงก์สำเร็จ · ' + new Date().toLocaleTimeString('th-TH');
+      } while (queued);
+      showMessage('ซิงก์ข้อมูลสำเร็จแล้ว');
+    } catch (error) {
+      console.error(error);
+      statusLine.textContent = 'ซิงก์ไม่สำเร็จ';
+      showMessage(error.message || 'เกิดข้อผิดพลาดในการซิงก์', true);
+    } finally {
+      syncing = false;
+      refreshModal();
+    }
+  }
+  function scheduleSync() {
+    if (!session || baseline === null) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncNow(), 650);
+  }
+  async function initializeSession(nextSession) {
+    session = nextSession;
+    if (!session) {
+      loadedUserId = null;
+      baseline = null;
+      refreshModal();
+      return;
+    }
+    const userId = session.user.id;
+    if (loadedUserId === userId && baseline !== null) { refreshModal(); return; }
+    loadedUserId = userId;
+    statusLine.textContent = 'กำลังโหลดข้อมูลจาก Cloud...';
+    refreshModal();
+    try {
+      const localOriginal = bridge.getState();
+      try { localStorage.setItem('medstudyflow-local-backup-' + userId, JSON.stringify(localOriginal)); }
+      catch (backupError) { console.warn('Could not create local backup:', backupError); }
+      const local = normalizeIds(localOriginal);
+      const cloudState = await readCloud();
+      baseline = cloudState;
+
+      const markerKey = 'medstudyflow-cloud-initialized-' + userId;
+      const initialized = localStorage.getItem(markerKey) === '1';
+      if (!initialized && hasData(local)) {
+        if (hasData(cloudState)) {
+          const merge = window.confirm('พบข้อมูลทั้งในเครื่องนี้และ Cloud ต้องการรวมข้อมูลในเครื่องเข้ากับ Cloud หรือไม่?\\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากเครื่องนี้)\\nกด Cancel เพื่อใช้ข้อมูลจาก Cloud อย่างเดียว');
+          if (merge) {
+            bridge.replaceState(mergeStates(cloudState, local));
+            await syncNow();
+            localStorage.setItem(markerKey, '1');
+          } else {
+            bridge.replaceState(cloudState);
+            localStorage.setItem(markerKey, '1');
+          }
+        } else {
+          const upload = window.confirm('พบข้อมูลเดิมในเครื่อง ต้องการสำรองและนำข้อมูลเหล่านี้ขึ้น Supabase Cloud หรือไม่?');
+          if (upload) {
+            bridge.replaceState(local);
+            await syncNow();
+            localStorage.setItem(markerKey, '1');
+          } else {
+            showMessage('เก็บข้อมูลเดิมไว้ในเครื่องแล้ว คุณสามารถกดซิงก์ภายหลังได้');
+          }
+        }
+      } else {
+        bridge.replaceState(cloudState);
+        localStorage.setItem(markerKey, '1');
+      }
+      statusLine.textContent = 'เชื่อมต่อบัญชีแล้ว · ' + new Date().toLocaleTimeString('th-TH');
+      refreshModal();
+    } catch (error) {
+      console.error(error);
+      statusLine.textContent = 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ';
+      showMessage(error.message || 'ไม่สามารถโหลดข้อมูลจาก Supabase ได้', true);
+    }
+  }
+
+  bridge.onLocalStateChanged = scheduleSync;
+  accountButton.addEventListener('click', showModal);
+  $('#cloudClose').addEventListener('click', () => { modal.hidden = true; });
+  modal.addEventListener('click', (event) => { if (event.target === modal) modal.hidden = true; });
+  $('#cloudSyncNow').addEventListener('click', syncNow);
+  $('#cloudLogout').addEventListener('click', async () => {
+    const { error } = await client.auth.signOut();
+    if (error) showMessage('ออกจากระบบไม่สำเร็จ: ' + error.message, true);
+    else showMessage('ออกจากระบบแล้ว ข้อมูลที่เก็บในเครื่องยังคงอยู่');
+  });
+  authForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    hideMessage();
+    const email = $('#cloudEmail').value.trim();
+    const password = $('#cloudPassword').value;
+    $('#cloudLogin').disabled = true;
+    try {
+      const { error } = await client.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      showMessage('เข้าสู่ระบบสำเร็จ กำลังโหลดข้อมูล...');
+    } catch (error) {
+      showMessage(error.message || 'เข้าสู่ระบบไม่สำเร็จ', true);
+    } finally { $('#cloudLogin').disabled = false; }
+  });
+  $('#cloudSignup').addEventListener('click', async () => {
+    hideMessage();
+    const email = $('#cloudEmail').value.trim();
+    const password = $('#cloudPassword').value;
+    if (!email || password.length < 6) {
+      showMessage('กรอกอีเมลและรหัสผ่านอย่างน้อย 6 ตัวอักษรก่อนสร้างบัญชี', true);
+      return;
+    }
+    $('#cloudSignup').disabled = true;
+    try {
+      const { data, error } = await client.auth.signUp({ email, password });
+      if (error) throw error;
+      if (data.session) showMessage('สร้างบัญชีสำเร็จ กำลังเชื่อมต่อ Cloud...');
+      else showMessage('ส่งอีเมลยืนยันแล้ว กรุณายืนยันอีเมลก่อนเข้าสู่ระบบ');
+    } catch (error) {
+      showMessage(error.message || 'สร้างบัญชีไม่สำเร็จ', true);
+    } finally { $('#cloudSignup').disabled = false; }
+  });
+
+  client.auth.onAuthStateChange((_event, nextSession) => {
+    setTimeout(() => initializeSession(nextSession), 0);
+  });
+  client.auth.getSession().then(({ data, error }) => {
+    if (error) throw error;
+    initializeSession(data.session);
+  }).catch((error) => showMessage('ตรวจสอบสถานะบัญชีไม่สำเร็จ: ' + error.message, true));
+
+  window.addEventListener('focus', () => { if (session) syncNow(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && session) syncNow();
+  });
+})();
