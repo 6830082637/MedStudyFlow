@@ -85,7 +85,7 @@
     sessionPanel.hidden = !signedIn;
     if (signedIn) {
       $('#cloudUserEmail').textContent = session.user.email || 'เข้าสู่ระบบแล้ว';
-      statusLine.textContent = syncing ? 'สถานะ: กำลังซิงก์ข้อมูล...' : (syncPaused ? 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud' : lastStatusText);
+      statusLine.textContent = syncing ? 'สถานะ: กำลังซิงก์ข้อมูล...' : lastStatusText;
     }
     accountButton.textContent = signedIn ? '☁ Cloud Sync' : '☁ เข้าสู่ระบบ';
     accountButton.classList.toggle('is-connected', signedIn);
@@ -279,8 +279,17 @@
       showMessage('ซิงก์ข้อมูลสำเร็จแล้ว');
       return true;
     } catch (error) {
-      syncPaused = wasPaused;
-      if (syncPaused) localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
+      // A failed sync must survive a page reload. Otherwise initializeSession may
+      // replace an unsynced local workspace with an older/empty Cloud snapshot.
+      syncPaused = true;
+      if (session) {
+        try {
+          localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
+          localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(bridge.getState()));
+        } catch (backupError) {
+          console.warn('Could not persist the paused-sync backup:', backupError);
+        }
+      }
       console.error(error);
       lastStatusText = 'ซิงก์ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด');
       statusLine.textContent = lastStatusText;
