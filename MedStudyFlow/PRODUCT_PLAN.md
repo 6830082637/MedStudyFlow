@@ -47,6 +47,13 @@
 - Phagocytic activity: คำนวณจำนวน phagocytic WBC / จำนวน WBC ทั้งหมด × 100
 - แสดงสมการ วิธีแทนค่า และหมายเหตุการตรวจสอบ
 
+### QuizGen Study Sets
+- สร้าง Study Set จากข้อมูลคู่คำถาม/คำศัพท์และคำตอบ/คำอธิบาย โดยพิมพ์เองหรือวางจาก Word, Excel และ Google Docs
+- แสดง Preview ให้แก้ไข เพิ่ม หรือลบคู่ข้อมูลก่อนบันทึก
+- สร้าง Flashcards, Multiple Choice, True/False, Matching และ Short Answer จากชุดเดียวกัน
+- บันทึกผลแบบทดสอบลงประวัติ attempts เพื่อใช้กับ Learning Analytics และ Smart Study Recommendations
+- เก็บบัตรในตาราง questions เดิมผ่าน topic marker โดยไม่ต้อง migration หรือเปลี่ยนโครงสร้าง Supabase; คลังข้อสอบและ PDF-to-Quiz เดิมยังคงอยู่ในส่วนพับเก็บ
+
 ### QuizGen
 - สร้างข้อสอบปรนัย 4 ตัวเลือกด้วยตนเอง
 - ผูกข้อสอบกับรายวิชาและบท/หัวข้อ
