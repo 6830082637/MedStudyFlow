@@ -16,6 +16,7 @@
   let editingSubjectId = null;
   let pdfImportContext = { text: '', filename: '', topic: '', subjectId: '', requestedCount: 5, pagesRead: 0, totalPages: 0 };
   let pdfDraftQuestions = [];
+  let pdfPromptText = '';
   let pdfExtracting = false;
 
 
@@ -185,8 +186,12 @@
 
   function renderPdfImportPanel() {
     const subjectOptionsHtml = '<option value="">ไม่ระบุรายวิชา</option>' + state.subjects.map((subject) =>
-      `<option value="${escapeHTML(subject.id)}">${escapeHTML(subject.name)}</option>`
+      `<option value="${escapeHTML(subject.id)}" ${pdfImportContext.subjectId === subject.id ? 'selected' : ''}>${escapeHTML(subject.name)}</option>`
     ).join('');
+    const statusText = pdfImportContext.text
+      ? 'อ่านแล้ว: ' + pdfImportContext.filename + ' · ' + pdfImportContext.pagesRead + '/' + pdfImportContext.totalPages + ' หน้า · ' + pdfImportContext.text.length.toLocaleString('th-TH') + ' ตัวอักษร'
+      : 'รองรับ PDF ที่มีข้อความเลือกได้ ขนาดไม่เกิน 25 MB และอ่านได้สูงสุด 60 หน้า';
+    const previewText = pdfImportContext.text ? pdfImportContext.text.slice(0, 4000) : '';
     return `<section class="panel pdf-import-panel">
       <div class="panel-heading"><div><h3>สร้างข้อสอบจาก PDF</h3><p>อ่านเอกสารในเบราว์เซอร์ แล้วใช้ AI ช่วยร่างข้อสอบก่อนตรวจแก้และบันทึก</p></div><span class="panel-icon">PDF</span></div>
       <div class="pdf-privacy-note"><b>ความเป็นส่วนตัว:</b> ไฟล์ PDF จะถูกอ่านในเบราว์เซอร์และไม่ถูกอัปโหลดไปยัง MedStudyFlow หรือ Supabase อัตโนมัติ การนำข้อความไปให้ AI ต้องกดคัดลอก Prompt แล้ววางในเครื่องมือ AI ที่คุณเลือกเอง</div>
@@ -198,12 +203,12 @@
             <label>รายวิชา <select id="pdfSubjectId">${subjectOptionsHtml}</select></label>
             <label>จำนวนข้อที่ต้องการ <select id="pdfQuestionCount"><option value="5">5 ข้อ</option><option value="10">10 ข้อ</option><option value="15">15 ข้อ</option><option value="20">20 ข้อ</option></select></label>
           </div>
-          <label>บท / หัวข้อ <input id="pdfTopic" maxlength="80" placeholder="เช่น RBC Morphology" /></label>
+          <label>บท / หัวข้อ <input id="pdfTopic" maxlength="80" value="${escapeHTML(pdfImportContext.topic)}" placeholder="เช่น RBC Morphology" /></label>
           <button type="button" class="btn btn-primary" data-action="pdf-extract" ${pdfExtracting ? 'disabled' : ''}>${pdfExtracting ? 'กำลังอ่าน PDF...' : 'อ่านข้อความจาก PDF'}</button>
-          <p id="pdfImportStatus" class="pdf-status" aria-live="polite">รองรับ PDF ที่มีข้อความเลือกได้ ขนาดไม่เกิน 25 MB และอ่านได้สูงสุด 60 หน้า</p>
-          <label>ตัวอย่างข้อความที่อ่านได้ <textarea id="pdfExtractedPreview" rows="5" readonly placeholder="ข้อความจาก PDF จะแสดงที่นี่"></textarea></label>
+          <p id="pdfImportStatus" class="pdf-status" aria-live="polite">${escapeHTML(statusText)}</p>
+          <label>ตัวอย่างข้อความที่อ่านได้ <textarea id="pdfExtractedPreview" rows="5" readonly placeholder="ข้อความจาก PDF จะแสดงที่นี่">${escapeHTML(previewText)}</textarea></label>
           <button type="button" class="btn btn-outline" data-action="pdf-copy-prompt" ${pdfImportContext.text ? '' : 'disabled'}>คัดลอก Prompt สำหรับ AI</button>
-          <textarea id="pdfPromptOutput" class="pdf-prompt-output" rows="5" readonly hidden></textarea>
+          <textarea id="pdfPromptOutput" class="pdf-prompt-output" rows="5" readonly ${pdfPromptText ? "" : "hidden"}>${escapeHTML(pdfPromptText)}</textarea>
         </div>
         <div class="pdf-step">
           <span class="pdf-step-number">02</span><h4>ให้ AI ช่วยร่างข้อสอบ</h4>
@@ -257,6 +262,7 @@
     if (status) status.textContent = 'กำลังเปิดเอกสาร...';
     if (preview) preview.value = '';
     pdfImportContext = { text: '', filename: '', topic: '', subjectId: '', requestedCount: 5, pagesRead: 0, totalPages: 0 };
+    pdfPromptText = '';
 
     try {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.worker.min.js`;
@@ -354,6 +360,7 @@
   async function copyPdfPrompt() {
     const prompt = buildPdfQuizPrompt();
     if (!prompt) { toast('กรุณาอ่าน PDF ให้สำเร็จก่อน'); return; }
+    pdfPromptText = prompt;
     const output = $('#pdfPromptOutput');
     if (output) { output.value = prompt; output.hidden = false; }
     try {
