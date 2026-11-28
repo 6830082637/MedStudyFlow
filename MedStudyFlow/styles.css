@@ -114,3 +114,27 @@
 .analytics-empty.compact{padding:14px 8px}
 @media(max-width:900px){.analytics-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.analytics-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-trend{height:185px;gap:7px}.analytics-row-heading{align-items:flex-start;flex-direction:column;gap:3px}}
+
+
+/* Smart Study Recommendations */
+.recommendation-intro{display:flex;align-items:center;gap:14px;margin-bottom:15px;background:#f5f9fe;border-color:#e2edf8}
+.recommendation-intro-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:13px;background:#e4f0fc;color:#347eb8;font-size:20px}
+.recommendation-intro b{font-size:12px;color:#35516e}
+.recommendation-intro p{margin:4px 0 0;color:#75869b;font-size:10px;line-height:1.7}
+.recommendation-list{display:grid;gap:11px}
+.recommendation-card{padding:15px 17px}
+.recommendation-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.recommendation-category{font-size:10px;font-weight:600;color:#6a7e94}
+.recommendation-priority{padding:4px 9px;border-radius:14px;font-size:9px;font-weight:700;white-space:nowrap}
+.priority-urgent{background:#fff0ed;color:#b94c3c}
+.priority-high{background:#fff5e8;color:#a96e27}
+.priority-medium{background:#edf5ff;color:#3978ad}
+.priority-normal{background:#f0f3f6;color:#778596}
+.recommendation-main{display:flex;align-items:flex-start;gap:12px}
+.recommendation-number{width:27px;height:27px;flex:0 0 27px;border-radius:9px;background:#eef4fa;color:#477da9;display:grid;place-items:center;font:700 11px Inter,sans-serif}
+.recommendation-main>div{min-width:0}
+.recommendation-main h3{font-size:13px;margin:1px 0 4px;color:#2c4562;overflow-wrap:anywhere}
+.recommendation-main p{font-size:10px;line-height:1.65;color:#7a899b;margin:0}
+.recommendation-card-actions{display:flex;justify-content:flex-end;margin-top:12px}
+.recommendation-method{font-size:9px;color:#8795a7;line-height:1.8;margin:14px 2px 0}
+@media(max-width:600px){.recommendation-intro{align-items:flex-start;padding:13px}.recommendation-card{padding:13px}.recommendation-card-actions .btn{width:100%}}
