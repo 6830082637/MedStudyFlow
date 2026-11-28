@@ -138,14 +138,81 @@
     return `<form id="calcDilution" class="calc-form"><div class="calc-description"><b>คำนวณการเจือจาง (C₁V₁ = C₂V₂)</b><p>คำนวณปริมาตรสารตั้งต้น V₁ ที่ต้องใช้เพื่อเตรียมสารละลายตามความเข้มข้นและปริมาตรที่กำหนด</p></div><div class="calc-fields four-fields"><label>C₁ ความเข้มข้นตั้งต้น<input type="number" name="c1" min="0" step="any" required placeholder="เช่น 10"></label><label>V₁ ปริมาตรตั้งต้น (mL)<input type="number" name="v1" min="0" step="any" placeholder="คำนวณอัตโนมัติ"></label><label>C₂ ความเข้มข้นสุดท้าย<input type="number" name="c2" min="0" step="any" required placeholder="เช่น 2"></label><label>V₂ ปริมาตรสุดท้าย (mL)<input type="number" name="v2" min="0" step="any" required placeholder="เช่น 10"></label></div><p class="field-hint">กรอก C₁, C₂ และ V₂ เพื่อคำนวณ V₁ โดยใช้สมการ C₁V₁ = C₂V₂</p><button class="btn btn-primary" type="submit">คำนวณ V₁</button><div class="calc-result" id="calcResult" hidden></div></form>`;
   }
 
+  function getQuizTopics(subjectId = '') {
+    const topics = state.questions.filter((question) => !subjectId || question.subjectId === subjectId).map((question) => String(question.topic || 'ไม่ระบุบท').trim() || 'ไม่ระบุบท');
+    return [...new Set(topics)].sort((a, b) => a.localeCompare(b, 'th'));
+  }
+  function topicOptionsHtml(subjectId = '') {
+    return '<option value="">ทุกบท / ทุกหัวข้อ</option>' + getQuizTopics(subjectId).map((topic) => `<option value="${escapeHTML(topic)}">${escapeHTML(topic)}</option>`).join('');
+  }
+  function getWrongQuestionPool() {
+    const latestOutcome = new Map();
+    [...state.attempts].sort((a,b) => Number(a.createdAt || 0)-Number(b.createdAt || 0)).forEach((attempt) => {
+      if (!Array.isArray(attempt.details)) return;
+      attempt.details.forEach((detail) => {
+        const questionId = String(detail?.questionId || '');
+        if (!questionId || typeof detail.correct !== 'boolean') return;
+        latestOutcome.set(questionId, detail.correct);
+      });
+    });
+    return [...latestOutcome.entries()].filter(([, correct]) => correct === false)
+      .map(([questionId]) => state.questions.find((question) => String(question.id) === questionId)).filter(Boolean);
+  }
+  function groupQuestionsByTopic(questions) {
+    const groups = new Map();
+    questions.forEach((question) => {
+      const subjectId = question.subjectId || '';
+      const topic = String(question.topic || 'ไม่ระบุบท').trim() || 'ไม่ระบุบท';
+      const key = subjectId + '::' + topic;
+      if (!groups.has(key)) groups.set(key, { subjectId, topic, questions: [] });
+      groups.get(key).questions.push(question);
+    });
+    return [...groups.values()].sort((a,b) => subjectName(a.subjectId).localeCompare(subjectName(b.subjectId),'th') || a.topic.localeCompare(b.topic,'th'));
+  }
+  function renderQuestionGroups(groups, emptyMessage) {
+    if (!groups.length) return `<div class="inline-empty">${emptyMessage}</div>`;
+    return `<div class="topic-group-list">${groups.map((group) => `<article class="topic-group"><div class="topic-group-heading"><div><span class="topic-subject">${escapeHTML(subjectName(group.subjectId))}</span><b>${escapeHTML(group.topic)}</b></div><span class="count-pill">${group.questions.length} ข้อ</span></div><div class="question-bank">${group.questions.map((question) => `<article class="bank-row"><div class="bank-type">Q</div><div class="bank-content"><b>${escapeHTML(question.prompt)}</b><small>คำถามในบท ${escapeHTML(group.topic)}</small></div><button class="icon-button danger-hover" data-action="delete-question" data-id="${escapeHTML(question.id)}" title="ลบข้อสอบ" aria-label="ลบข้อสอบ">×</button></article>`).join('')}</div></article>`).join('')}</div>`;
+  }
+
   function renderQuizGen() {
     if (activeQuiz) return renderActiveQuiz();
-    const latest = [...state.attempts].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
-    return `<div class="page-heading"><div><div class="eyebrow">ACTIVE RECALL & PRACTICE</div><h1>QuizGen</h1><p class="muted">สร้างคลังข้อสอบส่วนตัว ฝึกทำแบบทดสอบ และค้นหาหัวข้อที่ควรทบทวน</p></div><div class="heading-stat"><strong>${state.questions.length}</strong><span>ข้อในคลัง</span></div></div>
-      <div class="section-grid quiz-layout"><section class="panel"><div class="panel-heading"><div><h3>เพิ่มข้อสอบลงคลัง</h3><p>สร้างคำถามปรนัย 4 ตัวเลือกด้วยตนเอง</p></div><span class="panel-icon">＋</span></div><form id="questionForm" class="stack-form"><label>รายวิชา <select name="subjectId">${subjectOptions()}</select></label><label>หัวข้อ <input name="topic" required maxlength="80" placeholder="เช่น RBC Morphology" /></label><label>คำถาม <textarea name="prompt" rows="3" required maxlength="500" placeholder="พิมพ์โจทย์ของคุณ..."></textarea></label><div class="option-fields"><label>ตัวเลือก A <input name="option0" required maxlength="240" /></label><label>ตัวเลือก B <input name="option1" required maxlength="240" /></label><label>ตัวเลือก C <input name="option2" required maxlength="240" /></label><label>ตัวเลือก D <input name="option3" required maxlength="240" /></label></div><label>คำตอบที่ถูกต้อง <select name="answer"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label><label>คำอธิบายเฉลย <textarea name="explanation" rows="2" maxlength="500" placeholder="อธิบายเหตุผลของคำตอบ (แนะนำให้ใส่)"></textarea></label><button class="btn btn-primary" type="submit">＋ บันทึกข้อสอบ</button></form></section>
-      <section class="panel"><div class="panel-heading"><div><h3>เริ่มทำแบบทดสอบ</h3><p>ระบบจะสุ่มข้อสอบจากคลังส่วนตัวของคุณ</p></div><span class="panel-icon">◈</span></div><form id="startQuizForm" class="stack-form"><label>รายวิชา <select name="subjectId"><option value="">ทุกวิชา</option>${state.subjects.map((s) => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join('')}</select></label><label>จำนวนข้อ <select name="count"><option value="5">5 ข้อ</option><option value="10">10 ข้อ</option><option value="20">20 ข้อ</option></select></label><div class="quiz-ready"><div class="ready-icon">✦</div><div><b>${state.questions.length} ข้อพร้อมฝึก</b><small>${state.questions.filter((q) => q.subjectId).length} ข้อมีการระบุรายวิชา</small></div></div><button class="btn btn-primary" type="submit" ${state.questions.length ? '' : 'disabled'}>เริ่มทำแบบทดสอบ →</button>${!state.questions.length ? '<p class="field-hint">เพิ่มข้อสอบอย่างน้อย 1 ข้อ จึงจะเริ่มทำแบบทดสอบได้</p>' : ''}</form></section></div>
-      <section class="panel bank-panel"><div class="panel-heading"><div><h3>คลังข้อสอบของฉัน</h3><p>ข้อสอบที่สร้างไว้ทั้งหมด ${state.questions.length} ข้อ</p></div></div>${state.questions.length ? `<div class="question-bank">${state.questions.slice().reverse().map((q) => `<article class="bank-row"><div class="bank-type">Q</div><div class="bank-content"><b>${escapeHTML(q.prompt)}</b><small>${escapeHTML(subjectName(q.subjectId))} · ${escapeHTML(q.topic)}</small></div><button class="icon-button danger-hover" data-action="delete-question" data-id="${escapeHTML(q.id)}" title="ลบข้อสอบ">×</button></article>`).join('')}</div>` : `<div class="inline-empty">คลังข้อสอบยังว่างอยู่ เพิ่มคำถามแรกจากแบบฟอร์มด้านบน</div>`}</section>
-      <section class="panel recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำแบบทดสอบ</h3><p>คะแนนย้อนหลังของคุณ</p></div></div>${latest.length ? `<div class="attempt-list">${latest.map((attempt) => `<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ทุกวิชา')} · ${new Date(attempt.createdAt).toLocaleString('th-TH')}</small></div><strong class="score-text">${attempt.score}/${attempt.total} (${attempt.percent}%)</strong></div>`).join('')}</div>` : '<div class="inline-empty">เมื่อทำแบบทดสอบแล้ว คะแนนและประวัติจะปรากฏที่นี่</div>'}</section>`;
+    const latest = [...state.attempts].sort((a,b) => b.createdAt-a.createdAt).slice(0,5);
+    const wrongQuestions = getWrongQuestionPool();
+    const wrongGroups = groupQuestionsByTopic(wrongQuestions);
+    const questionGroups = groupQuestionsByTopic(state.questions);
+    const wrongTopicSummary = wrongGroups.length
+      ? `<div class="wrong-topic-list">${wrongGroups.map((group) => `<div class="wrong-topic-row"><span>${escapeHTML(subjectName(group.subjectId))} · ${escapeHTML(group.topic)}</span><b>${group.questions.length} ข้อ</b></div>`).join('')}</div>`
+      : '<div class="inline-empty">ยังไม่มีข้อที่ต้องกลับมาทบทวน เมื่อทำข้อสอบแล้วตอบผิด ระบบจะรวบรวมไว้ที่นี่</div>';
+    return `<div class="page-heading"><div><div class="eyebrow">ACTIVE RECALL & PRACTICE</div><h1>QuizGen</h1><p class="muted">แยกชุดข้อสอบตามรายวิชาและบท พร้อมนำข้อที่ตอบผิดกลับมาฝึกซ้ำ</p></div><div class="heading-stat"><strong>${state.questions.length}</strong><span>ข้อในคลัง</span></div></div>
+      <div class="section-grid quiz-layout">
+        <section class="panel"><div class="panel-heading"><div><h3>เพิ่มข้อสอบลงคลัง</h3><p>สร้างคำถามปรนัย 4 ตัวเลือกด้วยตนเอง</p></div><span class="panel-icon">＋</span></div>
+          <form id="questionForm" class="stack-form">
+            <label>รายวิชา <select name="subjectId">${subjectOptions()}</select></label>
+            <label>บท / หัวข้อ <input name="topic" required maxlength="80" placeholder="เช่น RBC Morphology หรือ Chapter 1" /></label>
+            <label>คำถาม <textarea name="prompt" rows="3" required maxlength="500" placeholder="พิมพ์โจทย์ของคุณ..."></textarea></label>
+            <div class="option-fields"><label>ตัวเลือก A <input name="option0" required maxlength="240" /></label><label>ตัวเลือก B <input name="option1" required maxlength="240" /></label><label>ตัวเลือก C <input name="option2" required maxlength="240" /></label><label>ตัวเลือก D <input name="option3" required maxlength="240" /></label></div>
+            <label>คำตอบที่ถูกต้อง <select name="answer"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select></label>
+            <label>คำอธิบายเฉลย <textarea name="explanation" rows="2" maxlength="500" placeholder="อธิบายเหตุผลของคำตอบ (แนะนำให้ใส่)"></textarea></label>
+            <button class="btn btn-primary" type="submit">＋ บันทึกข้อสอบ</button>
+          </form></section>
+        <section class="panel"><div class="panel-heading"><div><h3>เริ่มทำแบบทดสอบ</h3><p>เลือกทำทั้งวิชา หรือเจาะจงทีละบท</p></div><span class="panel-icon">◈</span></div>
+          <form id="startQuizForm" class="stack-form">
+            <label>รายวิชา <select name="subjectId" id="quizSubjectFilter"><option value="">ทุกวิชา</option>${state.subjects.map((subject) => `<option value="${escapeHTML(subject.id)}">${escapeHTML(subject.name)}</option>`).join('')}</select></label>
+            <label>บท / หัวข้อ <select name="topic" id="quizTopicFilter">${topicOptionsHtml()}</select></label>
+            <label>จำนวนข้อ <select name="count"><option value="5">5 ข้อ</option><option value="10">10 ข้อ</option><option value="20">20 ข้อ</option></select></label>
+            <div class="quiz-ready"><div class="ready-icon">✦</div><div><b>${state.questions.length} ข้อพร้อมฝึก</b><small>${questionGroups.length} ชุดตามบท · ${state.questions.filter((question) => question.subjectId).length} ข้อมีการระบุรายวิชา</small></div></div>
+            <button class="btn btn-primary" type="submit" ${state.questions.length ? '' : 'disabled'}>เริ่มทำแบบทดสอบ →</button>
+            ${!state.questions.length ? '<p class="field-hint">เพิ่มข้อสอบอย่างน้อย 1 ข้อ จึงจะเริ่มทำแบบทดสอบได้</p>' : ''}
+          </form></section>
+      </div>
+      <section class="panel review-queue-panel"><div class="panel-heading"><div><h3>ทบทวนข้อที่เคยตอบผิด</h3><p>ระบบติดตามผลล่าสุดของแต่ละข้อ และนำข้อที่ยังตอบผิดกลับมาให้ฝึกซ้ำ</p></div><span class="review-count">${wrongQuestions.length} ข้อ</span></div>
+        ${wrongQuestions.length ? `<form id="startReviewForm" class="review-start-form"><label>จำนวนข้อที่จะทบทวน <select name="count"><option value="5">5 ข้อ</option><option value="10">10 ข้อ</option><option value="20">20 ข้อ</option><option value="all">ทุกข้อ (${wrongQuestions.length})</option></select></label><button class="btn btn-primary" type="submit">เริ่มทบทวนข้อที่ตอบผิด ↻</button></form>` : ''}
+        ${wrongTopicSummary}
+      </section>
+      <section class="panel bank-panel"><div class="panel-heading"><div><h3>คลังข้อสอบแยกตามบท</h3><p>จัดกลุ่มตามรายวิชาและบท/หัวข้อ · รวม ${state.questions.length} ข้อ</p></div></div>${renderQuestionGroups(questionGroups, 'คลังข้อสอบยังว่างอยู่ เพิ่มคำถามแรกจากแบบฟอร์มด้านบน')}</section>
+      <section class="panel recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำแบบทดสอบ</h3><p>คะแนนย้อนหลังของคุณ</p></div></div>
+        ${latest.length ? `<div class="attempt-list">${latest.map((attempt) => `<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ทุกวิชา')} · ${new Date(attempt.createdAt).toLocaleString('th-TH')}</small></div><strong class="score-text">${attempt.score}/${attempt.total} (${attempt.percent}%)</strong></div>`).join('')}</div>` : '<div class="inline-empty">เมื่อทำแบบทดสอบแล้ว คะแนนและประวัติจะปรากฏที่นี่</div>'}
+      </section>`;
   }
 
   function renderActiveQuiz() {
@@ -241,11 +308,24 @@
       saveState(); render(); toast('เพิ่มข้อสอบลงคลังแล้ว');
     } else if (form.id === 'startQuizForm') {
       const subjectId = String(data.get('subjectId') || '');
+      const topic = String(data.get('topic') || '');
       const count = Number(data.get('count') || 5);
-      const pool = state.questions.filter((q) => !subjectId || q.subjectId === subjectId);
-      if (!pool.length) { toast('ยังไม่มีข้อสอบในรายวิชานี้'); return; }
+      const pool = state.questions.filter((question) =>
+        (!subjectId || question.subjectId === subjectId) &&
+        (!topic || String(question.topic || 'ไม่ระบุบท').trim() === topic)
+      );
+      if (!pool.length) { toast('ไม่พบข้อสอบในรายวิชาและบทที่เลือก'); return; }
       const selected = [...pool].sort(() => Math.random() - 0.5).slice(0, count);
-      activeQuiz = { questions: selected, subjectId, title: subjectId ? subjectName(subjectId) : 'แบบทดสอบรวม' };
+      const title = [subjectId ? subjectName(subjectId) : 'แบบทดสอบรวม', topic || 'ทุกบท'].join(' · ');
+      activeQuiz = { questions: selected, subjectId, topic, title };
+      render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (form.id === 'startReviewForm') {
+      const reviewPool = getWrongQuestionPool();
+      if (!reviewPool.length) { toast('ไม่มีข้อที่ต้องทบทวนแล้ว'); render(); return; }
+      const countValue = String(data.get('count') || '5');
+      const count = countValue === 'all' ? reviewPool.length : Number(countValue);
+      const selected = [...reviewPool].sort(() => Math.random() - 0.5).slice(0, count);
+      activeQuiz = { questions: selected, subjectId: '', title: 'ทบทวนข้อที่ตอบผิด' };
       render(); window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (form.id === 'submitQuizForm') {
       if (!activeQuiz) return;
@@ -261,6 +341,10 @@
   });
 
   $('#pageContent').addEventListener('change', (event) => {
+    if (event.target.id === 'quizSubjectFilter') {
+      const topicFilter = $('#quizTopicFilter');
+      if (topicFilter) topicFilter.innerHTML = topicOptionsHtml(event.target.value);
+    }
     if (event.target.id === 'taskFilter') {
       const selected = event.target.value;
       render();
