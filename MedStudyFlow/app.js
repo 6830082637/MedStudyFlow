@@ -223,7 +223,7 @@
           action: 'เปิด Study Planner', page: 'planner'
         });
       }
-      if (!state.questions.length) {
+      if (!getLegacyQuestions().length) {
         selected.push({
           type: 'starter', priority: 45, category: 'เริ่มฝึกทำข้อสอบ',
           title: 'สร้างคลังข้อสอบส่วนตัว',
@@ -495,11 +495,6 @@
       '</form>' + renderStudySetDraft() + '</section>' +
       '<section class="panel study-set-list-panel"><div class="panel-heading"><div><h3>ชุดการเรียนของฉัน</h3><p>เลือกเปิด Flashcards หรือสร้างแบบฝึกจากชุดเดียวกันได้หลายรูปแบบ</p></div><span class="count-pill">' + sets.length + ' ชุด</span></div><div class="study-set-list">' + setCards + '</div></section>' +
       '<details class="legacy-quiz-details"><summary>คลังข้อสอบแบบเดิม / PDF-to-Quiz (' + legacyCount + ' ข้อ)</summary><div class="legacy-quiz-content">' + renderLegacyQuizGen() + '</div></details>';
-  }
-  function renderLegacyQuizGen() {
-    if (activeStudySession) return renderStudySession();
-    if (activeQuiz) return renderLegacyQuizGen();
-    return renderNewQuizGen();
   }
   function startStudyMode(setId, mode) {
     const set = getStudySets().find((item) => item.id === setId);
@@ -912,7 +907,7 @@
     toast(`เพิ่ม ${savedCount} ข้อเข้า QuizGen แล้ว`);
   }
 
-  function renderQuizGen() {
+  function renderLegacyQuizGen() {
     if (activeQuiz) return renderActiveQuiz();
     const latest = [...state.attempts].sort((a,b) => b.createdAt-a.createdAt).slice(0,5);
     const wrongQuestions = getWrongQuestionPool();
