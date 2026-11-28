@@ -19,6 +19,7 @@
   let initializingUserId = null;
   let baseline = null;
   let syncPaused = false;
+  let lastStatusText = 'พร้อมซิงก์ข้อมูล';
   let syncing = false;
   let queued = false;
   let syncTimer = null;
@@ -84,7 +85,7 @@
     sessionPanel.hidden = !signedIn;
     if (signedIn) {
       $('#cloudUserEmail').textContent = session.user.email || 'เข้าสู่ระบบแล้ว';
-      statusLine.textContent = 'สถานะ: ' + (syncing ? 'กำลังซิงก์ข้อมูล...' : (syncPaused ? 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud' : 'พร้อมซิงก์ข้อมูล'));
+      statusLine.textContent = syncing ? 'สถานะ: กำลังซิงก์ข้อมูล...' : (syncPaused ? 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud' : lastStatusText);
     }
     accountButton.textContent = signedIn ? '☁ Cloud Sync' : '☁ เข้าสู่ระบบ';
     accountButton.classList.toggle('is-connected', signedIn);
@@ -137,6 +138,32 @@
     if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
     return JSON.stringify(value);
   }
+  // Preserve local edits made while an asynchronous cloud sync is in flight.
+  function reconcileConcurrentChanges(remoteState, syncStartState, liveState) {
+    const result = clone(remoteState || EMPTY);
+    let hasConcurrentChanges = false;
+    for (const table of TABLES) {
+      const startMap = byId(syncStartState[table]);
+      const liveMap = byId(liveState[table]);
+      const remoteMap = byId(result[table]);
+      for (const [id] of startMap) {
+        if (!liveMap.has(id)) {
+          if (remoteMap.has(id)) hasConcurrentChanges = true;
+          remoteMap.delete(id);
+        }
+      }
+      for (const [id, liveItem] of liveMap) {
+        const startItem = startMap.get(id);
+        if (!startItem || stable(liveItem) !== stable(startItem)) {
+          remoteMap.set(id, liveItem);
+          hasConcurrentChanges = true;
+        }
+      }
+      result[table] = [...remoteMap.values()];
+    }
+    return { state: result, hasConcurrentChanges };
+  }
+
   function dateToIso(value) {
     const date = typeof value === 'number' ? new Date(value) : new Date(value || Date.now());
     return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
@@ -192,12 +219,17 @@
     }
   }
   async function syncNow(force = false) {
-    if (!session) { showMessage('กรุณาเข้าสู่ระบบก่อนซิงก์ข้อมูล', true); return; }
-    if (syncPaused && !force) {
-      statusLine.textContent = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
-      return;
+    if (!session) {
+      lastStatusText = 'กรุณาเข้าสู่ระบบก่อนซิงก์ข้อมูล';
+      showMessage(lastStatusText, true);
+      return false;
     }
-    if (syncing) { queued = true; return; }
+    if (syncPaused && !force) {
+      lastStatusText = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
+      statusLine.textContent = lastStatusText;
+      return false;
+    }
+    if (syncing) { queued = true; return false; }
     const wasPaused = syncPaused;
     syncPaused = false;
     syncing = true;
@@ -206,25 +238,56 @@
       do {
         queued = false;
         if (wasPaused) {
-          // Re-read remote rows before merging a deliberately paused local snapshot,
-          // so rows created on another device are not mistaken for local deletions.
+          // Refresh first, then merge the local copy before retrying a deliberately paused migration.
           baseline = await readCloud();
           bridge.replaceState(mergeStates(baseline, bridge.getState()));
         }
-        await applyChanges(bridge.getState());
-        baseline = await readCloud();
-        bridge.replaceState(baseline);
+
+        // Snapshot the exact local state being submitted. Any edits made while awaiting
+        // Supabase are reconciled below instead of being overwritten by an older response.
+        const localAtSyncStart = normalizeIds(bridge.getState());
+        if (stable(localAtSyncStart) !== stable(bridge.getState())) bridge.replaceState(localAtSyncStart);
+        await applyChanges(localAtSyncStart);
+
+        const latestCloud = await readCloud();
+        const liveLocal = bridge.getState();
+
+        // If an item submitted in this pass is not visible to this signed-in user after
+        // the write, do not replace local storage with an incomplete cloud response.
+        for (const table of TABLES) {
+          const liveIds = new Set(liveLocal[table].map((item) => item.id));
+          const remoteIds = new Set(latestCloud[table].map((item) => item.id));
+          const missing = localAtSyncStart[table].filter((item) => liveIds.has(item.id) && !remoteIds.has(item.id));
+          if (missing.length) {
+            throw new Error(
+              'บันทึก ' + table + ' แล้ว แต่ระบบอ่านข้อมูลกลับมาไม่พบ ' + missing.length +
+              ' รายการ จึงเก็บข้อมูลไว้ในเครื่องก่อน กรุณาตรวจสอบ SELECT RLS Policy และสิทธิ์ Data API ของตาราง ' + table
+            );
+          }
+        }
+
+        // Reapply edits/deletions made during the network request, then repeat the sync pass.
+        const reconciled = reconcileConcurrentChanges(latestCloud, localAtSyncStart, liveLocal);
+        baseline = latestCloud;
+        bridge.replaceState(reconciled.state);
+        if (reconciled.hasConcurrentChanges) queued = true;
       } while (queued);
+
       localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
-      statusLine.textContent = 'ซิงก์สำเร็จ · ' + new Date().toLocaleTimeString('th-TH');
+      lastStatusText = 'ซิงก์สำเร็จ · ' + new Date().toLocaleTimeString('th-TH');
+      statusLine.textContent = lastStatusText;
       showMessage('ซิงก์ข้อมูลสำเร็จแล้ว');
       return true;
     } catch (error) {
       syncPaused = wasPaused;
       if (syncPaused) localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
       console.error(error);
-      statusLine.textContent = 'ซิงก์ไม่สำเร็จ';
-      showMessage(error.message || 'เกิดข้อผิดพลาดในการซิงก์', true);
+      lastStatusText = 'ซิงก์ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด');
+      statusLine.textContent = lastStatusText;
+      showMessage(
+        (error.message || 'เกิดข้อผิดพลาดในการซิงก์') + ' ข้อมูลในเครื่องยังคงเก็บไว้ ไม่ได้ถูกแทนที่ด้วยข้อมูล Cloud ที่ไม่ครบ',
+        true
+      );
       return false;
     } finally {
       syncing = false;
@@ -250,6 +313,7 @@
       initializingUserId = null;
       baseline = null;
       syncPaused = false;
+      lastStatusText = 'ออกจากระบบแล้ว';
       refreshModal();
       return;
     }
@@ -258,6 +322,7 @@
     if (initializingUserId === userId) return;
     // Each newly selected account starts with its own sync state.
     syncPaused = false;
+    lastStatusText = 'กำลังโหลดข้อมูลจาก Cloud...';
     initializingUserId = userId;
     loadedUserId = userId;
     statusLine.textContent = 'กำลังโหลดข้อมูลจาก Cloud...';
@@ -340,12 +405,13 @@
       }
 
       localStorage.setItem('medstudyflow-cloud-last-user', userId);
-      statusLine.textContent = 'เชื่อมต่อบัญชีแล้ว · ' + new Date().toLocaleTimeString('th-TH');
-      if (syncPaused) statusLine.textContent = 'เก็บข้อมูลไว้ในเครื่อง ยังไม่ซิงก์ขึ้น Cloud';
+      lastStatusText = syncPaused ? 'เก็บข้อมูลไว้ในเครื่อง ยังไม่ซิงก์ขึ้น Cloud' : 'เชื่อมต่อบัญชีแล้ว · ' + new Date().toLocaleTimeString('th-TH');
+      statusLine.textContent = lastStatusText;
       refreshModal();
     } catch (error) {
       console.error(error);
-      statusLine.textContent = 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ';
+      lastStatusText = 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด');
+      statusLine.textContent = lastStatusText;
       showMessage(error.message || 'ไม่สามารถโหลดข้อมูลจาก Supabase ได้', true);
     } finally {
       if (initializingUserId === userId) initializingUserId = null;
