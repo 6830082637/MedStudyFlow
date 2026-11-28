@@ -37,7 +37,7 @@
   modal.innerHTML = `
     <section class="cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="cloudTitle">
       <div class="cloud-dialog-head">
-        <div><h2 id="cloudTitle">บัญชี MedStudyFlow</h2><p>เข้าสู่ระบบเพื่อซิงก์รายวิชา งาน คลังข้อสอบ และคะแนนระหว่างอุปกรณ์</p></div>
+        <div><h2 id="cloudTitle">บัญชี MedStudyFlow</h2><p>เข้าสู่ระบบเพื่อซิงก์รายวิชา งาน ชุดการเรียน/คลังข้อสอบ และคะแนนระหว่างอุปกรณ์</p></div>
         <button type="button" class="cloud-close" id="cloudClose" aria-label="ปิด">×</button>
       </div>
       <form class="cloud-form" id="cloudAuthForm">
@@ -92,7 +92,7 @@
     accountButton.title = signedIn ? 'บัญชี ' + (session.user.email || '') : 'เข้าสู่ระบบเพื่อซิงก์ข้อมูล';
   }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
-  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'ข้อสอบ', attempts: 'ผลสอบ' };
+  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ' };
   function getStateCounts(source) {
     return TABLES.reduce((counts, table) => {
       counts[table] = Array.isArray(source?.[table]) ? source[table].length : 0;
