@@ -273,10 +273,10 @@
         const content = await page.getTextContent();
         const pageText = content.items.map((item) => {
           if (typeof item.str !== 'string') return '';
-          return item.str + (item.hasEOL ? '\\n' : ' ');
-        }).join('').replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+          return item.str + (item.hasEOL ? '\n' : ' ');
+        }).join('').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
         if (!pageText) emptyPages += 1;
-        const pageBlock = `\\n\\n--- หน้า ${pageNumber} ---\\n${pageText}`;
+        const pageBlock = `\n\n--- หน้า ${pageNumber} ---\n${pageText}`;
         const remaining = PDF_MAX_TEXT_CHARS - extracted.length;
         if (remaining <= 0) break;
         extracted += pageBlock.slice(0, remaining);
@@ -286,7 +286,7 @@
       }
       await pdf.destroy();
 
-      if (!extracted.trim() || extracted.replace(/[^\\p{L}\\p{N}]/gu, '').length < 80) {
+      if (!extracted.trim() || extracted.replace(/[^\p{L}\p{N}]/gu, '').length < 80) {
         throw new Error('ไม่พบข้อความที่อ่านได้เพียงพอ ไฟล์นี้อาจเป็น PDF สแกนภาพซึ่งยังไม่รองรับ OCR');
       }
 
@@ -348,7 +348,7 @@
       '',
       'ข้อความจาก PDF:',
       pdfImportContext.text
-    ].join('\\n');
+    ].join('\n');
   }
 
   async function copyPdfPrompt() {
