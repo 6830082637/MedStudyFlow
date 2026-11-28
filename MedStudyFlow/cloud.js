@@ -84,7 +84,7 @@
     sessionPanel.hidden = !signedIn;
     if (signedIn) {
       $('#cloudUserEmail').textContent = session.user.email || 'เข้าสู่ระบบแล้ว';
-      statusLine.textContent = 'สถานะ: ' + (syncing ? 'กำลังซิงก์ข้อมูล...' : 'พร้อมซิงก์ข้อมูล');
+      statusLine.textContent = 'สถานะ: ' + (syncing ? 'กำลังซิงก์ข้อมูล...' : (syncPaused ? 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud' : 'พร้อมซิงก์ข้อมูล'));
     }
     accountButton.textContent = signedIn ? '☁ Cloud Sync' : '☁ เข้าสู่ระบบ';
     accountButton.classList.toggle('is-connected', signedIn);
@@ -239,6 +239,13 @@
   async function initializeSession(nextSession) {
     session = nextSession;
     if (!session) {
+      const previousUserId = loadedUserId;
+      if (previousUserId) {
+        // Preserve this account's last local copy, then clear the visible workspace on sign-out.
+        try { localStorage.setItem('medstudyflow-local-backup-' + previousUserId, JSON.stringify(bridge.getState())); }
+        catch (backupError) { console.warn('Could not save account backup during sign-out:', backupError); }
+        bridge.replaceState(EMPTY);
+      }
       loadedUserId = null;
       initializingUserId = null;
       baseline = null;
@@ -249,6 +256,8 @@
     const userId = session.user.id;
     if (loadedUserId === userId && baseline !== null) { refreshModal(); return; }
     if (initializingUserId === userId) return;
+    // Each newly selected account starts with its own sync state.
+    syncPaused = false;
     initializingUserId = userId;
     loadedUserId = userId;
     statusLine.textContent = 'กำลังโหลดข้อมูลจาก Cloud...';
