@@ -188,15 +188,37 @@
       });
     });
 
-    const wrongCount = getWrongQuestionPool().length;
+    const latestStudyOutcome = new Map();
+    [...state.attempts].sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0)).forEach((attempt) => {
+      if (!Array.isArray(attempt.details)) return;
+      attempt.details.forEach((detail) => {
+        const questionId = String(detail?.questionId || '');
+        if (questionId && typeof detail.correct === 'boolean') latestStudyOutcome.set(questionId, detail.correct);
+      });
+    });
+    const wrongStudyCards = [...latestStudyOutcome.entries()].filter(([questionId, correct]) =>
+      correct === false && isStudySetCard(state.questions.find((question) => String(question.id) === questionId))
+    ).length;
+    const wrongCount = getWrongQuestionPool().length + wrongStudyCards;
     if (wrongCount) {
       recommendations.push({
         type: 'review', priority: 79, category: 'ทบทวนข้อที่เคยผิด',
-        title: 'มีข้อสอบที่ยังตอบผิด ' + wrongCount + ' ข้อ',
-        reason: 'ใช้ชุดทบทวนซ้ำใน QuizGen เพื่อฝึกข้อที่ผลล่าสุดยังไม่ถูกต้อง',
-        action: 'เปิดชุดทบทวนใน QuizGen', page: 'quizgen'
+        title: 'มีข้อสอบหรือบัตรที่ยังตอบผิด ' + wrongCount + ' รายการ',
+        reason: 'เปิด QuizGen เพื่อกลับไปฝึกข้อที่ผลล่าสุดยังไม่ถูกต้อง',
+        action: 'เปิด QuizGen', page: 'quizgen'
       });
     }
+
+    getStudySets().forEach((set) => {
+      const untriedCount = set.cards.filter((card) => !attemptedQuestionIds.has(String(card.id))).length;
+      if (!untriedCount) return;
+      recommendations.push({
+        type: 'study-set', priority: 67, category: 'ชุดการเรียนที่ยังไม่เคยฝึก',
+        title: set.title,
+        reason: (set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา') + ' · ยังไม่เคยฝึก ' + untriedCount + ' บัตร',
+        action: 'เปิดชุดการเรียน', page: 'quizgen'
+      });
+    });
 
     const untriedBySubject = new Map();
     getLegacyQuestions().forEach((question) => {
@@ -226,19 +248,26 @@
           action: 'เปิด Study Planner', page: 'planner'
         });
       }
-      if (!getLegacyQuestions().length) {
+      if (!getLegacyQuestions().length && !getStudySets().length) {
         selected.push({
           type: 'starter', priority: 45, category: 'เริ่มฝึกทำข้อสอบ',
-          title: 'สร้างคลังข้อสอบส่วนตัว',
-          reason: 'เพิ่มข้อสอบเองหรือนำเข้าเนื้อหาจาก PDF ผ่าน QuizGen',
+          title: 'สร้างชุดการเรียนแรก',
+          reason: 'ใส่คำถามและคำตอบเพื่อสร้าง Flashcards หรือแบบฝึกหลายรูปแบบ',
           action: 'เปิด QuizGen', page: 'quizgen'
         });
       } else if (!state.attempts.length) {
         selected.push({
           type: 'starter', priority: 45, category: 'เริ่มฝึกทำข้อสอบ',
-          title: 'ลองทำ Quiz ครั้งแรก',
-          reason: 'ระบบจะใช้ผลการตอบรายข้อเพื่อช่วยแนะนำหัวข้อที่ควรทบทวน',
+          title: 'เริ่มฝึกจากชุดการเรียนของคุณ',
+          reason: 'เลือก Flashcards หรือแบบทดสอบใน QuizGen เพื่อเริ่มบันทึกผลการฝึก',
           action: 'เริ่มทำ Quiz', page: 'quizgen'
+        });
+      } else if (getStudySets().length) {
+        selected.push({
+          type: 'starter', priority: 45, category: 'ทบทวนต่อเนื่อง',
+          title: 'ทบทวนชุดการเรียนที่มีอยู่',
+          reason: 'เลือก Flashcards หรือแบบฝึกอีกโหมดเพื่อฝึกซ้ำจากชุดเดิม',
+          action: 'เปิดชุดการเรียน', page: 'quizgen'
         });
       }
     }
