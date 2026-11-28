@@ -65,13 +65,13 @@
     activeQuiz = null;
     $$('.nav-item[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === page));
     $('#sidebar').classList.remove('open');
-    const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
+    const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', recommendations: 'คำแนะนำการเรียน', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
     $('#breadcrumbCurrent').textContent = labels[page] || 'ภาพรวม';
     render();
   }
   function render() {
     const container = $('#pageContent');
-    const pages = { dashboard: renderDashboard, analytics: renderAnalytics, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
+    const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
     container.innerHTML = (pages[currentPage] || renderDashboard)();
   }
 
@@ -109,6 +109,149 @@
     return `<div class="empty-state"><div class="empty-icon">${icon}</div><b>${title}</b><p>${description}</p><button class="btn btn-primary btn-small" data-go="${page}">${button}</button></div>`;
   }
 
+
+
+  function buildStudyRecommendations() {
+    const recommendations = [];
+    const nowDate = new Date(todayISO() + 'T00:00:00');
+    const utcDay = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    const pendingTasks = state.tasks.filter((task) => !task.done);
+    pendingTasks.forEach((task) => {
+      let priority = 48;
+      let timing = 'ยังไม่กำหนดวันส่ง';
+      if (task.due) {
+        const dueDate = new Date(String(task.due) + 'T00:00:00');
+        if (!Number.isNaN(dueDate.getTime())) {
+          const daysLeft = Math.round((utcDay(dueDate) - utcDay(nowDate)) / 86400000);
+          if (daysLeft < 0) {
+            priority = 100;
+            timing = 'เลยกำหนด ' + Math.abs(daysLeft) + ' วัน';
+          } else if (daysLeft === 0) {
+            priority = 98;
+            timing = 'ครบกำหนดวันนี้';
+          } else if (daysLeft <= 3) {
+            priority = 94 - daysLeft;
+            timing = 'เหลือ ' + daysLeft + ' วัน';
+          } else if (daysLeft <= 7) {
+            priority = 84 - daysLeft;
+            timing = 'เหลือ ' + daysLeft + ' วัน';
+          } else {
+            priority = 45;
+            timing = 'กำหนดส่ง ' + formatDate(task.due);
+          }
+        }
+      }
+      recommendations.push({
+        type: 'task', priority, category: 'งานและกำหนดส่ง',
+        title: String(task.title || 'งานที่ยังไม่เสร็จ'),
+        reason: timing + ' · ' + subjectName(task.subjectId),
+        action: 'เปิด Study Planner', page: 'planner'
+      });
+    });
+
+    const topicStats = new Map();
+    const attemptedQuestionIds = new Set();
+    state.attempts.forEach((attempt) => {
+      if (!Array.isArray(attempt.details)) return;
+      attempt.details.forEach((detail) => {
+        if (typeof detail?.correct !== 'boolean') return;
+        const questionId = String(detail.questionId || '');
+        if (questionId) attemptedQuestionIds.add(questionId);
+        const question = state.questions.find((item) => String(item.id) === questionId);
+        const topic = String(detail.topic || question?.topic || 'ไม่ระบุบท').trim() || 'ไม่ระบุบท';
+        const subjectId = String(question?.subjectId || '');
+        const subject = subjectId ? subjectName(subjectId) : String(attempt.subject || 'ไม่ระบุรายวิชา');
+        const key = (subjectId || subject) + '::' + topic;
+        if (!topicStats.has(key)) topicStats.set(key, { topic, subject, correct: 0, total: 0 });
+        const stat = topicStats.get(key);
+        stat.total += 1;
+        if (detail.correct) stat.correct += 1;
+      });
+    });
+
+    [...topicStats.values()].forEach((stat) => {
+      if (stat.total < 3) return;
+      const accuracy = Math.round((stat.correct / stat.total) * 100);
+      if (accuracy > 70) return;
+      recommendations.push({
+        type: 'topic',
+        priority: 82 + Math.round((70 - accuracy) * 0.2),
+        category: 'หัวข้อที่ควรทบทวน',
+        title: stat.topic,
+        reason: stat.subject + ' · ตอบถูก ' + accuracy + '% จาก ' + stat.total + ' ข้อ',
+        action: 'ฝึกหัวข้อนี้ใน QuizGen', page: 'quizgen'
+      });
+    });
+
+    const wrongCount = getWrongQuestionPool().length;
+    if (wrongCount) {
+      recommendations.push({
+        type: 'review', priority: 79, category: 'ทบทวนข้อที่เคยผิด',
+        title: 'มีข้อสอบที่ยังตอบผิด ' + wrongCount + ' ข้อ',
+        reason: 'ใช้ชุดทบทวนซ้ำใน QuizGen เพื่อฝึกข้อที่ผลล่าสุดยังไม่ถูกต้อง',
+        action: 'เปิดชุดทบทวนใน QuizGen', page: 'quizgen'
+      });
+    }
+
+    const untriedBySubject = new Map();
+    state.questions.forEach((question) => {
+      if (attemptedQuestionIds.has(String(question.id))) return;
+      const subjectId = String(question.subjectId || '');
+      const key = subjectId || 'unsorted';
+      if (!untriedBySubject.has(key)) untriedBySubject.set(key, { subjectId, count: 0 });
+      untriedBySubject.get(key).count += 1;
+    });
+    [...untriedBySubject.values()].forEach((item) => {
+      const subject = item.subjectId ? subjectName(item.subjectId) : 'คลังข้อสอบรวม';
+      recommendations.push({
+        type: 'practice', priority: 66, category: 'เนื้อหาที่ยังไม่เคยฝึก',
+        title: subject,
+        reason: 'มีข้อสอบที่ยังไม่พบประวัติการทำ ' + item.count + ' ข้อ',
+        action: 'เริ่มฝึกใน QuizGen', page: 'quizgen'
+      });
+    });
+
+    const selected = recommendations.sort((a, b) => b.priority - a.priority).slice(0, 6);
+    if (!selected.length) {
+      if (!pendingTasks.length) {
+        selected.push({
+          type: 'starter', priority: 50, category: 'วางแผนการเรียน',
+          title: 'เพิ่มงานหรือหัวข้ออ่านหนังสือ',
+          reason: 'เมื่อมีงานและกำหนดส่ง ระบบจะช่วยจัดลำดับสิ่งที่ควรทำก่อน',
+          action: 'เปิด Study Planner', page: 'planner'
+        });
+      }
+      if (!state.questions.length) {
+        selected.push({
+          type: 'starter', priority: 45, category: 'เริ่มฝึกทำข้อสอบ',
+          title: 'สร้างคลังข้อสอบส่วนตัว',
+          reason: 'เพิ่มข้อสอบเองหรือนำเข้าเนื้อหาจาก PDF ผ่าน QuizGen',
+          action: 'เปิด QuizGen', page: 'quizgen'
+        });
+      } else if (!state.attempts.length) {
+        selected.push({
+          type: 'starter', priority: 45, category: 'เริ่มฝึกทำข้อสอบ',
+          title: 'ลองทำ Quiz ครั้งแรก',
+          reason: 'ระบบจะใช้ผลการตอบรายข้อเพื่อช่วยแนะนำหัวข้อที่ควรทบทวน',
+          action: 'เริ่มทำ Quiz', page: 'quizgen'
+        });
+      }
+    }
+    return selected;
+  }
+
+  function renderStudyRecommendations() {
+    const items = buildStudyRecommendations();
+    const priorityLabel = (score) => score >= 95 ? 'เร่งด่วน' : score >= 82 ? 'ควรทำก่อน' : score >= 65 ? 'แนะนำ' : 'ทั่วไป';
+    const cards = items.map((item, index) => {
+      const priorityClass = item.priority >= 95 ? 'urgent' : item.priority >= 82 ? 'high' : item.priority >= 65 ? 'medium' : 'normal';
+      return '<article class="panel recommendation-card"><div class="recommendation-card-top"><span class="recommendation-category">' + escapeHTML(item.category) + '</span><span class="recommendation-priority priority-' + priorityClass + '">' + priorityLabel(item.priority) + '</span></div><div class="recommendation-main"><span class="recommendation-number">' + (index + 1) + '</span><div><h3>' + escapeHTML(item.title) + '</h3><p>' + escapeHTML(item.reason) + '</p></div></div><div class="recommendation-card-actions"><button class="btn btn-outline btn-small" data-go="' + escapeHTML(item.page) + '">' + escapeHTML(item.action) + ' →</button></div></article>';
+    }).join('');
+    return '<div class="page-heading"><div><div class="eyebrow">SMART STUDY RECOMMENDATION</div><h1>คำแนะนำการเรียน</h1><p class="muted">ช่วยจัดลำดับสิ่งที่ควรทำ โดยดูจากกำหนดส่งงานและผลการฝึก Quiz ของคุณ</p></div><div class="heading-stat"><strong>' + items.length + '</strong><span>คำแนะนำวันนี้</span></div></div>' +
+      '<section class="panel recommendation-intro"><div class="recommendation-intro-icon">✦</div><div><b>เริ่มจากสิ่งที่สำคัญที่สุดก่อน</b><p>รายการด้านล่างเรียงตามความเร่งด่วนและข้อมูลการเรียนที่บันทึกไว้ สามารถปรับแผนได้ตามเวลาจริงของคุณ</p></div></section>' +
+      '<section class="recommendation-list">' + cards + '</section>' +
+      '<p class="recommendation-method">หลักการจัดลำดับ: งานเลยกำหนด/ใกล้ครบกำหนดมาก่อน ตามด้วยหัวข้อที่มีคำตอบอย่างน้อย 3 ครั้งและความแม่นยำไม่เกิน 70% จากนั้นจึงแนะนำการทบทวนข้อผิดและข้อสอบที่ยังไม่เคยทำ คำแนะนำคำนวณจากข้อมูลในอุปกรณ์ของคุณ ไม่ได้เป็นการประเมินความสามารถทางการแพทย์</p>';
+  }
 
   function renderAnalytics() {
     const attempts = state.attempts.map((attempt) => {
