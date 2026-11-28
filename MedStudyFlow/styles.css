@@ -54,3 +54,31 @@
 .wrong-topic-row{display:flex;justify-content:space-between;gap:10px;padding:9px 11px;background:#fff8f0;border:1px solid #f7ebdc;border-radius:8px;font-size:10px;color:#795c3a}
 .wrong-topic-row b{color:#b47532;white-space:nowrap}
 @media(max-width:600px){.topic-group-heading{align-items:flex-start}.review-start-form{align-items:stretch;flex-direction:column}.review-start-form label{width:100%}.review-start-form .btn{width:100%}}
+
+/* PDF-to-Quiz workflow */
+.pdf-import-panel{margin:15px 0}
+.pdf-privacy-note{padding:11px 13px;border-radius:9px;border:1px solid #dceaf8;background:#f4f9ff;color:#607c99;font-size:10px;line-height:1.7;margin-bottom:14px}
+.pdf-privacy-note b{color:#355d84}
+.pdf-step-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pdf-step{position:relative;display:grid;align-content:start;gap:11px;border:1px solid #edf1f5;background:#fbfcfe;border-radius:11px;padding:15px;min-width:0}
+.pdf-step h4{font-size:12px;color:#354c67;margin:0 0 2px}
+.pdf-step-number{position:absolute;right:14px;top:12px;font:700 10px Inter;color:#8eb1d2}
+.pdf-step label,.pdf-draft-card label{display:grid;gap:5px;color:#5c6d83;font-size:10px;font-weight:600;min-width:0}
+.pdf-step input[type=file],.pdf-step input:not([type=file]),.pdf-step select,.pdf-step textarea,.pdf-draft-card input,.pdf-draft-card textarea,.pdf-draft-card select{width:100%;min-width:0;border:1px solid #e1e8f0;background:white;border-radius:8px;padding:9px 10px;color:#344860;font:400 11px 'IBM Plex Sans Thai';outline:none}
+.pdf-step textarea,.pdf-draft-card textarea{resize:vertical;line-height:1.6}
+.pdf-step input:focus,.pdf-step select:focus,.pdf-step textarea:focus,.pdf-draft-card input:focus,.pdf-draft-card textarea:focus,.pdf-draft-card select:focus{border-color:#83b5e2;box-shadow:0 0 0 3px #398bd01a}
+.pdf-step .form-two{grid-template-columns:1fr 1fr}
+.pdf-status{margin:0;color:#7f91a5;font-size:10px;line-height:1.6}
+.pdf-prompt-output{min-height:110px}
+.pdf-instructions{margin:0;padding-left:20px;color:#728399;font-size:10px;line-height:1.8}
+.pdf-review-area{margin-top:17px;padding-top:16px;border-top:1px solid #edf1f5}
+.pdf-draft-list{display:grid;gap:12px}
+.pdf-draft-card{display:grid;gap:11px;border:1px solid #e8edf4;background:#fcfdff;border-radius:10px;padding:13px}
+.pdf-draft-top{display:flex;align-items:center;gap:10px}
+.pdf-draft-top .question-number{margin-left:auto}
+.pdf-include{display:flex;align-items:center;gap:6px;color:#477b67;font-size:10px;font-weight:600}
+.pdf-include input{accent-color:#2a9873}
+.pdf-draft-card .option-fields{gap:8px}
+.pdf-review-actions{display:flex;gap:9px;margin-top:14px;flex-wrap:wrap}
+@media(max-width:760px){.pdf-step-grid{grid-template-columns:1fr}.pdf-step .form-two{grid-template-columns:1fr 1fr}}
+@media(max-width:430px){.pdf-step .form-two{grid-template-columns:1fr}.pdf-review-actions{flex-direction:column}.pdf-review-actions .btn{width:100%}}
