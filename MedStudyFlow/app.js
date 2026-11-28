@@ -1565,6 +1565,9 @@
   // Global navigation and event delegation.
   $$('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
   $('#mobileMenu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && activeExamSession?.mode === 'timed') updateExamCountdown();
+  });
   $('#pageContent').addEventListener('click', (event) => {
     const goButton = event.target.closest('[data-go]');
     if (goButton) { goTo(goButton.dataset.go); return; }
