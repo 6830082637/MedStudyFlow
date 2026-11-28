@@ -493,7 +493,7 @@
         '<label>รายวิชา (ไม่บังคับ)<select id="studySetSubject" name="subjectId">' + subjectOptions(draft?.subjectId || '') + '</select></label></div>' +
         '<label>วางข้อมูลคำถามและคำตอบ<textarea name="rawText" id="studySetRawText" rows="7" placeholder="Fc receptor&#9;ตัวรับบนผิวเซลล์ที่จับกับส่วน Fc ของแอนติบอดี&#10;Phagocytosis&#9;กระบวนการที่เซลล์กลืนกินอนุภาค">' + escapeHTML(draft?.rawText || '') + '</textarea></label>' +
         '<div class="study-import-controls"><label>ตัวคั่นระหว่างคำถามกับคำตอบ<select name="delimiter"><option value="auto" ' + (!draft || draft.delimiter === 'auto' ? 'selected' : '') + '>ตรวจหาอัตโนมัติ</option><option value="tab" ' + (draft?.delimiter === 'tab' ? 'selected' : '') + '>Tab (แนะนำสำหรับ Excel)</option><option value="comma" ' + (draft?.delimiter === 'comma' ? 'selected' : '') + '>จุลภาค (,)</option><option value="pipe" ' + (draft?.delimiter === 'pipe' ? 'selected' : '') + '>|</option><option value="dash" ' + (draft?.delimiter === 'dash' ? 'selected' : '') + '>ขีดกลาง ( - )</option></select></label>' +
-        '<button type="submit" class="btn btn-primary">แปลงข้อมูลเป็นบัตร →</button></div>' +
+        '<button type="button" class="btn btn-outline" data-action="study-set-manual">＋ กรอกเอง</button><button type="submit" class="btn btn-primary">แปลงข้อมูลเป็นบัตร →</button></div>' +
         '<p class="study-import-hint">หนึ่งบรรทัดต่อหนึ่งบัตร · แยกคำถามและคำตอบด้วย Tab, จุลภาค, | หรือขีดกลาง · ระบบจะแสดงตัวอย่างให้ตรวจแก้ก่อนบันทึก</p>' +
       '</form>' + renderStudySetDraft() + '</section>' +
       '<section class="panel study-set-list-panel"><div class="panel-heading"><div><h3>ชุดการเรียนของฉัน</h3><p>เลือกเปิด Flashcards หรือสร้างแบบฝึกจากชุดเดียวกันได้หลายรูปแบบ</p></div><span class="count-pill">' + sets.length + ' ชุด</span></div><div class="study-set-list">' + setCards + '</div></section>' +
@@ -1025,7 +1025,14 @@
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
 
-    if (action === 'study-set-save') {
+    if (action === 'study-set-manual') {
+      const title = String($('#studySetTitle')?.value || '').trim();
+      const subjectId = String($('#studySetSubject')?.value || '');
+      if (!title) { toast('กรุณาตั้งชื่อชุดการเรียนก่อนเริ่มกรอก'); return; }
+      studySetDraft = { setId: '', title, subjectId, delimiter: 'auto', rawText: '', skipped: 0, cards: [{ id: '', term: '', definition: '' }] };
+      render();
+      return;
+    } else if (action === 'study-set-save') {
       saveStudySetDraft();
     } else if (action === 'study-set-add-row') {
       if (studySetDraft) { studySetDraft.cards.push({ id: '', term: '', definition: '' }); render(); }
