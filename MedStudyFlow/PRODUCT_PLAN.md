@@ -49,6 +49,14 @@
 - Phagocytic activity: คำนวณจำนวน phagocytic WBC / จำนวน WBC ทั้งหมด × 100
 - แสดงสมการ วิธีแทนค่า และหมายเหตุการตรวจสอบ
 
+### QuizGen — Spaced Repetition
+- เพิ่มแท็บระบบทบทวนเพื่อสรุปบัตรใหม่ บัตรถึงกำหนด บัตรที่กำหนดรอบในอนาคต และบัตรที่ทบทวนต่อเนื่องแล้ว
+- เริ่มทบทวนเฉพาะบัตรใหม่/ถึงกำหนดก่อน; ถ้าไม่มีบัตรถึงกำหนด ผู้ใช้เลือกเรียนทั้งชุดก่อนเวลาได้
+- หลังพลิกบัตร ผู้ใช้ให้คะแนน Again, Hard, Good หรือ Easy แล้วระบบคำนวณ dueAt, intervalDays, easeFactor, repetitions, reviewCount และ lapses แยกตามบัตร
+- ใช้ช่วงเวลาเริ่มต้นที่ปรับตามระดับความมั่นใจ: Again 10 นาที, Hard เริ่ม 1 วันและเพิ่มช้า, Good 1/3 วันก่อนคูณ ease factor, Easy 4/6 วันและเพิ่มช่วงเร็วขึ้น
+- จัดเก็บ metadata ใน questions.options JSONB ของ Flashcard เพื่อให้ซิงก์กับ Cloud ได้โดยไม่เพิ่มตาราง
+- เมื่อแก้ไขชุดเดิม ต้องเก็บ schedule metadata ของบัตร ID เดิมไว้; บัตรใหม่เริ่มสถานะ due ทันที
+
 ### QuizGen — Flashcards
 - สร้างชุด Flashcards จากคู่คำถาม/คำศัพท์และคำตอบ/คำอธิบาย โดยพิมพ์เองหรือวางข้อมูลจาก Word, Excel และ Google Docs
 - แสดง Preview ให้ตรวจ เพิ่ม ลบ หรือแก้ไขคู่ข้อมูลก่อนบันทึก
@@ -128,8 +136,8 @@
 | 1 | Exam History & Recovery | เสร็จแล้ว |
 | 2 | Cloud Sync Conflict Management | เสร็จแล้ว |
 | 3 | Calendar & Study Reminders | เสร็จแล้ว |
-| 4 | End-to-End Testing | กำลังเพิ่ม Playwright journeys และ CI workflow |
-| 5 | Spaced Repetition | ยังไม่เริ่ม |
+| 4 | End-to-End Testing | เสร็จแล้ว |
+| 5 | Spaced Repetition | กำลังพัฒนา |
 | 6 | Advanced Learning Analytics | ยังไม่เริ่ม |
 
 E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ได้โดยไม่เปลี่ยนข้อมูลจริง ส่วนการทดสอบฐานข้อมูลจริงและสองอุปกรณ์จะทำหลังยืนยันตัวเชื่อมต่อ Supabase.
