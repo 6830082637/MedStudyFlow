@@ -572,6 +572,7 @@
       }
       saveFingerprint(session.user.id, bridge.getState());
       try {
+        localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(bridge.getState()));
         localStorage.setItem('medstudyflow-cloud-last-sync-' + session.user.id, JSON.stringify(syncRecord));
       } catch (storageError) {
         console.warn('Could not save sync history locally:', storageError);
@@ -658,6 +659,17 @@
         bridge.replaceState(localOriginal);
       } else {
         localOriginal = bridge.getState();
+        if (!hasData(localOriginal)) {
+          try {
+            const accountBackup = JSON.parse(localStorage.getItem('medstudyflow-local-backup-' + userId) || 'null');
+            if (hasData(accountBackup)) {
+              localOriginal = accountBackup;
+              bridge.replaceState(localOriginal);
+            }
+          } catch (backupError) {
+            console.warn('Could not restore same-account local backup:', backupError);
+          }
+        }
       }
       if (hasData(localOriginal)) {
         try { localStorage.setItem('medstudyflow-local-backup-' + userId, JSON.stringify(localOriginal)); }
