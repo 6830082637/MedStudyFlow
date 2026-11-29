@@ -59,6 +59,15 @@
           <button type="button" class="btn btn-outline" id="cloudLogout">ออกจากระบบ</button>
         </div>
         <div class="cloud-status-line" id="cloudStatusLine">กำลังตรวจสอบสถานะ...</div>
+        <div class="cloud-recovery-tools">
+          <div class="cloud-recovery-tools-head"><b>ตรวจสอบและกู้คืนข้อมูลข้ามอุปกรณ์</b><small>ตรวจจำนวนข้อมูลแยกตามตาราง ก่อนเลือกส่งข้อมูลจากเครื่องนี้หรือโหลดจาก Cloud</small></div>
+          <div class="cloud-recovery-actions">
+            <button type="button" class="btn btn-outline btn-small" id="cloudInspectData">ตรวจสอบข้อมูล</button>
+            <button type="button" class="btn btn-primary btn-small" id="cloudUploadLocal">รวมข้อมูลเครื่องนี้ขึ้น Cloud</button>
+            <button type="button" class="btn btn-outline btn-small" id="cloudDownloadRemote">โหลดข้อมูลจาก Cloud</button>
+          </div>
+          <div class="cloud-diagnostics" id="cloudDiagnostics" hidden></div>
+        </div>
       </div>
       <div class="cloud-conflict-panel" id="cloudConflictPanel" hidden></div>
       <div class="cloud-message" id="cloudMessage" role="status"></div>
@@ -71,6 +80,7 @@
   const sessionPanel = $('#cloudSession');
   const statusLine = $('#cloudStatusLine');
   const conflictPanel = $('#cloudConflictPanel');
+  const diagnosticsPanel = $('#cloudDiagnostics');
 
   function showMessage(text, isError = false) {
     message.textContent = text;
@@ -131,6 +141,117 @@
   }
   function formatCounts(counts) {
     return TABLES.map((table) => COUNT_LABELS[table] + ' ' + Number(counts?.[table] || 0)).join(' · ');
+  }
+  function renderCloudDiagnostics(localState, cloudState, note = '') {
+    const localCounts = getStateCounts(localState || EMPTY);
+    const cloudCounts = getStateCounts(cloudState || EMPTY);
+    const rows = TABLES.map((table) => {
+      const localCount = localCounts[table];
+      const cloudCount = cloudCounts[table];
+      const status = localCount === cloudCount
+        ? 'จำนวนเท่ากัน'
+        : localCount > cloudCount ? 'เครื่องนี้มีมากกว่า' : 'Cloud มีมากกว่า';
+      return '<tr><th>' + COUNT_LABELS[table] + '</th><td>' + localCount +
+        '</td><td>' + cloudCount + '</td><td>' + status + '</td></tr>';
+    }).join('');
+    const account = session?.user?.email || 'บัญชีที่เข้าสู่ระบบ';
+    const accountId = String(session?.user?.id || '');
+    diagnosticsPanel.innerHTML =
+      '<div class="cloud-diagnostics-meta"><span>บัญชี: ' + escapeConflictHtml(account) +
+      '</span><span>User ID: ' + escapeConflictHtml(accountId ? '…' + accountId.slice(-8) : 'ไม่พบ') +
+      '</span></div>' +
+      '<div class="cloud-diagnostics-table-wrap"><table class="cloud-diagnostics-table"><thead><tr>' +
+      '<th>ประเภทข้อมูล</th><th>ในอุปกรณ์นี้</th><th>บน Cloud</th><th>ผลต่าง</th></tr></thead><tbody>' +
+      rows + '</tbody></table></div>' +
+      '<p class="cloud-diagnostics-note">' + escapeConflictHtml(note || 'จำนวน Cloud คือข้อมูลที่บัญชีนี้อ่านได้ผ่าน Supabase RLS เท่านั้น') +
+      '</p><p class="cloud-diagnostics-note">Flashcards และชุดข้อสอบอยู่ใน “บัตร/ข้อสอบ” ส่วนประวัติการสอบอยู่ใน “ผลสอบ”</p>';
+    diagnosticsPanel.hidden = false;
+  }
+  async function inspectCloudData() {
+    if (!session) return;
+    diagnosticsPanel.hidden = false;
+    diagnosticsPanel.innerHTML = '<p class="cloud-diagnostics-loading">กำลังอ่านจำนวนข้อมูลจาก Cloud...</p>';
+    try {
+      const remote = await readCloud();
+      const local = bridge.getState();
+      renderCloudDiagnostics(local, remote, 'ตรวจสอบเมื่อ ' + new Date().toLocaleString('th-TH'));
+      showMessage('ตรวจสอบข้อมูลแล้ว · ' + formatCounts(getStateCounts(remote)));
+    } catch (error) {
+      diagnosticsPanel.innerHTML = '<p class="cloud-diagnostics-error">อ่านข้อมูล Cloud ไม่สำเร็จ: ' +
+        escapeConflictHtml(error.message || 'ไม่ทราบสาเหตุ') +
+        '</p><p class="cloud-diagnostics-note">ตรวจสอบชื่อตาราง คอลัมน์ user_id และ SELECT RLS Policy ของตารางที่แจ้ง</p>';
+      showMessage('ตรวจสอบข้อมูล Cloud ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด'), true);
+    }
+  }
+  async function uploadLocalToCloud() {
+    if (!session) return;
+    const local = normalizeIds(bridge.getState());
+    if (!hasData(local)) {
+      showMessage('อุปกรณ์นี้ไม่มีข้อมูลให้ส่งขึ้น Cloud', true);
+      return;
+    }
+    if (!window.confirm(
+      'ต้องการรวมข้อมูลทั้งหมดจากอุปกรณ์นี้ขึ้น Cloud หรือไม่?\n\nข้อมูลในอุปกรณ์: ' +
+      formatCounts(getStateCounts(local)) +
+      '\n\nระบบจะเก็บข้อมูลเดิมไว้ในข้อมูลสำรองก่อนเริ่ม และเพิ่มรายการที่ยังไม่มีบน Cloud' +
+      '\nหาก ID ซ้ำกัน ข้อมูลจากอุปกรณ์นี้จะเป็นเวอร์ชันที่เลือกใช้'
+    )) return;
+    try {
+      saveSafetyBackup(session.user.id, local, 'ก่อนส่งข้อมูลจากอุปกรณ์นี้ขึ้น Cloud');
+      const remote = await readCloud();
+      baseline = clone(remote);
+      bridge.replaceState(mergeStates(remote, local));
+      syncPaused = false;
+      localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+      renderCloudDiagnostics(local, remote, 'ข้อมูลก่อนเริ่มรวมและอัปโหลด');
+      refreshModal();
+      showMessage('กำลังรวมข้อมูลในเครื่องกับ Cloud...');
+      const uploaded = await syncNow(true);
+      if (uploaded) await inspectCloudData();
+    } catch (error) {
+      console.error(error);
+      showMessage('ส่งข้อมูลจากอุปกรณ์นี้ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด'), true);
+    }
+  }
+  async function downloadCloudToDevice() {
+    if (!session) return;
+    try {
+      const remote = await readCloud();
+      const local = bridge.getState();
+      if (!hasData(remote)) {
+        renderCloudDiagnostics(local, remote, 'Cloud ยังไม่มีข้อมูลใน 4 ตารางของบัญชีนี้');
+        showMessage('ยังไม่พบข้อมูลบน Cloud · กรุณาใช้อุปกรณ์ที่มีข้อมูลเดิมกด “รวมข้อมูลเครื่องนี้ขึ้น Cloud” ก่อน', true);
+        return;
+      }
+      const differs = stable(canonicalState(local)) !== stable(canonicalState(remote));
+      if (hasData(local) && differs) {
+        const proceed = window.confirm(
+          'ข้อมูลในอุปกรณ์นี้ต่างจาก Cloud\n\nข้อมูลในอุปกรณ์: ' + formatCounts(getStateCounts(local)) +
+          '\nข้อมูลบน Cloud: ' + formatCounts(getStateCounts(remote)) +
+          '\n\nระบบจะสำรองข้อมูลในอุปกรณ์นี้ก่อน แล้วแทนที่ข้อมูลที่แสดงด้วยข้อมูลจาก Cloud ต้องการดำเนินการต่อหรือไม่?'
+        );
+        if (!proceed) return;
+        saveSafetyBackup(session.user.id, local, 'ก่อนดาวน์โหลดข้อมูลจาก Cloud');
+        try { localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(local)); }
+        catch (backupError) { console.warn('Could not save device backup before Cloud download:', backupError); }
+      }
+      baseline = clone(remote);
+      bridge.replaceState(remote);
+      syncPaused = false;
+      localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+      localStorage.setItem('medstudyflow-cloud-initialized-' + session.user.id, '1');
+      localStorage.setItem('medstudyflow-cloud-last-user', session.user.id);
+      localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(remote));
+      saveFingerprint(session.user.id, remote);
+      lastStatusText = 'โหลดข้อมูลจาก Cloud แล้ว · ' + formatCounts(getStateCounts(remote));
+      statusLine.textContent = lastStatusText;
+      renderCloudDiagnostics(remote, remote, 'ดาวน์โหลดข้อมูลสำเร็จเมื่อ ' + new Date().toLocaleString('th-TH'));
+      refreshModal();
+      showMessage(lastStatusText);
+    } catch (error) {
+      console.error(error);
+      showMessage('โหลดข้อมูลจาก Cloud ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด'), true);
+    }
   }
   function readSavedSyncRecord(userId) {
     try {
@@ -436,6 +557,7 @@
       while (true) {
         const { data, error, count } = await client.from(table)
           .select('*', { count: 'exact' })
+          .eq('user_id', session.user.id)
           .order('created_at', { ascending: true })
           .order('id', { ascending: true })
           .range(offset, offset + CLOUD_PAGE_SIZE - 1);
@@ -578,6 +700,7 @@
       }
       lastStatusText = formatSyncRecord(syncRecord);
       statusLine.textContent = lastStatusText;
+      renderCloudDiagnostics(bridge.getState(), baseline || EMPTY, 'ซิงก์ล่าสุด ' + new Date(syncRecord.syncedAt).toLocaleString('th-TH'));
       showMessage('ซิงก์ข้อมูลสำเร็จแล้ว · ' + formatCounts(syncRecord.counts));
       return true;
     } catch (error) {
@@ -767,6 +890,7 @@
           : 'เชื่อมต่อ Cloud แล้ว · อ่านข้อมูลได้: ' + formatCounts(getStateCounts(cloudState));
       }
       statusLine.textContent = lastStatusText;
+      renderCloudDiagnostics(bridge.getState(), cloudState, 'ตรวจสอบล่าสุด ' + new Date().toLocaleString('th-TH'));
       refreshModal();
     } catch (error) {
       console.error(error);
@@ -783,6 +907,9 @@
   $('#cloudClose').addEventListener('click', () => { modal.hidden = true; });
   modal.addEventListener('click', (event) => { if (event.target === modal) modal.hidden = true; });
   $('#cloudSyncNow').addEventListener('click', () => syncNow(true));
+  $('#cloudInspectData').addEventListener('click', inspectCloudData);
+  $('#cloudUploadLocal').addEventListener('click', uploadLocalToCloud);
+  $('#cloudDownloadRemote').addEventListener('click', downloadCloudToDevice);
   $('#cloudRestoreBackup').addEventListener('click', async () => {
     if (!session) return;
     const backup = readSafetyBackup(session.user.id);
