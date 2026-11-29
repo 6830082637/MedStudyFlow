@@ -160,3 +160,16 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 ### Cloud Sync regression tests
 
 รันชุดทดสอบ pure data mapping / reconciliation ด้วย Node.js โดยใช้คำสั่ง `node --test tests/sync-core.test.js` จากโฟลเดอร์ MedStudyFlow. ชุดทดสอบตรวจ marker ของ Flashcards/ข้อสอบ, JSON details ของประวัติสอบ, fingerprint, การรวมข้อมูลอิสระ และ conflict แบบแก้ไขชนกัน/ลบกับแก้ไข. การทดสอบนี้ไม่แทนการทดสอบ Supabase จริงด้วยบัญชีของผู้ใช้สองอุปกรณ์
+
+
+## End-to-End Testing
+
+รันทดสอบจากโฟลเดอร์ `MedStudyFlow`:
+
+```bash
+npm install
+npx playwright install chromium
+npm test
+```
+
+ชุดทดสอบประกอบด้วย Node regression tests และ Playwright browser E2E สำหรับ Study Calendar, การสร้าง/ทบทวน Flashcards, การสร้างข้อสอบและเปิดประวัติพร้อมเฉลยย้อนหลัง, การอัปโหลดข้อมูลจากเครื่องเดิม และการโหลดข้อมูลบนอุปกรณ์ใหม่ด้วย Supabase mock. E2E database mock ช่วยทดสอบเส้นทางของแอปโดยไม่แตะข้อมูลจริงของ Supabase; ต้องทดสอบบัญชีจริงสองอุปกรณ์แยกต่างหากหลังเชื่อม Supabase.

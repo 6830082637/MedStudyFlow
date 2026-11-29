@@ -1,0 +1,41 @@
+name: MedStudyFlow tests
+
+on:
+  pull_request:
+    paths:
+      - 'MedStudyFlow/**'
+      - '.github/workflows/medstudyflow-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'MedStudyFlow/**'
+      - '.github/workflows/medstudyflow-tests.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Unit and browser E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: MedStudyFlow
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run unit and E2E suites
+        run: npm test
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medstudyflow-playwright-report
+          path: MedStudyFlow/playwright-report/
+          retention-days: 7
