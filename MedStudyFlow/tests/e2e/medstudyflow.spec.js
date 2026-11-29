@@ -124,6 +124,71 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
   }, { localState, remoteRows });
 }
 
+test('Advanced Learning Analytics filters periods and combines topic, weekly, mode, and spaced review metrics', async ({ page }) => {
+  const now = Date.now();
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      { id: '10000000-0000-4000-8000-000000000101', subjectId: '', topic: '__MSF_SET__|analytics-set|Analytics%20Flashcards', prompt: 'Target cell', options: [], answer: 0, explanation: 'Bullseye RBC', createdAt: now - 1000 },
+      { id: '10000000-0000-4000-8000-000000000102', subjectId: '', topic: '__MSF_EXAM__|analytics-exam|RBC%20Morphology|MCQ', prompt: 'Which RBC is target cell?', options: ['A','B','C','D'], answer: 1, explanation: '', createdAt: now - 2000 }
+    ],
+    attempts: [
+      {
+        id: '10000000-0000-4000-8000-000000000111',
+        title: 'Old Hematology Exam · สอบจับเวลา',
+        subject: 'Hematology', score: 4, total: 5, percent: 80,
+        createdAt: now - 45 * 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: true, answered: true, sessionMeta: { mode: 'timed', elapsedSeconds: 600 } },
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: false, answered: true }
+        ]
+      },
+      {
+        id: '10000000-0000-4000-8000-000000000112',
+        title: 'Recent Hematology Practice · โหมดฝึก',
+        subject: 'Hematology', score: 4, total: 5, percent: 80,
+        createdAt: now - 5 * 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: true, answered: true, sessionMeta: { mode: 'practice', elapsedSeconds: 300 } },
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: true, answered: true },
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: false, answered: false }
+        ]
+      },
+      {
+        id: '10000000-0000-4000-8000-000000000113',
+        title: 'Clinical Chemistry Quiz',
+        subject: 'Clinical Chemistry', score: 5, total: 5, percent: 100,
+        createdAt: now - 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: 'q-enzyme-1', topic: 'Enzymes', correct: true, answered: true },
+          { questionId: 'q-enzyme-2', topic: 'Enzymes', correct: true, answered: true }
+        ]
+      }
+    ]
+  };
+  await preparePage(page);
+  await page.addInitScript((state) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  }, localState);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="analytics"]').click();
+  await expect(page.locator('.analytics-range-toolbar')).toBeVisible();
+  await expect(page.locator('.analytics-comparison-panel')).toBeVisible();
+  await expect(page.locator('.analytics-weekly-chart')).toBeVisible();
+  await expect(page.locator('.analytics-mastery-list')).toContainText('RBC Morphology');
+  await expect(page.locator('.analytics-mode-list')).toContainText('สอบจับเวลา');
+  await expect(page.locator('.analytics-mode-list')).toContainText('โหมดฝึก');
+  await expect(page.locator('.analytics-spaced-metrics')).toContainText('ถึงกำหนดแล้ว');
+
+  await page.locator('[data-action="analytics-range"][data-days="30"]').click();
+  await expect(page.locator('.analytics-range-switch [data-days="30"]')).toHaveClass(/is-active/);
+  await expect(page.locator('.heading-stat strong')).toHaveText('2');
+  await page.locator('[data-action="analytics-range"][data-days="0"]').click();
+  await expect(page.locator('.analytics-range-switch [data-days="0"]')).toHaveClass(/is-active/);
+  await expect(page.locator('.heading-stat strong')).toHaveText('3');
+});
+
 test('Study Planner opens its monthly calendar view', async ({ page }) => {
   await preparePage(page);
   await page.goto('/');

@@ -184,3 +184,17 @@ npm test
 - Editing a Flashcards set preserves the review metadata for existing card IDs. Creating a new card starts it as new and due immediately.
 - The schedule is an adaptive study aid; the intervals are an SM-2-inspired rule set tuned for a simple personal workflow, not a claim that the exact SM-2 standard is implemented.
 - Regression coverage: new-card due state, Again, Hard, Good, Easy progression, due ordering, and JSON metadata round-trip.
+
+
+## Advanced Learning Analytics
+
+The Learning Analytics page now supports 30-day, 90-day, 1-year, and all-time views. It compares the selected period with the immediately preceding period, and also compares the latest five attempts with the five before them when viewing all time.
+
+The dashboard includes:
+- Score trend, average, best score, answered-question accuracy, and active study days for the selected period.
+- Eight-week activity chart and average score grouped by exam/practice format where metadata is available.
+- Topic mastery labels with evidence thresholds: Mastered requires at least 5 answered questions and accuracy of at least 85%; Review recommended requires at least 3 answered questions and accuracy below 70%; other topics remain Developing.
+- Spaced Repetition summary from the existing Flashcards schedule metadata: new/due cards, cards due within 7 days, mature cards, saved review count, and Again/lapse count.
+- Recent results in the selected period.
+
+Accuracy excludes unanswered questions. Older attempts without per-question detail still contribute to score averages and subject totals where available, but cannot be assigned a reliable topic mastery level. Activity charts only include question-level outcomes where recorded. These distinctions avoid inventing missing history.
