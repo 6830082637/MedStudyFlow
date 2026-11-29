@@ -1242,7 +1242,6 @@
         examAnswerForm(question, prefix, session.answers[session.index]) +
         (!isTimed ? '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button>' : '') + '</form>'
       : '';
-    const unansweredCount = session.answerStatus.filter(Boolean).filter((value) => !value).length;
     const headerActions = isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
       : '';
@@ -1267,7 +1266,7 @@
       answerForm + feedback + navigation;
   }
 
-    function gradeExamQuestion(question, formData, namePrefix = '') {
+  function gradeExamQuestion(question, formData, namePrefix = '') {
     const meta = getExamQuestionMeta(question);
     const answerName = namePrefix ? namePrefix + '-answer' : 'examAnswer';
     if (!meta) return { correct: false, selected: null, answered: false };
@@ -1373,6 +1372,8 @@
     if (count) count.textContent = answeredCount + ' / ' + session.questions.length + ' ข้อที่ตอบแล้ว';
     if (percentLabel) percentLabel.textContent = percent + '%';
     if (fill) fill.style.width = percent + '%';
+    const progress = $('.exam-progress-track');
+    if (progress) progress.setAttribute('aria-valuenow', String(percent));
     $('.exam-question-jump').forEach((button) => {
       const index = Number(button.dataset.index);
       button.classList.toggle('is-answered', Boolean(session.answerStatus[index]));
