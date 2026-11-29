@@ -469,7 +469,7 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await page.locator('[data-action="quizgen-create-exam"]').click();
   await page.locator('#examSetImportForm input[name="title"]').fill('E2E Practice Exit');
   await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
-    '[MCQ]\\nQUESTION: Which cell produces antibodies?\\nA: Neutrophil\\nB: Plasma cell\\nC: Basophil\\nD: Eosinophil\\nANSWER: B\\nEXPLANATION: Plasma cells produce antibodies.'
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
   );
   await page.locator('#examSetImportForm button[type="submit"]').click();
   await expect(page.locator('.exam-draft-panel')).toContainText('1 ข้อ');
