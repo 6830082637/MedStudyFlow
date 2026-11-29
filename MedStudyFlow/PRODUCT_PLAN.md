@@ -86,6 +86,14 @@
 - บันทึก fingerprint หลังซิงก์สำเร็จ เพื่อแยกข้อมูลในเครื่องที่เปลี่ยนจริงจากข้อมูล Cloud ที่เปลี่ยนบนอุปกรณ์อื่น
 - Conflict detection เป็น optimistic check ก่อนเขียน ไม่ใช่ transaction lock ของฐานข้อมูล; การแก้ record เดียวกันในช่วงเวลาที่ request กำลังทำงานยังควรหลีกเลี่ยง
 
+### Cloud Sync Recovery & Regression Tests
+- แสดงจำนวนข้อมูลในอุปกรณ์เทียบ Cloud แยกตาม subjects, tasks, questions และ attempts รวมถึงอีเมลบัญชีและส่วนท้ายของ User ID เพื่อช่วยตรวจสอบว่าใช้อุปกรณ์/บัญชีเดียวกัน
+- เพิ่มคำสั่งกู้คืนแยกทิศทาง: รวมข้อมูลจากเครื่องที่ยังมีข้อมูลขึ้น Cloud และดาวน์โหลดข้อมูลจาก Cloud มายังอุปกรณ์ใหม่ พร้อมสร้าง safety backup ก่อนแทนที่ข้อมูลในเครื่อง
+- จำกัด Cloud read ด้วย user_id ของบัญชีปัจจุบันเพิ่มเติมจาก RLS และแสดง error เมื่ออ่านตารางไม่ได้
+- แยก pure data mapping / three-way reconciliation helpers เป็น sync-core.js เพื่อให้ browser ใช้ร่วมกับ regression tests บน Node.js
+- เพิ่ม regression tests สำหรับ Flashcard/typed exam payloads, attempts.details, fingerprint, independent merge และ edit/delete conflicts
+- เพิ่ม schema ตัวอย่างสำหรับ Supabase project ใหม่ พร้อม owner-only RLS policies ใน supabase/schema.sql; ไม่ใช้เป็น migration สำหรับข้อมูลเดิมโดยไม่ตรวจ schema
+
 ### Data management
 - บันทึกข้อมูลใน Local Storage ของเบราว์เซอร์
 - Export/Import ข้อมูลทั้งหมดเป็น JSON
