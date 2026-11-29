@@ -152,7 +152,7 @@
 | 8 | Practice Exam Exit & Draft Resume Reliability | เสร็จแล้ว |
 | 9 | Cross-device Sync Hardening & Live Updates | กำลังพัฒนา |
 | 10 | Exam Draft Center | กำลังพัฒนา |
-| 11 | Exam Bookmark & Mark for Review | วางแผน |
+| 11 | Exam Bookmark & Mark for Review | กำลังพัฒนา |
 | 12 | Advanced Exam Analytics | วางแผน |
 | 13 | Smart Flashcard Recommendation | วางแผน |
 | 14 | Intelligent Study Planner | วางแผน |
@@ -185,7 +185,7 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
    - ให้ Bookmark ข้อสอบหรือ Flashcard ที่ต้องการกลับมาทบทวน และให้ Mark for Review รายข้อระหว่างทำข้อสอบ
    - มีตัวกรอง/หน้ารวมรายการที่บันทึกไว้ และทางลัดกลับไปยังข้อที่ทำเครื่องหมาย
    - เก็บสถานะที่จำเป็นไว้กับข้อมูลของชุดหรือ session ให้คงอยู่หลังออกจากหน้าและ Resume ได้
-   - ซิงก์สถานะข้ามอุปกรณ์ และไม่ทำให้ Bookmark ปะปนกับผลคะแนนหรือคำตอบที่ส่งแล้ว
+   - ซิงก์สถานะข้ามอุปกรณ์ผ่านตาราง bookmarks แยกจาก questions โดยใช้ ID ของคำถามเป็น Primary Key; RLS จำกัดสิทธิ์ตามเจ้าของคำถาม และไม่ทำให้ Bookmark ปะปนกับผลคะแนนหรือคำตอบที่ส่งแล้ว
 
 3. **Advanced Exam Analytics**
    - วิเคราะห์ผลแยกตามรายวิชา หัวข้อ ประเภทข้อสอบ และโหมดการทำข้อสอบ
