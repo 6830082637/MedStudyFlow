@@ -295,7 +295,7 @@ test('a fresh device loads Flashcards and exam history from Cloud after sign-in'
   await page.locator('#cloudEmail').fill('e2e@example.com');
   await page.locator('#cloudPassword').fill('test-password-123');
   await page.locator('#cloudLogin').click();
-  await expect(page.locator('#cloudStatusLine')).toContainText('Cloud ปัจจุบัน');
+  await expect(page.locator('#cloudStatusLine')).toContainText('อ่านข้อมูลได้');
   await openQuizGen(page);
   await expect(page.locator('.quizgen-flashcard-card')).toContainText('Cloud Flashcards');
   await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
