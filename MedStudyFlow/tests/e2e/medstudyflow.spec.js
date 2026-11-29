@@ -200,7 +200,7 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
   await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
 
-  await page.locator('[data-action="quizgen-view"][data-view="library"]').click();
+  await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="library"]').click();
   const savedSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'E2E Spaced Review' });
   await savedSet.locator('[data-action="quizgen-card-menu"]').click();
   await savedSet.locator('[data-action="quizgen-card-edit"]').click();
