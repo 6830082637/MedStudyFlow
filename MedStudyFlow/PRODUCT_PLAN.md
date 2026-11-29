@@ -150,8 +150,8 @@
 | 6 | Advanced Learning Analytics | เสร็จแล้ว |
 | 7 | Supabase Schema Alignment & Cloud Sync Repair | เสร็จแล้ว |
 | 8 | Practice Exam Exit & Draft Resume Reliability | เสร็จแล้ว |
-| 9 | Cross-device Sync Hardening & Live Updates | วางแผน |
-| 10 | Exam Draft Center | วางแผน |
+| 9 | Cross-device Sync Hardening & Live Updates | กำลังพัฒนา |
+| 10 | Exam Draft Center | กำลังพัฒนา |
 | 11 | Exam Bookmark & Mark for Review | วางแผน |
 | 12 | Advanced Exam Analytics | วางแผน |
 | 13 | Smart Flashcard Recommendation | วางแผน |
@@ -166,7 +166,7 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
 
 ### Foundation — Cross-device Sync Hardening & Live Updates
 
-- ยกระดับ Cloud Sync จากการซิงก์เมื่อเข้าสู่ระบบ/เปลี่ยนข้อมูล/กลับมาเปิดหน้าแอป ไปสู่การรับรู้การเปลี่ยนแปลงจากอุปกรณ์อื่นอย่างต่อเนื่อง โดยใช้ Supabase Realtime หรือกลไก refresh ที่ปลอดภัยตามความเหมาะสม
+- ยืนยันการใช้งาน Cloud Sync ของข้อมูลหลักข้ามอุปกรณ์ได้แล้วในรูปแบบผู้ใช้สั่งซิงก์/อัปโหลดจากอุปกรณ์ต้นทาง แล้วสั่งซิงก์บนอุปกรณ์ปลายทางเพื่อดึงข้อมูลเดียวกัน; งานที่เหลือคือยกระดับการแจ้งการเปลี่ยนแปลงอย่างต่อเนื่องด้วย Supabase Realtime หรือ refresh ที่ปลอดภัย โดยไม่อ้างว่าเป็น real-time ในปัจจุบัน
 - เพิ่มการจัดการคิวเมื่อออฟไลน์ พร้อม retry เมื่อกลับมาออนไลน์ โดยไม่ทับข้อมูลในเครื่องอย่างเงียบ ๆ
 - รักษา three-way conflict detection, safety backup, RLS และการตรวจสอบข้อมูลหลังเขียน
 - เพิ่มการทดสอบกับ Supabase จริงบนอุปกรณ์อย่างน้อย 2 เครื่องที่เข้าสู่ระบบบัญชีเดียวกัน ครอบคลุมการสร้าง/แก้ไข/ลบข้อมูล การกู้คืน และกรณีแก้ไขรายการเดียวกันพร้อมกัน
@@ -176,9 +176,9 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
 
 1. **Exam Draft Center**
    - แสดงข้อสอบที่ทำค้างไว้ภายในหน้า QuizGen โดยไม่ต้องกลับไปหน้า Dashboard
-   - แสดงชื่อชุดข้อสอบ โหมดทำข้อสอบ จำนวนข้อที่ตอบแล้ว ความคืบหน้า เวลาบันทึกล่าสุด และเวลาที่เหลือสำหรับข้อสอบจับเวลา
+   - แสดงชื่อชุดข้อสอบ โหมดทำข้อสอบ จำนวนข้อที่ตอบแล้ว ความคืบหน้า เวลาบันทึกล่าสุด และเวลาที่เหลือสำหรับข้อสอบจับเวลา (เริ่มต้นรองรับร่างในอุปกรณ์ปัจจุบัน)
    - รองรับ Resume และ Discard พร้อมยืนยันก่อนลบร่าง
-   - ย้าย/ขยายการจัดเก็บร่างจาก Local Storage ให้ซิงก์ข้ามอุปกรณ์ได้ โดยใช้ข้อมูล draft แยกจาก attempts ที่ส่งแล้ว และใช้ owner-only RLS
+   - ระยะถัดไปย้าย/ขยายการจัดเก็บร่างจาก Local Storage ให้ซิงก์ข้ามอุปกรณ์ได้ โดยใช้ข้อมูล draft แยกจาก attempts ที่ส่งแล้ว และใช้ owner-only RLS
    - กำหนดนโยบายเมื่อเปิดร่างเดียวกันจากหลายอุปกรณ์ เพื่อป้องกันการเขียนทับคำตอบล่าสุดโดยไม่แจ้งผู้ใช้
 
 2. **Exam Bookmark & Mark for Review**
@@ -223,3 +223,16 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
 - [ ] ตรวจคำตอบและบันทึกประวัติได้
 - [ ] Export และ Import ไฟล์ JSON ได้
 - [ ] แสดงผลได้ทั้งหน้าจอคอมพิวเตอร์และมือถือ
+
+
+## 10. Development & Release Workflow
+
+- `main` เป็น Production branch เท่านั้น; หลีกเลี่ยงการพัฒนา feature โดยตรงบน branch นี้
+- `develop` เป็น integration branch สำหรับสะสมการเปลี่ยนแปลงที่ผ่านการทดสอบ
+- แต่ละงานใช้ feature/fix branch แยก และเปิด Pull Request เข้า `develop`
+- Vercel Preview เปิดเฉพาะ branch ที่มี Pull Request; branch ที่ยังไม่มี PR จะถูกข้ามด้วย Ignored Build Step
+- Release เมื่อมีการเปลี่ยนแปลงระดับ feature/fix ที่ผ่านการทดสอบครบ 5 รายการ โดยเปิด Release Pull Request จาก `develop` เข้า `main`
+- Release PR ต้องผ่าน Unit Tests และ Browser E2E และตรวจ Preview ก่อน Merge
+- อนุญาต Hotfix ไป `main` ได้ทันทีสำหรับเหตุขัดข้องร้ายแรง ความปลอดภัย หรือความเสี่ยงข้อมูลสูญหาย โดยไม่ต้องรอครบ 5 รายการ
+- ให้ลบ feature branch หลัง Merge เมื่อยืนยันว่า Merge สำเร็จและไม่มีงานค้าง; ห้ามลบ branch ที่ยังมี PR เปิดหรือยังมี commit ที่ไม่ถูกรวม
+- Draft ของ Practice Exam ยังจัดเก็บใน Local Storage ของอุปกรณ์ที่ทำข้อสอบ; การซิงก์ข้อมูลหลักข้ามอุปกรณ์ที่ผู้ใช้ยืนยันแล้วไม่ได้หมายความว่าร่างข้อสอบที่ยังไม่ส่งถูกซิงก์ด้วย
