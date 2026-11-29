@@ -538,6 +538,8 @@
   async function initializeSession(nextSession) {
     session = nextSession;
     if (!session) {
+      pendingConflictResolution = null;
+      conflictPanel.hidden = true;
       const previousUserId = loadedUserId;
       if (previousUserId) {
         // Preserve this account's last local copy, then clear the visible workspace on sign-out.
@@ -557,6 +559,8 @@
     if (loadedUserId === userId && baseline !== null) { refreshModal(); return; }
     if (initializingUserId === userId) return;
     // Each newly selected account starts with its own sync state.
+    pendingConflictResolution = null;
+    conflictPanel.hidden = true;
     syncPaused = false;
     lastStatusText = 'กำลังโหลดข้อมูลจาก Cloud...';
     initializingUserId = userId;
