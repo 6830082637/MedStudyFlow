@@ -2073,7 +2073,6 @@
       render();
       return;
     }
-    if (event.target.id === 'quizgenExamDuration' && event.target.value !== 'custom') quizGenExamDuration = Number(event.target.value || 30);
     if (event.target.id === 'quizgenExamCustomMinutes') quizGenExamCustomMinutes = event.target.value;
     if (event.target.id === 'quizgenSearch') {
       quizGenSearch = event.target.value;
