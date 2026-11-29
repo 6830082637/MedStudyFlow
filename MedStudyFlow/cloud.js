@@ -438,7 +438,7 @@
         for (const table of TABLES) {
           const liveIds = new Set(liveLocal[table].map((item) => item.id));
           const remoteIds = new Set(latestCloud[table].map((item) => item.id));
-          const missing = localAtSyncStart[table].filter((item) => liveIds.has(item.id) && !remoteIds.has(item.id));
+          const missing = syncStartState[table].filter((item) => liveIds.has(item.id) && !remoteIds.has(item.id));
           if (missing.length) {
             throw new Error(
               'บันทึก ' + table + ' แล้ว แต่ระบบอ่านข้อมูลกลับมาไม่พบ ' + missing.length +
