@@ -3,6 +3,8 @@
   'use strict';
   const SpacedRepetition = window.MedStudyFlowSpacedRepetition;
   if (!SpacedRepetition) throw new Error('Spaced Repetition module is not loaded.');
+  const AdvancedAnalytics = window.MedStudyFlowAnalytics;
+  if (!AdvancedAnalytics) throw new Error('Advanced Learning Analytics module is not loaded.');
   const STORAGE_KEY = 'medstudyflow-personal-v1';
   const EXAM_DRAFT_KEY = 'medstudyflow-exam-draft-v1';
   const REMINDER_ENABLED_KEY = 'medstudyflow-due-reminders-enabled';
@@ -23,6 +25,7 @@
   let examSetDraft = null;
   let viewingAttemptId = '';
   let attemptReviewVisible = false;
+  let analyticsRangeDays = 90;
   let quizGenView = 'library';
   let plannerView = 'list';
   let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -514,84 +517,141 @@
   }
 
   function renderAnalytics() {
-    const attempts = state.attempts.map((attempt) => {
-      const score = Number(attempt.score), total = Number(attempt.total), stored = Number(attempt.percent);
-      const percent = Number.isFinite(score) && Number.isFinite(total) && total > 0 ? score / total * 100
-        : (attempt.percent !== undefined && Number.isFinite(stored) ? stored : null);
-      const time = Number(attempt.createdAt);
-      return { ...attempt, analyticsPercent: percent === null ? null : Math.max(0, Math.min(100, percent)), analyticsTime: Number.isFinite(time) ? time : 0 };
-    }).filter((item) => item.analyticsPercent !== null).sort((a, b) => a.analyticsTime - b.analyticsTime);
-    const average = attempts.length ? Math.round(attempts.reduce((sum, item) => sum + item.analyticsPercent, 0) / attempts.length) : null;
-    const best = attempts.length ? Math.round(Math.max(...attempts.map((item) => item.analyticsPercent))) : null;
-    const practiceDays = new Set(attempts.map((item) => {
-      const date = new Date(item.analyticsTime);
-      return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-    })).size;
-    const trend = attempts.slice(-10);
-    const trendMarkup = trend.length
-      ? `<div class="analytics-trend">${trend.map((item) => {
-          const date = new Date(item.analyticsTime).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
-          return `<div class="analytics-trend-item" title="${escapeHTML(item.title || 'แบบทดสอบ')} · ${item.analyticsPercent.toFixed(0)}%"><div class="analytics-trend-bar" style="height:${Math.max(4, item.analyticsPercent)}%"><b>${item.analyticsPercent.toFixed(0)}%</b></div><small>${escapeHTML(date)}</small></div>`;
-        }).join('')}</div><p class="analytics-footnote">แสดง 10 ครั้งล่าสุด เรียงจากซ้ายไปขวาตามเวลา</p>`
-      : '<div class="analytics-empty">ยังไม่มีประวัติการทำแบบทดสอบ <button class="btn btn-primary btn-small" data-go="quizgen">ไปที่ QuizGen</button></div>';
-
-    const subjects = new Map();
-    const topics = new Map();
-    attempts.forEach((attempt) => {
-      const subject = String(attempt.subject || 'ไม่ระบุรายวิชา').trim() || 'ไม่ระบุรายวิชา';
-      if (!subjects.has(subject)) subjects.set(subject, { name: subject, attempts: 0, correct: 0, total: 0 });
-      const subjectItem = subjects.get(subject);
-      subjectItem.attempts += 1;
-      const details = Array.isArray(attempt.details) ? attempt.details.filter((d) => typeof d?.correct === 'boolean') : [];
-      if (details.length) {
-        subjectItem.correct += details.filter((d) => d.correct).length;
-        subjectItem.total += details.length;
-        details.forEach((detail) => {
-          const question = state.questions.find((q) => String(q.id) === String(detail.questionId || ''));
-          const topic = String(detail.topic || question?.topic || 'ไม่ระบุบท').trim() || 'ไม่ระบุบท';
-          const key = `${subject}::${topic}`;
-          if (!topics.has(key)) topics.set(key, { subject, topic, correct: 0, total: 0 });
-          const topicItem = topics.get(key);
-          topicItem.total += 1;
-          if (detail.correct) topicItem.correct += 1;
-        });
-      } else {
-        const score = Number(attempt.score), total = Number(attempt.total);
-        if (Number.isFinite(score) && Number.isFinite(total) && total > 0) {
-          subjectItem.correct += score;
-          subjectItem.total += total;
-        }
-      }
+    const model = AdvancedAnalytics.buildLearningAnalytics({
+      attempts: state.attempts, questions: state.questions,
+      rangeDays: analyticsRangeDays, now: Date.now(), scheduler: SpacedRepetition
     });
-    const subjectRows = [...subjects.values()].map((item) => ({ ...item, accuracy: item.total ? Math.round(item.correct / item.total * 100) : null }))
-      .sort((a, b) => (b.accuracy ?? -1) - (a.accuracy ?? -1));
-    const subjectMarkup = subjectRows.length
-      ? `<div class="analytics-performance-list">${subjectRows.map((item) => `<div class="analytics-performance-row"><div class="analytics-row-heading"><b>${escapeHTML(item.name)}</b><span>${item.accuracy === null ? 'ไม่มีข้อมูล' : `${item.accuracy}%`} · ${item.attempts} ครั้ง</span></div><div class="analytics-progress"><span style="width:${item.accuracy ?? 0}%"></span></div><small>${item.correct} / ${item.total} ข้อที่ตอบถูก</small></div>`).join('')}</div>`
-      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลรายวิชา</div>';
-    const weakTopics = [...topics.values()].map((item) => ({ ...item, accuracy: Math.round(item.correct / item.total * 100) }))
-      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total).slice(0, 6);
-    const topicMarkup = weakTopics.length
-      ? `<div class="analytics-topic-list">${weakTopics.map((item) => `<div class="analytics-topic-row"><div><b>${escapeHTML(item.topic)}</b><small>${escapeHTML(item.subject)} · ตอบ ${item.total} ข้อ</small></div><strong class="${item.accuracy < 60 ? 'analytics-low' : ''}">${item.accuracy}%</strong></div>`).join('')}</div><p class="analytics-footnote">เรียงจากความแม่นยำน้อยไปมาก โดยอ้างอิงจากผลตอบถูก/ผิดรายข้อ</p>`
-      : '<div class="analytics-empty compact">เมื่อทำแบบทดสอบ ระบบจะแสดงหัวข้อที่ควรทบทวนจากรายละเอียดคำตอบที่บันทึกไว้</div>';
-    const recentMarkup = attempts.length
-      ? `<div class="attempt-list">${attempts.slice(-6).reverse().map((item) => `<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>${escapeHTML(item.title || 'แบบทดสอบ')}</b><small>${escapeHTML(item.subject || 'ไม่ระบุวิชา')} · ${new Date(item.analyticsTime).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}</small></div><strong class="score-text">${item.analyticsPercent.toFixed(0)}%</strong></div>`).join('')}</div>`
-      : '<div class="analytics-empty compact">ยังไม่มีประวัติการทำ Quiz</div>';
+    const rangeLabel = analyticsRangeDays === 0 ? 'ตลอดเวลา' : analyticsRangeDays + ' วันล่าสุด';
+    const percent = (value) => value === null || value === undefined ? '—' : Math.round(value) + '%';
+    const delta = (value) => value === null ? 'ยังเปรียบเทียบไม่ได้' : (value > 0 ? '+' : '') + value + ' จุดเปอร์เซ็นต์';
+    const deltaClass = (value) => value === null || value === 0 ? 'is-neutral' : value > 0 ? 'is-positive' : 'is-negative';
+    const rangeControls = [[30,'30 วัน'],[90,'90 วัน'],[365,'1 ปี'],[0,'ทั้งหมด']].map(([days,label]) =>
+      '<button type="button" class="' + (analyticsRangeDays === days ? 'is-active' : '') +
+      '" data-action="analytics-range" data-days="' + days + '" aria-pressed="' + (analyticsRangeDays === days) + '">' + label + '</button>'
+    ).join('');
 
-    return `<div class="page-heading"><div><div class="eyebrow">LEARNING ANALYTICS</div><h1>Learning Analytics</h1><p class="muted">ติดตามคะแนน วิเคราะห์รายวิชา และค้นหาหัวข้อที่ควรทบทวนจากประวัติ Quiz</p></div><div class="heading-stat"><strong>${attempts.length}</strong><span>ครั้งที่ทำแบบทดสอบ</span></div></div>
-      <div class="stats-grid analytics-stat-grid">
-        <article class="stat-card"><div class="stat-icon purple">◈</div><div><span class="stat-label">คะแนนเฉลี่ย</span><strong>${average === null ? '—' : `${average}%`}</strong><small>คำนวณจากทุกครั้งที่ทำ</small></div></article>
-        <article class="stat-card"><div class="stat-icon green">↑</div><div><span class="stat-label">คะแนนสูงสุด</span><strong>${best === null ? '—' : `${best}%`}</strong><small>ผลการทำแบบทดสอบที่ดีที่สุด</small></div></article>
-        <article class="stat-card"><div class="stat-icon blue">▣</div><div><span class="stat-label">วันที่ได้ฝึก</span><strong>${practiceDays}</strong><small>นับวันที่มีการทำ Quiz</small></div></article>
-        <article class="stat-card"><div class="stat-icon orange">◷</div><div><span class="stat-label">หัวข้อที่พบ</span><strong>${topics.size}</strong><small>จากรายละเอียดคำตอบทั้งหมด</small></div></article>
-      </div>
-      <div class="analytics-grid">
-        <section class="panel"><div class="panel-heading"><div><h3>แนวโน้มคะแนน</h3><p>ติดตามคะแนนที่เปลี่ยนแปลงตามเวลา</p></div></div>${trendMarkup}</section>
-        <section class="panel"><div class="panel-heading"><div><h3>ผลตามรายวิชา</h3><p>ความแม่นยำจากคำตอบรายข้อ</p></div></div>${subjectMarkup}</section>
-      </div>
-      <section class="panel analytics-weak-panel"><div class="panel-heading"><div><h3>หัวข้อที่ควรทบทวน</h3><p>เรียงหัวข้อที่มีความแม่นยำน้อยก่อน</p></div></div>${topicMarkup}</section>
-      <section class="panel analytics-recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำล่าสุด</h3><p>แสดงผล 6 ครั้งล่าสุด</p></div><button class="text-button" data-go="quizgen">ไปที่ QuizGen →</button></div>${recentMarkup}</section>`;
+    const trend = model.trend.length
+      ? '<div class="analytics-trend">' + model.trend.map((item) => {
+          const date = new Date(item.time).toLocaleDateString('th-TH',{day:'numeric',month:'short'});
+          return '<div class="analytics-trend-item" title="' + escapeHTML(item.title) + ' · ' + item.percent +
+            '%"><div class="analytics-trend-bar" style="height:' + Math.max(4,item.percent) +
+            '%"><b>' + item.percent + '%</b></div><small>' + escapeHTML(date) + '</small></div>';
+        }).join('') + '</div><p class="analytics-footnote">10 ครั้งล่าสุดในช่วงที่เลือก เรียงจากซ้ายไปขวาตามเวลา</p>'
+      : '<div class="analytics-empty compact">ยังไม่มีประวัติในช่วงเวลานี้</div>';
+
+    const subjects = model.subjects.length
+      ? '<div class="analytics-performance-list">' + model.subjects.map((item) =>
+          '<div class="analytics-performance-row"><div class="analytics-row-heading"><b>' + escapeHTML(item.name) +
+          '</b><span>' + percent(item.accuracy) + ' · ' + item.attempts + ' ครั้ง</span></div>' +
+          '<div class="analytics-progress"><span style="width:' + (item.accuracy || 0) + '%"></span></div>' +
+          '<small>' + item.correct + ' / ' + item.total + ' ข้อที่ตอบถูก</small></div>'
+        ).join('') + '</div>'
+      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลรายวิชา</div>';
+
+    const masteryClass = (value) => value === 'ชำนาญ' ? 'is-mastered' : value === 'ควรทบทวน' ? 'is-review' : 'is-building';
+    const topics = model.topics.length
+      ? '<div class="analytics-mastery-list">' + model.topics.slice(0,12).map((item) =>
+          '<article class="analytics-mastery-row"><div class="analytics-mastery-copy"><b>' + escapeHTML(item.topic) +
+          '</b><small>' + escapeHTML(item.subject) + ' · ตอบแล้ว ' + item.total + ' ข้อ</small></div>' +
+          '<div class="analytics-mastery-result"><strong>' + percent(item.accuracy) +
+          '</strong><span class="analytics-mastery-status ' + masteryClass(item.status) + '">' + item.status +
+          '</span></div></article>'
+        ).join('') + '</div><p class="analytics-footnote">ชำนาญ: อย่างน้อย 5 ข้อและแม่นยำ ≥85% · ควรทบทวน: อย่างน้อย 3 ข้อและแม่นยำ <70% · อื่น ๆ: กำลังพัฒนา</p>'
+      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลรายข้อเพียงพอสำหรับประเมินระดับความชำนาญ</div>';
+
+    const maxWeek = Math.max(1,...model.weekly.map((week)=>week.attempts));
+    const weekly = model.weekly.map((week) =>
+      '<div class="analytics-week-column" title="' + escapeHTML(week.label) + ' · ' + week.attempts +
+      ' ครั้ง · ' + (week.accuracy === null ? 'ไม่มีคำตอบ' : week.accuracy + '%') + '">' +
+      '<div class="analytics-week-bar-wrap"><div class="analytics-week-bar" style="height:' +
+      (week.attempts ? Math.max(8,week.attempts/maxWeek*100) : 3) + '%"></div></div>' +
+      '<b>' + week.attempts + '</b><small>' + escapeHTML(week.label) + '</small></div>'
+    ).join('');
+    const totalWeekly = model.weekly.reduce((sum,week)=>sum+week.attempts,0);
+    const weeklyPanel = totalWeekly
+      ? '<div class="analytics-weekly-chart">' + weekly + '</div><div class="analytics-weekly-legend"><span>' +
+        totalWeekly + ' ครั้งใน 8 สัปดาห์ล่าสุด</span><span>' + model.weekly.reduce((sum,week)=>sum+week.total,0) +
+        ' คำตอบที่ใช้คำนวณ</span></div>'
+      : '<div class="analytics-empty compact">ยังไม่มีกิจกรรมใน 8 สัปดาห์ล่าสุด</div>';
+
+    const modes = model.modes.length
+      ? '<div class="analytics-mode-list">' + model.modes.map((item) =>
+          '<div class="analytics-mode-row"><div><b>' + escapeHTML(item.name) + '</b><small>' +
+          item.attempts + ' ครั้ง</small></div><strong>' + percent(item.averagePercent) + '</strong></div>'
+        ).join('') + '</div>'
+      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลรูปแบบการฝึก</div>';
+
+    const spaced = model.spaced;
+    const dueSets = getSpacedReviewSets().filter((set)=>set.spacedStats.due>0)
+      .sort((a,b)=>b.spacedStats.due-a.spacedStats.due).slice(0,4);
+    const dueSetMarkup = dueSets.length
+      ? '<div class="analytics-review-set-list">' + dueSets.map((set) =>
+          '<div class="analytics-review-set-row"><div><b>' + escapeHTML(set.title) + '</b><small>' +
+          set.spacedStats.due + ' ใบถึงกำหนด · ' + set.cards.length + ' ใบทั้งหมด</small></div>' +
+          '<button type="button" class="btn btn-outline btn-small" data-go="quizgen">เปิด QuizGen</button></div>'
+        ).join('') + '</div>'
+      : '<div class="analytics-empty compact">ไม่มีบัตรที่ถึงกำหนดในขณะนี้</div>';
+    const spacedPanel = spaced.total
+      ? '<div class="analytics-spaced-metrics"><div><span>บัตรทั้งหมด</span><b>' + spaced.total +
+        '</b></div><div><span>ถึงกำหนดแล้ว</span><b>' + spaced.dueNow +
+        '</b></div><div><span>ถึงกำหนดใน 7 วัน</span><b>' + spaced.dueNext7Days +
+        '</b></div><div><span>ทบทวนต่อเนื่อง</span><b>' + spaced.mature +
+        '</b></div><div><span>รอบที่บันทึก</span><b>' + spaced.reviewCount +
+        '</b></div><div><span>ครั้งที่ตอบ Again</span><b>' + spaced.lapses +
+        '</b></div></div><p class="analytics-footnote">นับบัตรใหม่เป็นบัตรที่ถึงกำหนด และช่วง 7 วันเริ่มจากเวลาปัจจุบัน</p>' + dueSetMarkup
+      : '<div class="analytics-empty compact">สร้างชุด Flashcards และเริ่มให้คะแนนหลังทบทวนเพื่อสะสมข้อมูล</div>';
+
+    const comparePanel = analyticsRangeDays
+      ? '<section class="panel analytics-comparison-panel"><div><h3>เปรียบเทียบกับช่วงก่อนหน้า</h3><p>ช่วงนี้ ' +
+        percent(model.averagePercent) + ' · ก่อนหน้า ' + percent(model.previousAveragePercent) +
+        '</p></div><div class="analytics-comparison-result"><span class="analytics-change ' + deltaClass(model.averageChange) +
+        '">' + delta(model.averageChange) + '</span><small>' + model.attempts + ' ครั้ง · ก่อนหน้า ' +
+        model.previousAttempts + ' ครั้ง</small></div></section>'
+      : '<section class="panel analytics-comparison-panel"><div><h3>แนวโน้ม 5 ครั้งล่าสุด</h3><p>เทียบ 5 ครั้งล่าสุดกับ 5 ครั้งก่อนหน้า</p></div>' +
+        '<div class="analytics-comparison-result"><div>ล่าสุด ' + percent(model.recentFiveAverage) + ' · ก่อนหน้า ' +
+        percent(model.previousFiveAverage) + '</div><span class="analytics-change ' + deltaClass(model.improvement) +
+        '">' + delta(model.improvement) + '</span></div></section>';
+
+    const recentRows = [...state.attempts].filter((item) => {
+      const time = Number(item.createdAt);
+      return Number.isFinite(time) && (!model.rangeDays || time >= model.rangeStartAt) && time <= Date.now() && getPercentForAnalytics(item) !== null;
+    }).sort((a,b)=>Number(b.createdAt)-Number(a.createdAt)).slice(0,6);
+    const recent = recentRows.length
+      ? '<div class="attempt-list">' + recentRows.map((item) =>
+          '<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>' +
+          escapeHTML(item.title || 'แบบทดสอบ') + '</b><small>' + escapeHTML(item.subject || 'ไม่ระบุวิชา') +
+          ' · ' + new Date(Number(item.createdAt)).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}) +
+          '</small></div><strong class="score-text">' + Math.round(getPercentForAnalytics(item)) + '%</strong></div>'
+        ).join('') + '</div>'
+      : '<div class="analytics-empty compact">ยังไม่มีประวัติในช่วงเวลานี้</div>';
+
+    return '<div class="page-heading"><div><div class="eyebrow">ADVANCED LEARNING ANALYTICS</div><h1>Learning Analytics</h1>' +
+      '<p class="muted">วิเคราะห์ความก้าวหน้า ความสม่ำเสมอ ความชำนาญรายหัวข้อ และการทบทวน Flashcards</p></div>' +
+      '<div class="heading-stat"><strong>' + model.attempts + '</strong><span>ครั้งในช่วงที่เลือก</span></div></div>' +
+      '<section class="analytics-range-toolbar"><div><b>ช่วงเวลาที่วิเคราะห์</b><small>' + rangeLabel +
+      '</small></div><div class="analytics-range-switch" role="group" aria-label="เลือกช่วงเวลาวิเคราะห์">' + rangeControls + '</div></section>' +
+      '<div class="stats-grid analytics-stat-grid">' +
+      '<article class="stat-card"><div class="stat-icon purple">◈</div><div><span class="stat-label">คะแนนเฉลี่ย</span><strong>' + percent(model.averagePercent) + '</strong><small>' + rangeLabel + '</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon green">↑</div><div><span class="stat-label">คะแนนสูงสุด</span><strong>' + percent(model.bestPercent) + '</strong><small>ในช่วงที่เลือก</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon blue">✓</div><div><span class="stat-label">ความแม่นยำ</span><strong>' + percent(model.accuracy) + '</strong><small>' + model.correctCount + ' / ' + model.answeredCount + ' ข้อที่ตอบแล้ว</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon orange">▣</div><div><span class="stat-label">วันที่ได้ฝึก</span><strong>' + model.activeDays + '</strong><small>' + model.unansweredCount + ' ข้อที่ไม่ได้ตอบ</small></div></article>' +
+      '</div>' + comparePanel +
+      '<div class="analytics-grid"><section class="panel"><div class="panel-heading"><div><h3>แนวโน้มคะแนน</h3><p>10 ครั้งล่าสุด</p></div></div>' + trend +
+      '</section><section class="panel"><div class="panel-heading"><div><h3>ผลตามรายวิชา</h3><p>ความแม่นยำจากคำตอบที่ตอบแล้ว</p></div></div>' + subjects + '</section></div>' +
+      '<div class="analytics-grid analytics-advanced-grid"><section class="panel"><div class="panel-heading"><div><h3>ความสม่ำเสมอรายสัปดาห์</h3><p>กิจกรรม 8 สัปดาห์ล่าสุด</p></div></div>' + weeklyPanel +
+      '</section><section class="panel"><div class="panel-heading"><div><h3>ผลตามรูปแบบการฝึก</h3><p>คะแนนเฉลี่ยแต่ละรูปแบบ</p></div></div>' + modes +
+      (model.averageElapsedMinutes === null ? '' : '<p class="analytics-footnote">เวลาเฉลี่ยต่อ session: ' + model.averageElapsedMinutes + ' นาที (' + model.timedAttempts + ' sessions)</p>') +
+      '</section></div>' +
+      '<section class="panel analytics-weak-panel"><div class="panel-heading"><div><h3>ระดับความชำนาญรายหัวข้อ</h3><p>ใช้จำนวนคำตอบขั้นต่ำเพื่อป้องกันการจัดระดับจากข้อมูลน้อย</p></div></div>' + topics + '</section>' +
+      '<section class="panel analytics-spaced-panel"><div class="panel-heading"><div><h3>ภาพรวม Spaced Repetition</h3><p>สถานะคลัง Flashcards และรอบทบทวน</p></div></div>' + spacedPanel + '</section>' +
+      '<section class="panel analytics-recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำล่าสุด</h3><p>ผลล่าสุดในช่วงที่เลือก</p></div><button class="text-button" data-go="quizgen">ไปที่ QuizGen →</button></div>' + recent + '</section>';
   }
 
+  function getPercentForAnalytics(attempt) {
+    const score = Number(attempt?.score), total = Number(attempt?.total), stored = Number(attempt?.percent);
+    if (Number.isFinite(score) && Number.isFinite(total) && total > 0) return Math.max(0,Math.min(100,score/total*100));
+    return Number.isFinite(stored) ? Math.max(0,Math.min(100,stored)) : null;
+  }
   function renderSubjects() {
     const editingSubject = state.subjects.find((subject) => subject.id === editingSubjectId) || null;
     if (editingSubjectId && !editingSubject) editingSubjectId = null;
@@ -2362,7 +2422,11 @@
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
 
-    if (action === 'planner-view') {
+    if (action === 'analytics-range') {
+      const days = Number(actionButton.dataset.days);
+      analyticsRangeDays = [30, 90, 365, 0].includes(days) ? days : 90;
+      render();
+    } else if (action === 'planner-view') {
       plannerView = actionButton.dataset.view === 'calendar' ? 'calendar' : 'list';
       render();
     } else if (action === 'calendar-month-prev') {
