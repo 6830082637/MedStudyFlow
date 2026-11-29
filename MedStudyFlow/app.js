@@ -1100,7 +1100,7 @@
       escapeHTML(selected === null || selected === undefined ? '' : String(selected)) + '</textarea></label>';
   }
 
-    function formatExamSelectedAnswer(question, selected) {
+  function formatExamSelectedAnswer(question, selected) {
     if (selected === null || selected === undefined || selected === '') return 'ไม่ได้ตอบ';
     const meta = getExamQuestionMeta(question);
     if (!meta) return String(selected);
