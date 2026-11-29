@@ -555,3 +555,36 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .exam-history-copy small{font-size:9px}
   .exam-history-row .score-text{font-size:10px}
 }
+
+
+/* QuizGen history tabs and Cloud Sync conflict resolution */
+.quizgen-section-tabs{display:flex;align-items:center;gap:7px;margin:0 0 18px;padding:5px;border:1px solid #e5edf4;border-radius:12px;background:#f7f9fc;width:max-content;max-width:100%}
+.quizgen-section-tabs button{display:flex;align-items:center;gap:7px;border:0;border-radius:8px;padding:9px 14px;background:transparent;color:#73869a;font:600 11px 'IBM Plex Sans Thai',sans-serif;cursor:pointer;white-space:nowrap}
+.quizgen-section-tabs button.is-active{background:#fff;color:#315779;box-shadow:0 2px 8px #17324c12}
+.quizgen-section-tabs button span{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#eaf1f8;color:#5c7fa1;font-size:9px}
+.quizgen-history-view>.page-heading{margin-top:4px}
+.cloud-conflict-panel{margin-top:14px;padding:14px;border:1px solid #efd9b8;border-radius:12px;background:#fffaf3}
+.cloud-conflict-panel[hidden]{display:none!important}
+.cloud-conflict-head b{display:block;color:#78572c;font-size:13px}
+.cloud-conflict-head p{margin:5px 0 12px;color:#907552;font-size:10px;line-height:1.7}
+.cloud-conflict-list{display:grid;gap:9px;max-height:42vh;overflow:auto;padding-right:2px}
+.cloud-conflict-item{padding:11px;border:1px solid #f0e2cd;border-radius:9px;background:#fff}
+.cloud-conflict-item-head{display:grid;gap:3px}
+.cloud-conflict-item-head b{color:#53677c;font-size:11px;overflow-wrap:anywhere}
+.cloud-conflict-item-head small{color:#a18d72;font-size:9px}
+.cloud-conflict-values{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.cloud-conflict-values>div{min-width:0;padding:8px;border-radius:7px;background:#f8fafc}
+.cloud-conflict-values span{color:#8291a2;font-size:9px;font-weight:700}
+.cloud-conflict-values p{margin:4px 0 0;color:#536b83;font-size:9px;line-height:1.55;overflow-wrap:anywhere}
+.cloud-conflict-choice{display:grid;gap:5px;color:#62768a;font-size:10px;font-weight:600}
+.cloud-conflict-choice select{width:100%;padding:8px 9px;border:1px solid #e1e7ed;border-radius:7px;background:#fff;color:#40576f;font:10px 'IBM Plex Sans Thai',sans-serif}
+.cloud-conflict-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.cloud-conflict-actions .btn{flex:1;min-width:150px}
+#cloudRestoreBackup:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){
+  .quizgen-section-tabs{width:100%}
+  .quizgen-section-tabs button{flex:1;justify-content:center;padding:9px 8px;font-size:10px}
+  .cloud-conflict-values{grid-template-columns:1fr}
+  .cloud-conflict-actions{flex-direction:column}
+  .cloud-conflict-actions .btn{width:100%}
+}
