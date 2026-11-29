@@ -493,7 +493,7 @@
   async function applyChanges(currentState) {
     const previous = baseline || clone(EMPTY);
     const current = normalizeIds(currentState);
-    if (stable(current) !== stable(currentState)) bridge.replaceState(current);
+    if (stable(current) !== stable(currentState)) bridge.replaceState(current, { preserveStudySession: true });
 
     for (const table of TABLES) {
       const oldMap = byId(previous[table]);
@@ -540,7 +540,7 @@
         // baseline and current local copy to detect same-record edits before any upsert.
         const baseForCompare = clone(baseline || EMPTY);
         const localAtSyncStart = normalizeIds(bridge.getState());
-        if (stable(localAtSyncStart) !== stable(bridge.getState())) bridge.replaceState(localAtSyncStart);
+        if (stable(localAtSyncStart) !== stable(bridge.getState())) bridge.replaceState(localAtSyncStart, { preserveStudySession: true });
         const remoteBeforeWrite = await readCloud();
         saveSafetyBackup(session.user.id, localAtSyncStart, 'ก่อนซิงก์ข้อมูล');
         const conflicts = findSyncConflicts(baseForCompare, localAtSyncStart, remoteBeforeWrite);
@@ -561,7 +561,7 @@
         }
         const mergedBeforeWrite = mergeThreeWay(baseForCompare, localAtSyncStart, remoteBeforeWrite);
         baseline = remoteBeforeWrite;
-        if (stable(mergedBeforeWrite) !== stable(localAtSyncStart)) bridge.replaceState(mergedBeforeWrite);
+        if (stable(mergedBeforeWrite) !== stable(localAtSyncStart)) bridge.replaceState(mergedBeforeWrite, { preserveStudySession: true });
         const syncStartState = normalizeIds(bridge.getState());
         await applyChanges(syncStartState);
 
@@ -585,7 +585,7 @@
         // Reapply edits/deletions made during the network request, then repeat the sync pass.
         const reconciled = reconcileConcurrentChanges(latestCloud, syncStartState, liveLocal);
         baseline = latestCloud;
-        bridge.replaceState(reconciled.state);
+        bridge.replaceState(reconciled.state, { preserveStudySession: true });
         if (reconciled.hasConcurrentChanges) queued = true;
       } while (queued);
 

@@ -1,6 +1,8 @@
 /* MedStudyFlow — Personal Edition. Data stays in this browser unless exported. */
 (() => {
   'use strict';
+  const SpacedRepetition = window.MedStudyFlowSpacedRepetition;
+  if (!SpacedRepetition) throw new Error('Spaced Repetition module is not loaded.');
   const STORAGE_KEY = 'medstudyflow-personal-v1';
   const EXAM_DRAFT_KEY = 'medstudyflow-exam-draft-v1';
   const REMINDER_ENABLED_KEY = 'medstudyflow-due-reminders-enabled';
@@ -943,11 +945,68 @@
 
 
 
+  function formatSpacedDueDate(timestamp) {
+    if (!timestamp) return 'ยังไม่มีรอบทบทวนถัดไป';
+    return new Date(timestamp).toLocaleString('th-TH', {
+      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+  }
+  function getSpacedReviewSets(now = Date.now()) {
+    return getStudySets().map((set) => ({
+      ...set,
+      spacedStats: SpacedRepetition.getStats(set.cards, now)
+    }));
+  }
   function renderQuizGenTabs(activeView = 'library') {
+    const dueCount = getSpacedReviewSets().reduce((sum, set) => sum + set.spacedStats.due, 0);
     return '<nav class="quizgen-section-tabs" aria-label="ส่วนของ QuizGen">' +
       '<button type="button" class="' + (activeView === 'library' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="library">คลังการเรียน</button>' +
+      '<button type="button" class="' + (activeView === 'review' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="review">ระบบทบทวน <span>' + dueCount + '</span></button>' +
       '<button type="button" class="' + (activeView === 'history' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="history">ประวัติการสอบ <span>' + state.attempts.length + '</span></button>' +
       '</nav>';
+  }
+  function renderSpacedReviewDashboard() {
+    const now = Date.now();
+    const sets = getSpacedReviewSets(now);
+    const allCards = sets.flatMap((set) => set.cards);
+    const summary = SpacedRepetition.getStats(allCards, now);
+    const dueSets = sets.filter((set) => set.spacedStats.due > 0)
+      .sort((a, b) => b.spacedStats.due - a.spacedStats.due);
+    const upcomingSets = sets.filter((set) => set.spacedStats.due === 0 && set.spacedStats.nextDueAt)
+      .sort((a, b) => a.spacedStats.nextDueAt - b.spacedStats.nextDueAt);
+    const dueMarkup = dueSets.length
+      ? '<div class="spaced-review-list">' + dueSets.map((set) =>
+          '<article class="spaced-review-row"><div class="spaced-review-row-copy"><b>' + escapeHTML(set.title) + '</b>' +
+          '<span>' + set.spacedStats.due + ' ใบถึงกำหนด · บัตรใหม่ ' + set.spacedStats.newCards +
+          ' ใบ · ทั้งชุด ' + set.cards.length + ' ใบ</span></div><button type="button" class="btn btn-primary btn-small" data-action="study-set-start" data-id="' +
+          escapeHTML(set.id) + '" data-mode="flashcards">เริ่มทบทวน →</button></article>'
+        ).join('') + '</div>'
+      : '<div class="spaced-empty"><b>วันนี้ไม่มีบัตรที่ถึงกำหนดแล้ว</b><p>' +
+        (upcomingSets.length
+          ? 'รอบถัดไป: ' + escapeHTML(upcomingSets[0].title) + ' · ' + escapeHTML(formatSpacedDueDate(upcomingSets[0].spacedStats.nextDueAt))
+          : 'สร้างชุด Flashcards เพื่อเริ่มสะสมรอบทบทวน') +
+        '</p><button type="button" class="btn btn-outline btn-small" data-action="quizgen-view" data-view="library">กลับไปคลังการเรียน</button></div>';
+    const upcomingMarkup = upcomingSets.length
+      ? '<div class="spaced-upcoming-list">' + upcomingSets.slice(0, 5).map((set) =>
+          '<div class="spaced-upcoming-row"><span>' + escapeHTML(set.title) + '</span><small>' +
+          escapeHTML(formatSpacedDueDate(set.spacedStats.nextDueAt)) + '</small></div>'
+        ).join('') + '</div>'
+      : '<div class="inline-empty">ยังไม่มีบัตรที่ถูกกำหนดรอบทบทวนในอนาคต</div>';
+    return '<main class="quizgen-library quizgen-spaced-review">' + renderQuizGenTabs('review') +
+      '<div class="page-heading"><div><div class="eyebrow">SPACED REPETITION</div><h1>ระบบทบทวนตามกำหนด</h1>' +
+      '<p class="muted">จัดช่วงเวลาทบทวนแต่ละบัตรตามระดับความมั่นใจที่คุณเลือก และบันทึกรอบถัดไปให้อัตโนมัติ</p></div></div>' +
+      '<div class="spaced-summary-grid">' +
+      '<div class="spaced-summary-card is-due"><span>ถึงกำหนดแล้ว</span><strong>' + summary.due + '</strong><small>รวมบัตรใหม่</small></div>' +
+      '<div class="spaced-summary-card"><span>บัตรใหม่</span><strong>' + summary.newCards + '</strong><small>ยังไม่เคยทบทวน</small></div>' +
+      '<div class="spaced-summary-card"><span>กำหนดไว้ภายหลัง</span><strong>' + summary.scheduled + '</strong><small>รอถึงเวลา</small></div>' +
+      '<div class="spaced-summary-card"><span>จำได้ต่อเนื่อง</span><strong>' + summary.mature + '</strong><small>ผ่านการทบทวนอย่างน้อย 3 รอบ</small></div>' +
+      '</div>' +
+      '<section class="panel spaced-due-panel"><div class="panel-heading"><div><h3>พร้อมทบทวนวันนี้</h3><p>บัตรใหม่และบัตรที่ถึงกำหนดจะอยู่ในรายการนี้</p></div><span class="count-pill">' + summary.due + ' ใบ</span></div>' +
+      (sets.length ? dueMarkup : '<div class="spaced-empty"><b>ยังไม่มีชุด Flashcards</b><p>สร้างชุดบัตรในคลังการเรียนเพื่อเริ่มใช้ระบบทบทวน</p><button type="button" class="btn btn-primary btn-small" data-action="quizgen-view" data-view="library">ไปที่คลังการเรียน</button></div>') +
+      '</section>' +
+      '<section class="panel spaced-upcoming-panel"><div class="panel-heading"><div><h3>รอบทบทวนถัดไป</h3><p>รายการที่ยังไม่ถึงกำหนด</p></div></div>' + upcomingMarkup + '</section>' +
+      '<p class="spaced-method-note">ช่วงทบทวนเริ่มต้น: อีกครั้ง 10 นาที · ยาก 1 วันหรือเพิ่มเล็กน้อย · ดี 1/3 วันและคูณค่าความง่าย · ง่าย 4/6 วันและเว้นช่วงนานขึ้น</p>' +
+      '</main>';
   }
 
   function renderNewQuizGen() {
@@ -969,12 +1028,13 @@
     const flashcardCards = visibleSets.map((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา';
       const preview = set.cards.slice(0, 2).map((card) => escapeHTML(card.prompt)).join(' · ');
+      const reviewStats = SpacedRepetition.getStats(set.cards);
       const searchText = [set.title, subject, ...set.cards.map((card) => card.prompt + ' ' + card.explanation)].join(' ').toLocaleLowerCase();
       const menuOpen = quizGenCardMenu?.kind === 'flashcards' && quizGenCardMenu.id === set.id;
       const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุด</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุด</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-flashcard-card" data-kind="flashcards" data-search="' + escapeHTML(searchText) + '">' +
         '<div class="quizgen-card-art quizgen-art-flashcards"><span>▤</span><small>FLASHCARDS</small></div>' +
-        '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.cards.length + ' cards</span></div>' +
+        '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.cards.length + ' cards</span><span class="spaced-card-due-meta">' + reviewStats.due + ' ถึงกำหนด</span></div>' +
         '<h3>' + escapeHTML(set.title) + '</h3><p class="quizgen-card-preview">' + (preview || 'ชุดบัตรคำศัพท์และคำอธิบาย') + '</p>' +
         '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="study-set-start" data-id="' + escapeHTML(set.id) + '" data-mode="flashcards">Continue <span>→</span></button>' +
         '<div class="quizgen-card-menu-wrap"><button type="button" class="icon-button quizgen-more-button" data-action="quizgen-card-menu" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '" aria-label="เพิ่มเติม" aria-expanded="' + (menuOpen ? 'true' : 'false') + '">⋯</button>' + menu + '</div></div></div></article>';
@@ -1041,12 +1101,30 @@
       filterButton('all','ทั้งหมด') + filterButton('flashcards','Flashcards') + filterButton('exams','ข้อสอบ') + '</div></section>' +
       emptyLibrary + emptySearch + flashcardSection + examSection + '</main>' + createModal + examLaunchModal;
   }
-    function startStudyMode(setId, mode) {
+    function startStudyMode(setId, mode, options = {}) {
     const set = getStudySets().find((item) => item.id === setId);
     if (!set || !set.cards.length) { toast('ไม่พบชุดการเรียนนี้'); return; }
     const cards = [...set.cards];
     if (mode === 'flashcards') {
-      activeStudySession = { setId, title: set.title, subjectId: set.subjectId, mode, cards: shuffleStudyItems(cards), index: 0, flipped: false, knownIds: [] };
+      const now = Date.now();
+      const stats = SpacedRepetition.getStats(cards, now);
+      const includeAll = Boolean(options.includeAll);
+      const reviewCards = includeAll
+        ? SpacedRepetition.sortCards(cards, now)
+        : SpacedRepetition.sortCards(cards.filter((card) => SpacedRepetition.isDue(card.options, now)), now);
+      if (!reviewCards.length) {
+        activeStudySession = {
+          setId, title: set.title, subjectId: set.subjectId,
+          mode: 'flashcards-empty', cards: [], totalCards: cards.length,
+          nextDueAt: stats.nextDueAt, includeAll: false
+        };
+      } else {
+        activeStudySession = {
+          setId, title: set.title, subjectId: set.subjectId, mode,
+          cards: reviewCards, index: 0, flipped: false, knownIds: [],
+          reviewedCount: 0, includeAll, dueAtStart: stats.due
+        };
+      }
       render();
       return;
     }
@@ -1106,15 +1184,38 @@
     const session = activeStudySession;
     if (!session) return '';
     const goBack = '<button class="btn btn-outline btn-small" data-action="study-session-exit">← กลับชุดการเรียน</button>';
+    if (session.mode === 'flashcards-empty') {
+      return '<main class="quizgen-library spaced-no-due"><div class="page-heading"><div><div class="eyebrow">SPACED REPETITION</div><h1>' +
+        escapeHTML(session.title) + '</h1><p class="muted">ไม่มีบัตรที่ถึงกำหนดทบทวนในขณะนี้</p></div>' + goBack + '</div>' +
+        '<section class="panel spaced-empty"><div class="spaced-empty-icon">✓</div><h2>ทบทวนครบแล้ว</h2><p>' +
+        (session.nextDueAt ? 'รอบถัดไป: ' + escapeHTML(formatSpacedDueDate(session.nextDueAt)) : 'ยังไม่มีรอบทบทวนที่กำหนดไว้') +
+        '</p><p>สามารถเลือกเรียนทั้งชุดก่อนกำหนดได้ โดยระบบจะปรับรอบถัดไปตามระดับความมั่นใจที่เลือก</p>' +
+        '<button type="button" class="btn btn-primary" data-action="study-set-start-all" data-id="' + escapeHTML(session.setId) + '">เรียนทั้งชุดก่อนกำหนด</button></section></main>';
+    }
     if (session.mode === 'flashcards') {
       if (session.finished) return renderStudySessionResult();
       const card = session.cards[session.index];
       if (!card) return '';
       const knownCount = session.knownIds.length;
-      return '<div class="page-heading"><div><div class="eyebrow">FLASHCARDS</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">พลิกบัตรเพื่อดูคำตอบ แล้วเลือกว่าจำได้หรือควรทบทวน</p></div>' + goBack + '</div>' +
-        '<div class="study-session-progress"><span>บัตร ' + (session.index + 1) + ' / ' + session.cards.length + '</span><span>จำได้ ' + knownCount + ' ใบ</span></div>' +
+      const reviewState = SpacedRepetition.getState(card.options);
+      const stateLabel = reviewState.isNew ? 'บัตรใหม่ · เริ่มจำได้จากการทบทวนครั้งแรก'
+        : 'ทบทวนแล้ว ' + reviewState.reviewCount + ' ครั้ง · รอบถัดไป ' + formatSpacedDueDate(reviewState.dueAt);
+      const ratings = [
+        ['again', 'Again', 'อีก 10 นาที'],
+        ['hard', 'Hard', 'ช่วงสั้น'],
+        ['good', 'Good', '1 / 3 วัน หรือคูณค่าความง่าย'],
+        ['easy', 'Easy', '4 / 6 วัน หรือเว้นช่วงนานขึ้น']
+      ];
+      const ratingButtons = ratings.map(([rating, label, description]) =>
+        '<button type="button" class="spaced-rating-button rating-' + rating + '" data-action="study-card-rate" data-rating="' + rating + '" ' +
+        (!session.flipped ? 'disabled' : '') + '><b>' + label + '</b><small>' + description + '</small></button>'
+      ).join('');
+      return '<div class="page-heading"><div><div class="eyebrow">SPACED FLASHCARDS</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">พลิกบัตร แล้วให้คะแนนความมั่นใจเพื่อกำหนดเวลาทบทวนครั้งถัดไป</p></div>' + goBack + '</div>' +
+        '<div class="study-session-progress"><span>บัตร ' + (session.index + 1) + ' / ' + session.cards.length + '</span><span>จำได้ดี ' + knownCount + ' ใบ</span></div>' +
+        '<div class="spaced-current-state">' + escapeHTML(stateLabel) + '</div>' +
         '<div class="study-flashcard-wrap"><button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip"><span class="study-card-side">' + (session.flipped ? 'คำตอบ' : 'คำถาม / คำศัพท์') + '</span><strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong><small>คลิกเพื่อพลิกบัตร</small></button></div>' +
-        '<div class="study-session-controls"><button type="button" class="btn btn-outline" data-action="study-card-review">ทบทวนอีกครั้ง</button><button type="button" class="btn btn-outline" data-action="study-card-prev" ' + (session.index === 0 ? 'disabled' : '') + '>← ก่อนหน้า</button><button type="button" class="btn btn-primary" data-action="study-card-known">จำได้ · ถัดไป →</button></div>';
+        '<div class="study-session-controls spaced-study-controls"><button type="button" class="btn btn-outline" data-action="study-card-prev" ' + (session.index === 0 ? 'disabled' : '') + '>← ก่อนหน้า</button>' +
+        '<div class="spaced-rating-actions"><p>' + (session.flipped ? 'คุณรู้สึกว่าจำบัตรนี้ได้ระดับไหน?' : 'พลิกบัตรเพื่อเลือกคะแนนความมั่นใจ') + '</p>' + ratingButtons + '</div></div>';
     }
     if (session.mode === 'matching') {
       if (session.matchedIds.length === session.cards.length) {
@@ -1158,14 +1259,20 @@
     if (!title) { toast('กรุณาตั้งชื่อชุดการเรียนก่อนบันทึก'); return; }
     const cards = studySetDraft.cards.filter((card) => String(card.term || '').trim() && String(card.definition || '').trim());
     if (!cards.length) { toast('เพิ่มคำถามและคำตอบอย่างน้อย 1 คู่ก่อนบันทึก'); return; }
+    const previousCards = new Map(state.questions
+      .filter((question) => studySetDraft.setId && getStudySetMeta(question)?.id === studySetDraft.setId)
+      .map((question) => [question.id, question]));
     if (studySetDraft.setId) state.questions = state.questions.filter((question) => getStudySetMeta(question)?.id !== studySetDraft.setId);
     const setId = studySetDraft.setId || uid();
     const now = Date.now();
-    state.questions.push(...cards.map((card) => ({
-      id: card.id || uid(), subjectId, topic: getStudySetTopic(setId, title),
-      prompt: String(card.term).trim(), options: [], answer: 0,
-      explanation: String(card.definition).trim(), createdAt: card.createdAt || now
-    })));
+    state.questions.push(...cards.map((card) => {
+      const previous = previousCards.get(card.id);
+      return {
+        id: card.id || uid(), subjectId, topic: getStudySetTopic(setId, title),
+        prompt: String(card.term).trim(), options: Array.isArray(previous?.options) ? previous.options : [], answer: 0,
+        explanation: String(card.definition).trim(), createdAt: card.createdAt || now
+      };
+    }));
     const count = cards.length;
     studySetDraft = null;
     quizGenCreateType = '';
@@ -1794,12 +1901,16 @@
     const session = activeStudySession;
     if (!session) return '';
     const result = session.result || null;
+    const isFlashcards = session.mode === 'flashcards';
     const score = result ? result.score : session.knownIds?.length || 0;
-    const total = result ? result.total : session.cards.length;
+    const total = result ? result.total : (isFlashcards ? session.reviewedCount : session.cards.length);
     const percent = total ? Math.round(score / total * 100) : 0;
-    return '<div class="page-heading"><div><div class="eyebrow">STUDY SESSION COMPLETE</div><h1>จบการฝึกแล้ว</h1><p class="muted">' + escapeHTML(session.title) + ' · ' + escapeHTML(STUDY_MODE_LABELS[session.mode]) + '</p></div></div>' +
-      '<section class="panel study-result-panel"><div class="study-result-ring"><strong>' + (session.mode === 'flashcards' ? score + ' / ' + total : percent + '%') + '</strong><span>' + (session.mode === 'flashcards' ? 'บัตรที่จำได้' : 'คะแนน') + '</span></div><div><h2>' + (session.mode === 'flashcards' ? 'ทบทวนตามจังหวะของคุณ' : score + ' จาก ' + total + ' ข้อ') + '</h2><p>' + (session.mode === 'flashcards' ? 'ฝึกซ้ำได้ทุกเมื่อเพื่อช่วยจำคำศัพท์และคำอธิบาย' : 'ผลการฝึกถูกบันทึกในประวัติและ Learning Analytics แล้ว') + '</p></div></section>' +
-      '<div class="study-result-actions"><button class="btn btn-outline" data-action="study-session-restart">ฝึกอีกครั้ง</button><button class="btn btn-primary" data-action="study-session-exit">กลับชุดการเรียน</button></div>';
+    const reviewSummary = isFlashcards
+      ? 'ทบทวนแล้ว ' + total + ' ใบ · จำได้ดี ' + score + ' ใบ · อีก ' + Math.max(0, total - score) + ' ใบถูกจัดรอบทบทวนตามคะแนนที่เลือก'
+      : 'ผลการฝึกถูกบันทึกในประวัติและ Learning Analytics แล้ว';
+    return '<div class="page-heading"><div><div class="eyebrow">STUDY SESSION COMPLETE</div><h1>จบการทบทวนแล้ว</h1><p class="muted">' + escapeHTML(session.title) + '</p></div></div>' +
+      '<section class="panel study-result-panel"><div class="study-result-ring"><strong>' + (isFlashcards ? score + ' / ' + total : percent + '%') + '</strong><span>' + (isFlashcards ? 'จำได้ดี' : 'คะแนน') + '</span></div><div><h2>' + (isFlashcards ? 'บันทึกรอบทบทวนแล้ว' : score + ' จาก ' + total + ' ข้อ') + '</h2><p>' + escapeHTML(reviewSummary) + '</p></div></section>' +
+      '<div class="study-result-actions"><button class="btn btn-outline" data-action="study-session-restart">ทบทวนอีกครั้ง</button><button class="btn btn-primary" data-action="study-session-exit">กลับชุดการเรียน</button></div>';
   }
 
   function getQuizTopics(subjectId = '') {
@@ -2272,7 +2383,7 @@
     } else if (action === 'enable-due-reminders') {
       enableDueReminders();
     } else if (action === 'quizgen-view') {
-      quizGenView = actionButton.dataset.view === 'history' ? 'history' : 'library';
+      quizGenView = ['history', 'review'].includes(actionButton.dataset.view) ? actionButton.dataset.view : 'library';
       viewingAttemptId = '';
       attemptReviewVisible = false;
       render();
@@ -2397,22 +2508,34 @@
       }
     } else if (action === 'study-set-start') {
       startStudyMode(id, actionButton.dataset.mode || 'flashcards');
+    } else if (action === 'study-set-start-all') {
+      startStudyMode(id, 'flashcards', { includeAll: true });
     } else if (action === 'study-card-flip') {
       if (activeStudySession?.mode === 'flashcards') { activeStudySession.flipped = !activeStudySession.flipped; render(); }
     } else if (action === 'study-card-prev') {
       if (activeStudySession?.mode === 'flashcards' && activeStudySession.index > 0) {
         activeStudySession.index -= 1; activeStudySession.flipped = false; render();
       }
-    } else if (action === 'study-card-known' || action === 'study-card-review') {
-      if (activeStudySession?.mode === 'flashcards') {
-        const session = activeStudySession;
-        if (action === 'study-card-known') {
-          const currentId = session.cards[session.index]?.id;
-          if (currentId && !session.knownIds.includes(currentId)) session.knownIds.push(currentId);
+    } else if (action === 'study-card-rate') {
+      const session = activeStudySession;
+      const rating = actionButton.dataset.rating || '';
+      if (session?.mode === 'flashcards' && session.flipped && SpacedRepetition.RATINGS.includes(rating)) {
+        const card = session.cards[session.index];
+        if (card) {
+          const scheduled = SpacedRepetition.rate(card.options, rating, Date.now());
+          card.options = scheduled.options;
+          const storedCard = state.questions.find((question) => String(question.id) === String(card.id));
+          if (storedCard && storedCard !== card) storedCard.options = scheduled.options;
+          session.reviewedCount += 1;
+          if ((rating === 'good' || rating === 'easy') && !session.knownIds.includes(card.id)) session.knownIds.push(card.id);
+          session.lastRating = rating;
+          session.lastDueAt = scheduled.state.dueAt;
+          saveState();
+          if (session.index >= session.cards.length - 1) session.finished = true;
+          else session.index += 1;
+          session.flipped = false;
+          render();
         }
-        if (session.index >= session.cards.length - 1) session.finished = true;
-        else session.index += 1;
-        session.flipped = false; render();
       }
     } else if (action === 'study-session-next') {
       if (activeStudySession && activeStudySession.mode !== 'flashcards') {
@@ -2424,7 +2547,7 @@
     } else if (action === 'study-session-exit') {
       activeStudySession = null; render();
     } else if (action === 'study-session-restart') {
-      if (activeStudySession) startStudyMode(activeStudySession.setId, 'flashcards');
+      if (activeStudySession) startStudyMode(activeStudySession.setId, 'flashcards', { includeAll: Boolean(activeStudySession.includeAll) });
     } else if (action === 'exam-set-remove-draft') {
       const index = Number(id);
       if (examSetDraft && Number.isInteger(index) && index >= 0 && index < examSetDraft.questions.length) {
@@ -2864,6 +2987,7 @@
     if (activeStudySession) return renderStudySession();
     if (activeQuiz) return renderLegacyQuizGen();
     if (quizGenView === 'history' || viewingAttemptId) return renderExamHistory();
+    if (quizGenView === 'review') return renderSpacedReviewDashboard();
     return renderNewQuizGen();
   }
 
@@ -2871,7 +2995,9 @@
   window.MedStudyFlowBridge = {
     onLocalStateChanged: null,
     getState() { return structuredClone(state); },
-    replaceState(nextState) {
+    replaceState(nextState, options = {}) {
+      const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
+      const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
       const clean = nextState && typeof nextState === 'object' ? nextState : {};
       state = {
         subjects: Array.isArray(clean.subjects) ? clean.subjects : [],
@@ -2882,7 +3008,18 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
       activeQuiz = null;
-      activeStudySession = null;
+      if (previousStudySession) {
+        const questionsById = new Map(state.questions.map((question) => [String(question.id), question]));
+        const reboundCards = previousStudySession.cards.map((card) => questionsById.get(String(card.id)));
+        if (reboundCards.every(Boolean)) {
+          previousStudySession.cards = reboundCards;
+          activeStudySession = previousStudySession;
+        } else {
+          activeStudySession = null;
+        }
+      } else {
+        activeStudySession = null;
+      }
       studySetDraft = null;
       examSetDraft = null;
       quizGenCreateType = ''; quizGenCreateMenuOpen = false; quizGenFilter = 'all'; quizGenSearch = ''; quizGenCardMenu = null; quizGenExamLaunchId = '';
