@@ -700,12 +700,12 @@
     const query = String(quizGenSearch || '').trim().toLocaleLowerCase();
     const visibleSets = sets.filter((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : '';
-      const text = [set.title, subject, ...set.cards.map((card) => card.prompt)].join(' ').toLocaleLowerCase();
+      const text = [set.title, subject, ...set.cards.map((card) => card.prompt + ' ' + card.explanation)].join(' ').toLocaleLowerCase();
       return !query || text.includes(query);
     });
     const visibleExams = exams.filter((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : '';
-      const text = [set.title, subject, ...set.questions.map((question) => question.prompt)].join(' ').toLocaleLowerCase();
+      const text = [set.title, subject, ...set.questions.map((question) => [question.prompt, question.explanation, ...(question.options || [])].join(' '))].join(' ').toLocaleLowerCase();
       return !query || text.includes(query);
     });
     const showFlashcards = quizGenFilter === 'all' || quizGenFilter === 'flashcards';
@@ -714,7 +714,7 @@
     const flashcardCards = visibleSets.map((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา';
       const preview = set.cards.slice(0, 2).map((card) => escapeHTML(card.prompt)).join(' · ');
-      const searchText = [set.title, subject, ...set.cards.map((card) => card.prompt)].join(' ').toLocaleLowerCase();
+      const searchText = [set.title, subject, ...set.cards.map((card) => card.prompt + ' ' + card.explanation)].join(' ').toLocaleLowerCase();
       return '<article class="quizgen-set-card quizgen-flashcard-card" data-kind="flashcards" data-search="' + escapeHTML(searchText) + '">' +
         '<div class="quizgen-card-art quizgen-art-flashcards"><span>▤</span><small>FLASHCARDS</small></div>' +
         '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.cards.length + ' cards</span></div>' +
@@ -734,7 +734,7 @@
         '<span class="exam-type-pill type-' + type.toLowerCase() + '">' + escapeHTML(EXAM_TYPE_LABELS[type]) + ' ' + counts[type] + '</span>'
       ).join('');
       const subject = set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา';
-      const searchText = [set.title, subject, ...set.questions.map((question) => question.prompt)].join(' ').toLocaleLowerCase();
+      const searchText = [set.title, subject, ...set.questions.map((question) => [question.prompt, question.explanation, ...(question.options || [])].join(' '))].join(' ').toLocaleLowerCase();
       return '<article class="quizgen-set-card quizgen-exam-card" data-kind="exams" data-search="' + escapeHTML(searchText) + '">' +
         '<div class="quizgen-card-art quizgen-art-exam"><span>✎</span><small>EXAM SET</small></div>' +
         '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.questions.length + ' questions</span></div>' +
