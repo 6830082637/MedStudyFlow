@@ -757,7 +757,7 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
 }
-.spaced-rating-actions { display: grid; gap: 8px; width: 100%; }
+.spaced-rating-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; }
 .spaced-rating-actions p { margin: 0 0 2px; text-align: center; color: var(--muted, #748198); font-size: .82rem; }
 .spaced-rating-actions > div { display: contents; }
 .spaced-rating-button {
