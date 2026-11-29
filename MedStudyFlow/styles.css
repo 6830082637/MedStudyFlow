@@ -999,3 +999,36 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .exam-draft-center-content { align-items: stretch; flex-direction: column; }
   .exam-draft-center-actions { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+
+/* QuizGen Bookmark & Mark for Review */
+.saved-question-toolbar { margin-bottom: 14px; }
+.saved-question-list { display: grid; gap: 12px; }
+.saved-question-card {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 18px; padding: 17px 19px; border: 1px solid var(--border, #e5eaf2);
+  border-radius: 14px; background: var(--surface, #fff);
+  box-shadow: 0 4px 14px rgba(31, 55, 84, .04);
+}
+.saved-question-copy { min-width: 0; flex: 1 1 auto; }
+.saved-question-meta, .saved-question-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; }
+.saved-question-meta { color: var(--muted, #748198); font-size: .7rem; font-weight: 700; letter-spacing: .04em; }
+.saved-question-copy h3 { margin: 7px 0 4px; color: var(--text, #183153); font-size: .96rem; overflow-wrap: anywhere; }
+.saved-question-copy p { margin: 0 0 9px; color: var(--muted, #748198); font-size: .78rem; }
+.saved-question-tag { display: inline-flex; padding: 4px 8px; border-radius: 99px; font-size: .68rem; font-weight: 700; }
+.saved-question-tag.is-bookmarked { color: #8b6412; background: #fff6df; }
+.saved-question-tag.is-review { color: #435f9b; background: #edf3ff; }
+.saved-question-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.saved-question-empty { margin-top: 18px; }
+.question-bookmark-button.is-active { color: #946a12; border-color: #e7c96e; background: #fff8e7; }
+.question-review-button.is-active { color: #365b9b; border-color: #a9c1ed; background: #f0f5ff; }
+.study-card-bookmark-row { display: flex; justify-content: flex-end; margin: 8px 0 12px; }
+.exam-question-flags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.exam-question-jump.is-marked-for-review { position: relative; border-color: #8ca8e4; box-shadow: inset 0 0 0 1px #8ca8e4; background: #eff4ff; }
+.exam-navigation-legend .legend-review { background: #8ca8e4; border: 1px solid #6e8ac5; }
+@media (max-width: 680px) {
+  .saved-question-card { align-items: stretch; flex-direction: column; gap: 12px; }
+  .saved-question-actions { justify-content: flex-start; }
+  .exam-question-flags { display: grid; grid-template-columns: 1fr 1fr; }
+  .exam-question-flags .btn { white-space: normal; }
+}
