@@ -430,3 +430,48 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
 @media(prefers-reduced-motion:reduce){
   .quizgen-set-card,.quizgen-create-button{transition:none}
 }
+
+
+/* Compact card actions and Continue flow */
+.quizgen-card-footer{position:relative;display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:auto;padding-top:13px}
+.quizgen-continue-button{min-width:118px;justify-content:space-between;padding:9px 13px}
+.quizgen-continue-button span{font:500 13px Inter,sans-serif}
+.quizgen-card-menu-wrap{position:relative;flex:none}
+.quizgen-more-button{width:34px;height:34px;border:1px solid #e8edf4;border-radius:9px;background:#fff;color:#7c8da0;font:700 20px Inter,sans-serif;line-height:1}
+.quizgen-more-button:hover,.quizgen-more-button[aria-expanded=true]{background:#f3f7fb;border-color:#d7e4f0;color:#3c78ac}
+.quizgen-card-menu{position:absolute;right:0;bottom:calc(100% + 7px);z-index:15;width:174px;padding:6px;border:1px solid #e6edf4;border-radius:11px;background:#fff;box-shadow:0 13px 30px #233b571c}
+.quizgen-card-menu button{width:100%;display:flex;align-items:center;gap:9px;padding:9px 10px;border:0;border-radius:8px;background:#fff;color:#526980;text-align:left;font:500 10px 'IBM Plex Sans Thai',sans-serif;cursor:pointer}
+.quizgen-card-menu button:hover{background:#f4f8fc;color:#2f6fa7}
+.quizgen-card-menu button span{width:17px;text-align:center;font-size:13px}
+.quizgen-card-menu button.is-danger{color:#b95b5b}
+.quizgen-card-menu button.is-danger:hover{background:#fff3f2;color:#b33d42}
+.quizgen-launch-backdrop{z-index:110}
+.quizgen-launch-modal{width:min(100%,520px);padding:22px;border:1px solid #e3ebf3;border-radius:19px;background:#fff;box-shadow:0 28px 80px #071a2e55}
+.quizgen-launch-head{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;margin-bottom:18px}
+.quizgen-launch-head h2{margin:0;color:#263f5d;font-size:18px;line-height:1.4}
+.quizgen-launch-head p{margin:5px 0 0;color:#8798aa;font-size:10px}
+.quizgen-launch-head .quizgen-modal-kicker{margin:0 0 5px;font-size:8px}
+.quizgen-launch-options{display:grid;gap:10px}
+.quizgen-launch-option{width:100%;display:flex;align-items:center;gap:12px;padding:13px;border:1px solid #e5ecf3;border-radius:12px;background:#fff;text-align:left;cursor:pointer;transition:.16s}
+.quizgen-launch-option:hover{border-color:#b9d4ea;background:#fafdff}
+.quizgen-launch-option-icon{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:12px;font-size:19px}
+.launch-practice{background:#edf5ff;color:#4688c1}
+.launch-timed{background:#f2efff;color:#846fc4}
+.quizgen-launch-option>span:nth-child(2){display:grid;gap:4px;flex:1;min-width:0}
+.quizgen-launch-option b{font-size:11px;color:#39536f}
+.quizgen-launch-option small{font-size:9px;color:#8b9bad;line-height:1.55}
+.quizgen-launch-option>i{font-style:normal;font-size:17px;color:#a0b2c4}
+.quizgen-launch-option.timed-option{flex-wrap:wrap;cursor:default}
+.quizgen-launch-option.timed-option:hover{background:#fff}
+.quizgen-launch-time-copy{flex:1 1 180px!important}
+.quizgen-launch-duration{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding-top:5px;color:#71859a;font-size:9px}
+.quizgen-launch-duration select{min-width:135px;border:1px solid #dfe7ef;border-radius:8px;background:#fbfcfe;padding:8px 10px;color:#3e5874;font:500 10px 'IBM Plex Sans Thai',sans-serif}
+.quizgen-launch-option.timed-option>.btn{margin-left:auto}
+.quizgen-launch-footnote{margin:13px 2px 0;color:#96a3b1;font-size:9px;line-height:1.6}
+@media(max-width:600px){
+  .quizgen-launch-backdrop{padding:10px;align-items:flex-end}
+  .quizgen-launch-modal{width:100%;padding:17px;border-radius:17px 17px 12px 12px}
+  .quizgen-launch-head h2{font-size:15px}
+  .quizgen-launch-option{padding:11px}
+  .quizgen-card-menu{width:162px}
+}
