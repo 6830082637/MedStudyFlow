@@ -1444,7 +1444,7 @@
     if (reason === 'time-up') toast('หมดเวลาแล้ว ระบบส่งข้อสอบและบันทึกคะแนนให้อัตโนมัติ');
   }
 
-    function submitExamAnswer(formData) {
+  function submitExamAnswer(formData) {
     const session = activeExamSession;
     if (!session || session.mode === 'timed' || session.finished) return;
     const index = session.index;
@@ -1458,7 +1458,7 @@
     render();
   }
 
-    function handleStudyMatching(action, cardId) {
+  function handleStudyMatching(action, cardId) {
     const session = activeStudySession;
     if (!session || session.mode !== 'matching' || session.matchedIds.includes(cardId)) return;
     if (action === 'study-match-term') session.selectedTermId = cardId;
