@@ -452,6 +452,7 @@
   const toRows = SyncCore.toRows;
   const parseJsonArray = SyncCore.parseJsonArray;
   const fromRows = SyncCore.fromRows;
+  const CLOUD_PAGE_SIZE = 500;
   async function readCloud() {
     const result = {};
     for (const table of TABLES) {
