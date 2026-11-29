@@ -26,7 +26,7 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     }
 
     const ownerId = '20000000-0000-4000-8000-000000000002';
-    const tables = ['subjects', 'tasks', 'questions', 'attempts'];
+    const tables = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'];
     const database = Object.fromEntries(tables.map((table) => [
       table,
       Array.isArray(initialRemote?.[table]) ? initialRemote[table].map((row) => ({ ...row })) : []
@@ -444,6 +444,14 @@ test('a fresh device loads Flashcards and exam history from Cloud after sign-in'
       total: 1,
       percent: 100,
       details: JSON.stringify([{ questionSnapshot: { prompt: 'Cloud question' }, selected: 0, correct: true, answered: true, sessionMeta: { mode: 'practice', elapsedSeconds: 12 } }])
+    }],
+    bookmarks: [{
+      id: '10000000-0000-4000-8000-000000000011',
+      user_id: '20000000-0000-4000-8000-000000000002',
+      created_at: '2026-11-29T06:10:00.000Z',
+      updated_at: '2026-11-29T06:10:00.000Z',
+      is_bookmarked: true,
+      marked_for_review: true
     }]
   };
   await installMockSupabase(page, { remoteRows });
@@ -458,6 +466,10 @@ test('a fresh device loads Flashcards and exam history from Cloud after sign-in'
   await expect(page.locator('.quizgen-flashcard-card')).toContainText('Cloud Flashcards');
   await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
   await expect(page.locator('.exam-history-row')).toContainText('Cloud exam history');
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+  const cloudSavedItem = page.locator('.saved-question-card').filter({ hasText: 'Target cell' });
+  await expect(cloudSavedItem).toContainText('Bookmark');
+  await expect(cloudSavedItem).toContainText('ต้องทบทวน');
 });
 
 test('exiting an unfinished Practice Exam returns to QuizGen library and keeps the draft resumable', async ({ page }) => {
@@ -575,4 +587,80 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
   expect(savedDraft).toBeNull();
   await expect(page.locator('.quizgen-library')).toBeVisible();
   await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Draft Center Discard');
+});
+
+
+test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({ page }) => {
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      {
+        id: '10000000-0000-4000-8000-000000000031',
+        subjectId: '',
+        topic: '__MSF_SET__|bookmark-set|Saved%20RBC%20Cards',
+        prompt: 'What is a target cell?',
+        options: [],
+        answer: 0,
+        explanation: 'A red cell with a central bullseye appearance.',
+        createdAt: 1795000000000
+      },
+      {
+        id: '10000000-0000-4000-8000-000000000032',
+        subjectId: '',
+        topic: '__MSF_EXAM__|bookmark-exam|RBC%20Exam|MCQ',
+        prompt: 'Which cell produces antibodies?',
+        options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+        answer: 1,
+        explanation: 'Plasma cells produce antibodies.',
+        createdAt: 1795000000001
+      }
+    ],
+    attempts: [],
+    bookmarks: []
+  };
+  await installMockSupabase(page, { localState });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  await page.locator('#cloudClose').click();
+
+  await openQuizGen(page);
+  const flashcardSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Saved RBC Cards' });
+  await flashcardSet.locator('[data-action="study-set-start"]').click();
+  await expect(page.locator('.study-flashcard-wrap')).toBeVisible();
+  await page.locator('[data-action="question-bookmark-toggle"]').click();
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toContainText('บันทึกแล้ว');
+  await page.locator('[data-action="study-session-exit"]').click();
+
+  const examSet = page.locator('.quizgen-exam-card').filter({ hasText: 'RBC Exam' });
+  await examSet.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await expect(page.locator('.exam-single-question')).toContainText('Which cell produces antibodies?');
+  await page.locator('[data-action="exam-question-review-toggle"]').click();
+  await expect(page.locator('.exam-question-jump.is-marked-for-review')).toBeVisible();
+  await page.locator('[data-action="question-bookmark-toggle"]').click();
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toContainText('Bookmark แล้ว');
+
+  await page.waitForTimeout(1600);
+  const cloudBookmarks = await page.evaluate(() => window.__MSF_E2E_CLOUD__.bookmarks);
+  expect(cloudBookmarks).toHaveLength(2);
+  expect(cloudBookmarks.every((row) => row.user_id === '20000000-0000-4000-8000-000000000002')).toBeTruthy();
+  const examBookmark = cloudBookmarks.find((row) => row.id === '10000000-0000-4000-8000-000000000032');
+  expect(examBookmark.is_bookmarked).toBeTruthy();
+  expect(examBookmark.marked_for_review).toBeTruthy();
+
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+  await expect(page.locator('.saved-question-card')).toHaveCount(2);
+  const savedExam = page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' });
+  await expect(savedExam).toContainText('Bookmark');
+  await expect(savedExam).toContainText('ต้องทบทวน');
+  await savedExam.locator('[data-action="saved-question-open"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
+  await expect(page.locator('.exam-single-question')).toContainText('Which cell produces antibodies?');
 });
