@@ -19,7 +19,7 @@
 
 - Dashboard: ภาพรวมรายวิชา งานที่ยังไม่เสร็จ และผลการทำ Quiz
 - Learning Analytics: ดูแนวโน้มคะแนน คะแนนเฉลี่ย/สูงสุด ความแม่นยำรายวิชา และหัวข้อที่ควรทบทวนจากประวัติการทำ Quiz
-- ประวัติการสอบ: ดูคะแนนย้อนหลัง เวลา โหมดสอบ จำนวนข้อถูก/ผิด/ไม่ตอบ และเปิดตรวจโจทย์ คำตอบที่เลือก เฉลย และคำอธิบายของผลสอบที่บันทึกแบบละเอียด
+- QuizGen: รวมคลัง Flashcards, ชุดข้อสอบ และแท็บประวัติการสอบไว้ในหน้าเดียว สามารถดูคะแนนย้อนหลัง เวลา โหมดสอบ จำนวนข้อถูก/ผิด/ไม่ตอบ และเปิดตรวจโจทย์ คำตอบที่เลือก เฉลย และคำอธิบายของผลสอบที่บันทึกแบบละเอียด
 - คำแนะนำการเรียน: จัดลำดับงานตามกำหนดส่ง พร้อมแนะนำหัวข้อที่ควรทบทวนและข้อสอบที่ยังไม่เคยฝึกจากข้อมูล Quiz
 - StudyFlow: เพิ่ม แก้ไข และลบรายวิชา เพิ่มงาน/กำหนดส่ง และติดตามสถานะงาน
 - LabMate: คำนวณ C1V1=C2V2, Molarity, CFU/mL, Serial dilution, Hemoglobin, Absolute WBC Differential และ Phagocytic Activity พร้อมแสดงวิธีคำนวณ
@@ -72,7 +72,7 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 - **โหมดสอบจับเวลา**: เลือกเวลาแบบสำเร็จรูปหรือกำหนดเอง 1–180 นาที ทำทีละข้อ ย้อนกลับไปแก้คำตอบได้ และระบบจะไม่เปิดเผยคะแนนหรือเฉลยระหว่างทำ
 - แถบความคืบหน้าและปุ่มหมายเลขข้อช่วยให้เห็นว่าตอบข้อใดแล้ว และกระโดดไปยังข้อที่ต้องการได้
 - เมื่อส่งข้อสอบหรือหมดเวลา ระบบสรุปเวลาที่ใช้ จำนวนข้อถูก/ผิด/ไม่ตอบ และคะแนน โดยซ่อนเฉลยไว้ก่อน ผู้ใช้กดเปิดหรือซ่อนเฉลยและคำตอบได้
-- ผลสอบใหม่จะเก็บสำเนาโจทย์ คำตอบที่เลือก เฉลย คำอธิบาย และข้อมูลเวลา เพื่อเปิดตรวจสอบย้อนหลังได้จากเมนู **ประวัติการสอบ**
+- ผลสอบใหม่จะเก็บสำเนาโจทย์ คำตอบที่เลือก เฉลย คำอธิบาย และข้อมูลเวลา เพื่อเปิดตรวจสอบย้อนหลังได้จากแท็บ **ประวัติการสอบ** ภายใน QuizGen
 - หากปิดหน้าเว็บหรือออกจากข้อสอบที่ยังไม่เสร็จ ระบบบันทึกความคืบหน้าอัตโนมัติใน Local Storage และสามารถกลับมาทำต่อบนเบราว์เซอร์/อุปกรณ์เดิมได้ สำหรับข้อสอบจับเวลา เวลายังคงเดินตามกำหนดเวลาจริง
 - ร่างข้อสอบที่ยังทำไม่เสร็จเก็บอยู่ในอุปกรณ์นี้ ยังไม่ซิงก์ขึ้น Cloud; เมื่อส่งข้อสอบแล้ว ผลสอบและรายละเอียดจะซิงก์ผ่าน attempts ได้ตามการตั้งค่า Cloud Sync
 - ผลสอบเก่าก่อนเพิ่มระบบนี้ยังดูคะแนนย้อนหลังได้ แต่ไม่มีสำเนาโจทย์และคำตอบที่เลือกสำหรับเปิดดูเฉลยย้อนหลัง
@@ -113,13 +113,16 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 - Use the Cloud button to create an account or sign in. The signed-in user can sync subjects, tasks, questions, and quiz attempts.
 - Before first cloud loading, the app saves a copy of local data in browser storage. The first sign-in asks whether to merge local records into the cloud.
 - Local edits are synced automatically after a short delay. Open the Cloud dialog and press Sync to fetch the latest data from another device.
-- This initial version uses last-write-wins if the same record is edited on two devices at almost the same time. Avoid editing the same item simultaneously on multiple devices.
+- Before writing, Cloud Sync compares the last common snapshot, this device, and Cloud. Changes to different records are merged automatically; when the same record was changed on both sides, the app pauses and asks which version to keep for each conflict. Deletion-versus-edit conflicts are also surfaced.
+- A local safety backup is saved before sync when the local snapshot changes. Use **กู้คืนข้อมูลสำรอง** in the Cloud dialog to merge the latest backup back into the workspace; the conflict check still runs before data is uploaded.
+- Conflict handling is best-effort optimistic detection; avoid editing the exact same record on both devices at precisely the same instant while a sync request is already in flight.
 - Before testing sign-up, set Supabase Authentication > URL Configuration: Site URL to `https://medstudyflow.vercel.app` and add Redirect URLs `https://medstudyflow.vercel.app/**` and `http://localhost:8080/**`. The sign-up flow redirects back to the current site origin.
 - Email confirmation may be required after account creation, depending on Supabase Auth settings.
 
 
-## QuizGen: คลังการเรียนแบบ Library
-- หน้า QuizGen แสดงเฉพาะชุด Flashcards และชุดข้อสอบที่สร้างไว้เป็นการ์ดแยกประเภท
+## QuizGen: คลังการเรียนและประวัติการสอบ
+- หน้า QuizGen มีแท็บ **คลังการเรียน** และ **ประวัติการสอบ**; ประวัติถูกย้ายเข้ามาอยู่ใน QuizGen ไม่ใช่เมนู Sidebar แยก
+- หน้า Library แสดงชุด Flashcards และชุดข้อสอบที่สร้างไว้เป็นการ์ดแยกประเภท
 - ใช้ช่องค้นหาเพื่อค้นหาชื่อชุด รายวิชา หรือข้อความในเนื้อหา และใช้ตัวกรองทั้งหมด / Flashcards / ข้อสอบ
 - กดปุ่ม + สร้าง เพื่อเลือกสร้าง Flashcards หรือชุดข้อสอบ หน้าต่างสร้างจะเปิดเป็น popup โดยเก็บตัวนำเข้าและตัวตรวจสอบตัวอย่างเดิมไว้
 - การ์ด Flashcards เปิดทบทวนหรือแก้ไขได้ ส่วนการ์ดข้อสอบเริ่มโหมดฝึกหรือเลือกเวลาสำหรับโหมดสอบจับเวลาได้
