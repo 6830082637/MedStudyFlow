@@ -78,7 +78,7 @@
 - หลังส่งข้อสอบ แสดงคะแนน เวลาที่ใช้ จำนวนข้อถูก/ผิด/ไม่ตอบ และซ่อนเฉลยไว้จนกว่าผู้ใช้เลือกเปิดดู
 - ประวัติ attempts ของข้อสอบใหม่เก็บสำเนาโจทย์ คำตอบที่เลือก เฉลย คำอธิบาย และ metadata ของ session ไว้ในฟิลด์ details เพื่อเปิดดูย้อนหลังและซิงก์ผ่านตารางเดิมได้โดยไม่ต้อง migration
 - บันทึกร่างข้อสอบที่ยังไม่เสร็จใน Local Storage อัตโนมัติ และกู้คืนหลังรีโหลด/ปิดหน้าเว็บบนเบราว์เซอร์เดิม; ร่างที่ยังไม่เสร็จยังไม่ซิงก์ขึ้น Cloud
-- เก็บข้อมูลในตาราง questions เดิมผ่าน topic marker และ options JSON โดยไม่ต้อง migration หรือเปลี่ยนโครงสร้าง Supabase; คลังข้อสอบและ PDF-to-Quiz เดิมยังคงอยู่ในส่วนพับเก็บ
+- เก็บข้อมูลในตาราง questions เดิมผ่าน topic marker และ options JSONB array; options รองรับจำนวนตัวเลือกหลายรูปแบบและ metadata object สำหรับ Spaced Repetition โดย schema ต้องใช้ JSONB ไม่ใช่ text[] แบบจำกัด 4 ค่า; คลังข้อสอบและ PDF-to-Quiz เดิมยังคงอยู่ในส่วนพับเก็บ
 
 ### Legacy QuizGen (คลังเดิม)
 - เก็บข้อสอบปรนัย 4 ตัวเลือกเดิมไว้เพื่อให้ประวัติและข้อสอบเดิมยังใช้งานได้ โดยเปิดจากส่วนพับเก็บในหน้า QuizGen
@@ -127,7 +127,7 @@
 
 - Subject: id, name, code, description, createdAt
 - Task: id, title, subjectId, due, kind, notes, done, createdAt
-- Question: id, subjectId, topic, prompt, options[4], answer, explanation, createdAt
+- Question: id, subjectId, topic, prompt, options[] (JSONB array; supports variable-length values and metadata objects), answer, explanation, createdAt
 - Attempt: id, title, subject, score, total, percent, createdAt, details[]
 
 ## 6. Non-functional requirements
@@ -147,9 +147,10 @@
 | 3 | Calendar & Study Reminders | เสร็จแล้ว |
 | 4 | End-to-End Testing | เสร็จแล้ว |
 | 5 | Spaced Repetition | เสร็จแล้ว |
-| 6 | Advanced Learning Analytics | กำลังพัฒนา |
+| 6 | Advanced Learning Analytics | เสร็จแล้ว |
+| 7 | Supabase Schema Alignment & Cloud Sync Repair | เสร็จแล้ว |
 
-E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ได้โดยไม่เปลี่ยนข้อมูลจริง ส่วนการทดสอบฐานข้อมูลจริงและสองอุปกรณ์จะทำหลังยืนยันตัวเชื่อมต่อ Supabase.
+E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ได้โดยไม่เปลี่ยนข้อมูลจริง; ตรวจฐานข้อมูลจริงแล้วและแก้ questions.options ให้เป็น JSONB array พร้อมปรับสิทธิ์ helper function และเพิ่ม index ที่ขาดแล้ว
 
 
 ## 8. Acceptance checklist for the first prototype
