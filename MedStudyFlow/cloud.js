@@ -55,6 +55,7 @@
         <small>บัญชีนี้จะเข้าถึงได้เฉพาะข้อมูลที่เป็นของบัญชีเดียวกัน</small>
         <div class="cloud-session-actions">
           <button type="button" class="btn btn-primary" id="cloudSyncNow">ซิงก์ข้อมูลตอนนี้</button>
+          <button type="button" class="btn btn-outline" id="cloudRestoreBackup">กู้คืนข้อมูลสำรอง</button>
           <button type="button" class="btn btn-outline" id="cloudLogout">ออกจากระบบ</button>
         </div>
         <div class="cloud-status-line" id="cloudStatusLine">กำลังตรวจสอบสถานะ...</div>
@@ -85,6 +86,10 @@
   }
   function refreshModal() {
     const signedIn = Boolean(session);
+    const restoreButton = $('#cloudRestoreBackup');
+    const safetyBackup = signedIn ? readSafetyBackup(session.user.id) : null;
+    restoreButton.disabled = !safetyBackup;
+    restoreButton.title = safetyBackup ? 'สำรองล่าสุด ' + new Date(safetyBackup.savedAt).toLocaleString('th-TH') : 'ยังไม่มีข้อมูลสำรองอัตโนมัติ';
     authForm.hidden = signedIn;
     sessionPanel.hidden = !signedIn;
     conflictPanel.hidden = !signedIn || !pendingConflictResolution;
@@ -98,6 +103,26 @@
   }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ' };
+  function readSafetyBackup(userId) {
+    try {
+      const record = JSON.parse(localStorage.getItem('medstudyflow-cloud-safety-backup-' + userId) || 'null');
+      if (record && record.state && typeof record.state === 'object' && record.savedAt) return record;
+    } catch (error) { console.warn('Could not read automatic cloud backup:', error); }
+    return null;
+  }
+  function saveSafetyBackup(userId, source, reason) {
+    if (!userId || !source) return null;
+    try {
+      const existing = readSafetyBackup(userId);
+      if (existing && stable(existing.state) === stable(source)) return existing;
+      const record = { savedAt: new Date().toISOString(), reason: String(reason || 'ก่อนซิงก์ข้อมูล'), counts: getStateCounts(source), state: clone(source) };
+      localStorage.setItem('medstudyflow-cloud-safety-backup-' + userId, JSON.stringify(record));
+      return record;
+    } catch (error) {
+      console.warn('Could not save automatic cloud backup:', error);
+      return null;
+    }
+  }
   function getStateCounts(source) {
     return TABLES.reduce((counts, table) => {
       counts[table] = Array.isArray(source?.[table]) ? source[table].length : 0;
@@ -237,6 +262,19 @@
       .filter(Boolean).join(' · ');
   }
 
+  function conflictRecordPreview(table, item) {
+    if (!item) return 'รายการถูกลบ';
+    const fields = table === 'subjects'
+      ? [['ชื่อวิชา', item.name], ['รหัส', item.code], ['รายละเอียด', item.description]]
+      : table === 'tasks'
+        ? [['งาน', item.title], ['กำหนดส่ง', item.due], ['ประเภท', item.kind], ['หมายเหตุ', item.notes], ['สถานะ', item.done ? 'เสร็จแล้ว' : 'ยังไม่เสร็จ']]
+        : table === 'questions'
+          ? [['โจทย์/บัตร', item.prompt], ['หัวข้อ', item.topic], ['เฉลย', Array.isArray(item.options) ? item.options.join(' / ') : item.answer], ['คำอธิบาย', item.explanation]]
+          : [['ผลสอบ', item.title], ['รายวิชา', item.subject], ['คะแนน', String(item.score || 0) + '/' + String(item.total || 0)], ['เปอร์เซ็นต์', String(item.percent || 0) + '%']];
+    return fields.filter(([, value]) => value !== undefined && value !== null && String(value) !== '')
+      .map(([label, value]) => label + ': ' + String(value).slice(0, 70)).join(' · ').slice(0, 260) || conflictRecordLabel(table, item);
+  }
+
   function renderConflictPanel() {
     if (!pendingConflictResolution) {
       conflictPanel.hidden = true;
@@ -250,8 +288,8 @@
         escapeConflictHtml(label + ' · ' + conflictRecordLabel(conflict.table, conflict.local || conflict.remote || conflict.base)) +
         '</b><small>มีการแก้ไขรายการเดียวกันจากทั้งสองฝั่ง</small></div>' +
         '<div class="cloud-conflict-values"><div><span>เครื่องนี้</span><p>' +
-        escapeConflictHtml(conflictRecordLabel(conflict.table, conflict.local)) + '</p></div><div><span>Cloud</span><p>' +
-        escapeConflictHtml(conflictRecordLabel(conflict.table, conflict.remote)) + '</p></div></div>' +
+        escapeConflictHtml(conflictRecordPreview(conflict.table, conflict.local)) + '</p></div><div><span>Cloud</span><p>' +
+        escapeConflictHtml(conflictRecordPreview(conflict.table, conflict.remote)) + '</p></div></div>' +
         '<label class="cloud-conflict-choice">เลือกข้อมูลที่จะเก็บไว้<select data-conflict-index="' + index + '">' +
         '<option value="cloud" selected>ใช้เวอร์ชันจาก Cloud</option><option value="local">ใช้เวอร์ชันจากเครื่องนี้</option></select></label></article>';
     }).join('');
@@ -409,8 +447,10 @@
         const localAtSyncStart = normalizeIds(bridge.getState());
         if (stable(localAtSyncStart) !== stable(bridge.getState())) bridge.replaceState(localAtSyncStart);
         const remoteBeforeWrite = await readCloud();
+        saveSafetyBackup(session.user.id, localAtSyncStart, 'ก่อนซิงก์ข้อมูล');
         const conflicts = findSyncConflicts(baseForCompare, localAtSyncStart, remoteBeforeWrite);
         if (conflicts.length) {
+          saveSafetyBackup(session.user.id, localAtSyncStart, 'ก่อนจัดการข้อมูลที่แก้ไขชนกัน');
           pendingConflictResolution = {
             base: baseForCompare,
             local: clone(localAtSyncStart),
@@ -626,6 +666,19 @@
   $('#cloudClose').addEventListener('click', () => { modal.hidden = true; });
   modal.addEventListener('click', (event) => { if (event.target === modal) modal.hidden = true; });
   $('#cloudSyncNow').addEventListener('click', () => syncNow(true));
+  $('#cloudRestoreBackup').addEventListener('click', async () => {
+    if (!session) return;
+    const backup = readSafetyBackup(session.user.id);
+    if (!backup) { showMessage('ยังไม่มีข้อมูลสำรองอัตโนมัติ', true); refreshModal(); return; }
+    const dateLabel = new Date(backup.savedAt).toLocaleString('th-TH');
+    if (!window.confirm('ต้องการเรียกคืนข้อมูลสำรองจาก ' + dateLabel + ' หรือไม่? ข้อมูลสำรองจะถูกรวมกับข้อมูลปัจจุบัน และระบบจะตรวจรายการที่อาจชนกันก่อนซิงก์')) return;
+    bridge.replaceState(mergeStates(bridge.getState(), backup.state));
+    syncPaused = false;
+    lastStatusText = 'เรียกคืนข้อมูลสำรองในเครื่องแล้ว · กำลังตรวจสอบก่อนซิงก์';
+    refreshModal();
+    showMessage(lastStatusText);
+    await syncNow(true);
+  });
   $('#cloudLogout').addEventListener('click', async () => {
     try {
       if (session) localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(bridge.getState()));
