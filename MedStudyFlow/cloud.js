@@ -3,6 +3,11 @@
   'use strict';
   const config = window.MEDSTUDYFLOW_SUPABASE_CONFIG;
   const bridge = window.MedStudyFlowBridge;
+  const SyncCore = window.MedStudyFlowSyncCore;
+  if (!SyncCore) {
+    console.error('Cloud Sync data helpers are not loaded; verify sync-core.js is included before cloud.js.');
+    return;
+  }
   if (!config || !window.supabase?.createClient || !bridge) {
     console.warn('Cloud features unavailable; local workspace remains usable.');
     return;
@@ -301,34 +306,10 @@
     });
     return next;
   }
-  function mergeStates(cloudState, localState) {
-    const result = clone(cloudState || EMPTY);
-    TABLES.forEach((table) => {
-      const map = new Map((result[table] || []).map((item) => [item.id, item]));
-      (localState[table] || []).forEach((item) => map.set(item.id, item));
-      result[table] = [...map.values()];
-    });
-    return result;
-  }
-  function stable(value) {
-    if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
-    if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
-    return JSON.stringify(value);
-  }
-  function canonicalState(value) {
-    const canonical = clone(value || EMPTY);
-    for (const table of TABLES) canonical[table] = (canonical[table] || []).slice().sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
-    return canonical;
-  }
-  function stateFingerprint(value) {
-    const source = stable(canonicalState(value));
-    let hash = 2166136261;
-    for (let index = 0; index < source.length; index++) {
-      hash ^= source.charCodeAt(index);
-      hash = Math.imul(hash, 16777619);
-    }
-    return (hash >>> 0).toString(16).padStart(8, '0') + ':' + source.length;
-  }
+  const mergeStates = SyncCore.mergeStates;
+  const stable = SyncCore.stable;
+  const canonicalState = SyncCore.canonicalState;
+  const stateFingerprint = SyncCore.stateFingerprint;
   function readSavedFingerprint(userId) {
     try { return localStorage.getItem('medstudyflow-cloud-fingerprint-' + userId) || ''; }
     catch (error) { console.warn('Could not read cloud fingerprint:', error); return ''; }
@@ -338,53 +319,8 @@
     catch (error) { console.warn('Could not save cloud fingerprint:', error); }
   }
 
-  function findSyncConflicts(baseState, localState, remoteState) {
-    const conflicts = [];
-    for (const table of TABLES) {
-      const baseMap = byId(baseState?.[table]);
-      const localMap = byId(localState?.[table]);
-      const remoteMap = byId(remoteState?.[table]);
-      const ids = new Set([...baseMap.keys(), ...localMap.keys(), ...remoteMap.keys()]);
-      for (const id of ids) {
-        const baseItem = baseMap.get(id);
-        const localItem = localMap.get(id);
-        const remoteItem = remoteMap.get(id);
-        const localChanged = stable(localItem) !== stable(baseItem);
-        const remoteChanged = stable(remoteItem) !== stable(baseItem);
-        if (localChanged && remoteChanged && stable(localItem) !== stable(remoteItem)) {
-          conflicts.push({ table, id, base: baseItem, local: localItem, remote: remoteItem });
-        }
-      }
-    }
-    return conflicts;
-  }
-
-  function mergeThreeWay(baseState, localState, remoteState, choices = new Map()) {
-    const merged = clone(EMPTY);
-    for (const table of TABLES) {
-      const baseMap = byId(baseState?.[table]);
-      const localMap = byId(localState?.[table]);
-      const remoteMap = byId(remoteState?.[table]);
-      const ids = new Set([...baseMap.keys(), ...localMap.keys(), ...remoteMap.keys()]);
-      for (const id of ids) {
-        const baseItem = baseMap.get(id);
-        const localItem = localMap.get(id);
-        const remoteItem = remoteMap.get(id);
-        const key = table + '::' + id;
-        let selected;
-        if (choices.has(key)) {
-          selected = choices.get(key) === 'local' ? localItem : remoteItem;
-        } else if (stable(localItem) !== stable(baseItem)) {
-          selected = localItem;
-        } else {
-          selected = remoteItem;
-        }
-        if (selected !== undefined) merged[table].push(clone(selected));
-      }
-    }
-    return merged;
-  }
-
+  const findSyncConflicts = SyncCore.findSyncConflicts;
+  const mergeThreeWay = SyncCore.mergeThreeWay;
   function escapeConflictHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (char) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -512,41 +448,10 @@
     return { state: result, hasConcurrentChanges };
   }
 
-  function dateToIso(value) {
-    const date = typeof value === 'number' ? new Date(value) : new Date(value || Date.now());
-    return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
-  }
-  function toRows(table, items, userId) {
-    return items.map((item) => {
-      const base = { id: item.id, user_id: userId, created_at: dateToIso(item.createdAt) };
-      if (table === 'subjects') return { ...base, name: String(item.name || ''), code: String(item.code || ''), description: String(item.description || '') };
-      if (table === 'tasks') return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done) };
-      if (table === 'questions') return { ...base, subject_id: item.subjectId || null, topic: String(item.topic || ''), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
-      return { ...base, title: String(item.title || 'แบบทดสอบ'), subject: String(item.subject || 'ทุกวิชา'), score: Number(item.score || 0), total: Number(item.total || 0), percent: Number(item.percent || 0), details: Array.isArray(item.details) ? item.details : [] };
-    });
-  }
-  function parseJsonArray(value, fieldName) {
-    if (Array.isArray(value)) return value;
-    if (typeof value === 'string' && value.trim()) {
-      try {
-        const parsed = JSON.parse(value);
-        if (Array.isArray(parsed)) return parsed;
-      } catch (error) {
-        console.warn('Could not parse JSON array from Cloud field ' + fieldName, error);
-      }
-    }
-    return [];
-  }
-  function fromRows(table, rows) {
-    return rows.map((row) => {
-      const base = { id: row.id, createdAt: Date.parse(row.created_at) || Date.now() };
-      if (table === 'subjects') return { ...base, name: row.name, code: row.code || '', description: row.description || '' };
-      if (table === 'tasks') return { ...base, title: row.title, subjectId: row.subject_id || '', due: row.due || '', kind: row.kind || 'อื่น ๆ', notes: row.notes || '', done: Boolean(row.done) };
-      if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic || '', prompt: row.prompt || '', options: parseJsonArray(row.options, 'questions.options'), answer: Number(row.answer || 0), explanation: row.explanation || '' };
-      return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: parseJsonArray(row.details, 'attempts.details') };
-    });
-  }
-  const CLOUD_PAGE_SIZE = 500;
+  const dateToIso = SyncCore.dateToIso;
+  const toRows = SyncCore.toRows;
+  const parseJsonArray = SyncCore.parseJsonArray;
+  const fromRows = SyncCore.fromRows;
   async function readCloud() {
     const result = {};
     for (const table of TABLES) {
@@ -583,7 +488,7 @@
     }
     return result;
   }
-  const byId = (items) => new Map((items || []).map((item) => [item.id, item]));
+  const byId = SyncCore.byId;
   async function applyChanges(currentState) {
     const previous = baseline || clone(EMPTY);
     const current = normalizeIds(currentState);
