@@ -436,7 +436,7 @@
           .range(offset, offset + CLOUD_PAGE_SIZE - 1);
         if (error) throw new Error('อ่าน ' + table + ' ไม่สำเร็จ (หน้า ' + (pageNumber + 1) + '): ' + error.message);
         const rows = Array.isArray(data) ? data : [];
-        if (Number.isFinite(Number(count))) expectedCount = Number(count);
+        if (typeof count === 'number' && Number.isFinite(count)) expectedCount = count;
         allRows.push(...rows);
         offset += rows.length;
         pageNumber += 1;
@@ -558,7 +558,6 @@
 
       localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
       const syncRecord = { syncedAt: new Date().toISOString(), counts: getStateCounts(baseline || EMPTY) };
-      saveFingerprint(session.user.id, bridge.getState());
       const verificationCounts = getStateCounts(baseline || EMPTY);
       const submittedCounts = getStateCounts(bridge.getState());
       for (const table of TABLES) {
@@ -566,6 +565,7 @@
           throw new Error('ตรวจสอบจำนวน ' + COUNT_LABELS[table] + ' หลังซิงก์ไม่ผ่าน: ในเครื่อง ' + submittedCounts[table] + ' รายการ แต่ Cloud อ่านกลับได้ ' + verificationCounts[table] + ' รายการ');
         }
       }
+      saveFingerprint(session.user.id, bridge.getState());
       try {
         localStorage.setItem('medstudyflow-cloud-last-sync-' + session.user.id, JSON.stringify(syncRecord));
       } catch (storageError) {
@@ -745,7 +745,7 @@
       } else {
         const previousSync = readSavedSyncRecord(userId);
         lastStatusText = previousSync
-          ? formatSyncRecord(previousSync)
+          ? formatSyncRecord(previousSync) + ' · Cloud ปัจจุบัน: ' + formatCounts(getStateCounts(cloudState))
           : 'เชื่อมต่อ Cloud แล้ว · อ่านข้อมูลได้: ' + formatCounts(getStateCounts(cloudState));
       }
       statusLine.textContent = lastStatusText;
