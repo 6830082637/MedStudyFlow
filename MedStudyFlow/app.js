@@ -26,7 +26,6 @@
   let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let calendarSelectedDate = todayISO();
   let serviceWorkerRegistration = null;
-  let dueReminderInterval = null;
   let dueReminderSending = false;
   let quizGenCreateType = '';
   let quizGenCreateMenuOpen = false;
