@@ -23,6 +23,7 @@
   let syncing = false;
   let queued = false;
   let syncTimer = null;
+  let pendingConflictResolution = null;
 
   const accountButton = document.createElement('button');
   accountButton.type = 'button';
@@ -58,6 +59,7 @@
         </div>
         <div class="cloud-status-line" id="cloudStatusLine">กำลังตรวจสอบสถานะ...</div>
       </div>
+      <div class="cloud-conflict-panel" id="cloudConflictPanel" hidden></div>
       <div class="cloud-message" id="cloudMessage" role="status"></div>
     </section>`;
   document.body.appendChild(modal);
@@ -67,6 +69,7 @@
   const authForm = $('#cloudAuthForm');
   const sessionPanel = $('#cloudSession');
   const statusLine = $('#cloudStatusLine');
+  const conflictPanel = $('#cloudConflictPanel');
 
   function showMessage(text, isError = false) {
     message.textContent = text;
@@ -77,12 +80,14 @@
     modal.hidden = false;
     hideMessage();
     refreshModal();
+    if (pendingConflictResolution) renderConflictPanel();
     if (!session) $('#cloudEmail').focus();
   }
   function refreshModal() {
     const signedIn = Boolean(session);
     authForm.hidden = signedIn;
     sessionPanel.hidden = !signedIn;
+    conflictPanel.hidden = !signedIn || !pendingConflictResolution;
     if (signedIn) {
       $('#cloudUserEmail').textContent = session.user.email || 'เข้าสู่ระบบแล้ว';
       statusLine.textContent = syncing ? 'สถานะ: กำลังซิงก์ข้อมูล...' : lastStatusText;
@@ -164,6 +169,136 @@
     if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
     return JSON.stringify(value);
   }
+
+  function findSyncConflicts(baseState, localState, remoteState) {
+    const conflicts = [];
+    for (const table of TABLES) {
+      const baseMap = byId(baseState?.[table]);
+      const localMap = byId(localState?.[table]);
+      const remoteMap = byId(remoteState?.[table]);
+      const ids = new Set([...baseMap.keys(), ...localMap.keys(), ...remoteMap.keys()]);
+      for (const id of ids) {
+        const baseItem = baseMap.get(id);
+        const localItem = localMap.get(id);
+        const remoteItem = remoteMap.get(id);
+        const localChanged = stable(localItem) !== stable(baseItem);
+        const remoteChanged = stable(remoteItem) !== stable(baseItem);
+        if (localChanged && remoteChanged && stable(localItem) !== stable(remoteItem)) {
+          conflicts.push({ table, id, base: baseItem, local: localItem, remote: remoteItem });
+        }
+      }
+    }
+    return conflicts;
+  }
+
+  function mergeThreeWay(baseState, localState, remoteState, choices = new Map()) {
+    const merged = clone(EMPTY);
+    for (const table of TABLES) {
+      const baseMap = byId(baseState?.[table]);
+      const localMap = byId(localState?.[table]);
+      const remoteMap = byId(remoteState?.[table]);
+      const ids = new Set([...baseMap.keys(), ...localMap.keys(), ...remoteMap.keys()]);
+      for (const id of ids) {
+        const baseItem = baseMap.get(id);
+        const localItem = localMap.get(id);
+        const remoteItem = remoteMap.get(id);
+        const key = table + '::' + id;
+        let selected;
+        if (choices.has(key)) {
+          selected = choices.get(key) === 'local' ? localItem : remoteItem;
+        } else if (stable(localItem) !== stable(baseItem)) {
+          selected = localItem;
+        } else {
+          selected = remoteItem;
+        }
+        if (selected !== undefined) merged[table].push(clone(selected));
+      }
+    }
+    return merged;
+  }
+
+  function escapeConflictHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[char]));
+  }
+
+  function conflictRecordLabel(table, item) {
+    if (!item) return 'รายการถูกลบ';
+    const primary = table === 'subjects' ? item.name
+      : table === 'tasks' ? item.title
+      : table === 'questions' ? item.prompt
+      : item.title;
+    const secondary = table === 'subjects' ? item.code
+      : table === 'tasks' ? item.kind
+      : table === 'questions' ? item.topic
+      : item.subject;
+    return [String(primary || 'รายการไม่มีชื่อ').slice(0, 100), String(secondary || '').slice(0, 60)]
+      .filter(Boolean).join(' · ');
+  }
+
+  function renderConflictPanel() {
+    if (!pendingConflictResolution) {
+      conflictPanel.hidden = true;
+      conflictPanel.innerHTML = '';
+      return;
+    }
+    const tableLabels = { subjects: 'รายวิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ประวัติการสอบ' };
+    const entries = pendingConflictResolution.conflicts.map((conflict, index) => {
+      const label = tableLabels[conflict.table] || conflict.table;
+      return '<article class="cloud-conflict-item"><div class="cloud-conflict-item-head"><b>' +
+        escapeConflictHtml(label + ' · ' + conflictRecordLabel(conflict.table, conflict.local || conflict.remote || conflict.base)) +
+        '</b><small>มีการแก้ไขรายการเดียวกันจากทั้งสองฝั่ง</small></div>' +
+        '<div class="cloud-conflict-values"><div><span>เครื่องนี้</span><p>' +
+        escapeConflictHtml(conflictRecordLabel(conflict.table, conflict.local)) + '</p></div><div><span>Cloud</span><p>' +
+        escapeConflictHtml(conflictRecordLabel(conflict.table, conflict.remote)) + '</p></div></div>' +
+        '<label class="cloud-conflict-choice">เลือกข้อมูลที่จะเก็บไว้<select data-conflict-index="' + index + '">' +
+        '<option value="cloud" selected>ใช้เวอร์ชันจาก Cloud</option><option value="local">ใช้เวอร์ชันจากเครื่องนี้</option></select></label></article>';
+    }).join('');
+    conflictPanel.hidden = false;
+    conflictPanel.innerHTML = '<div class="cloud-conflict-head"><div><b>พบข้อมูลที่แก้ไขชนกัน ' +
+      pendingConflictResolution.conflicts.length + ' รายการ</b><p>ข้อมูลเดิมถูกเปลี่ยนทั้งในเครื่องนี้และ Cloud ตั้งแต่การซิงก์ครั้งก่อน กรุณาเลือกเวอร์ชันที่ต้องการเก็บในแต่ละรายการ รายการอื่นที่ไม่ชนกันจะถูกรวมให้อัตโนมัติ</p></div></div>' +
+      '<div class="cloud-conflict-list">' + entries + '</div>' +
+      '<div class="cloud-conflict-actions"><button type="button" class="btn btn-primary" id="cloudResolveConflicts">ใช้ตัวเลือกและซิงก์ต่อ</button>' +
+      '<button type="button" class="btn btn-outline" id="cloudCancelConflicts">ยกเลิกและเก็บข้อมูลในเครื่อง</button></div>';
+    $('#cloudResolveConflicts').addEventListener('click', async () => {
+      if (!pendingConflictResolution) return;
+      const decisions = new Map();
+      [...conflictPanel.querySelectorAll('[data-conflict-index]')].forEach((select) => {
+        const conflict = pendingConflictResolution.conflicts[Number(select.dataset.conflictIndex)];
+        if (conflict) decisions.set(conflict.table + '::' + conflict.id, select.value);
+      });
+      const pending = pendingConflictResolution;
+      const merged = mergeThreeWay(pending.base, pending.local, pending.remote, decisions);
+      baseline = clone(pending.remote);
+      pendingConflictResolution = null;
+      syncPaused = false;
+      try { localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id); }
+      catch (error) { console.warn('Could not clear paused sync marker:', error); }
+      bridge.replaceState(merged);
+      conflictPanel.hidden = true;
+      lastStatusText = 'เลือกเวอร์ชันของข้อมูลที่ชนกันแล้ว · กำลังซิงก์';
+      refreshModal();
+      await syncNow(true);
+    });
+    $('#cloudCancelConflicts').addEventListener('click', () => {
+      if (!pendingConflictResolution) return;
+      const pending = pendingConflictResolution;
+      bridge.replaceState(pending.local);
+      syncPaused = true;
+      pendingConflictResolution = null;
+      conflictPanel.hidden = true;
+      try {
+        localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
+        localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(pending.local));
+      } catch (error) { console.warn('Could not save local conflict backup:', error); }
+      lastStatusText = 'ยกเลิกการแก้ข้อมูลชนกันแล้ว · ข้อมูลในเครื่องยังอยู่และยังไม่ซิงก์';
+      refreshModal();
+      showMessage(lastStatusText);
+    });
+  }
+
+
   // Preserve local edits made while an asynchronous cloud sync is in flight.
   function reconcileConcurrentChanges(remoteState, syncStartState, liveState) {
     const result = clone(remoteState || EMPTY);
@@ -245,6 +380,12 @@
     }
   }
   async function syncNow(force = false) {
+    if (pendingConflictResolution) {
+      modal.hidden = false;
+      refreshModal();
+      renderConflictPanel();
+      return false;
+    }
     if (!session) {
       lastStatusText = 'กรุณาเข้าสู่ระบบก่อนซิงก์ข้อมูล';
       showMessage(lastStatusText, true);
@@ -256,24 +397,38 @@
       return false;
     }
     if (syncing) { queued = true; return false; }
-    const wasPaused = syncPaused;
     syncPaused = false;
     syncing = true;
     refreshModal();
     try {
       do {
         queued = false;
-        if (wasPaused) {
-          // Refresh first, then merge the local copy before retrying a deliberately paused migration.
-          baseline = await readCloud();
-          bridge.replaceState(mergeStates(baseline, bridge.getState()));
-        }
-
-        // Snapshot the exact local state being submitted. Any edits made while awaiting
-        // Supabase are reconciled below instead of being overwritten by an older response.
+        // Read the latest remote snapshot before writing. Compare it with the last common
+        // baseline and current local copy to detect same-record edits before any upsert.
+        const baseForCompare = clone(baseline || EMPTY);
         const localAtSyncStart = normalizeIds(bridge.getState());
         if (stable(localAtSyncStart) !== stable(bridge.getState())) bridge.replaceState(localAtSyncStart);
-        await applyChanges(localAtSyncStart);
+        const remoteBeforeWrite = await readCloud();
+        const conflicts = findSyncConflicts(baseForCompare, localAtSyncStart, remoteBeforeWrite);
+        if (conflicts.length) {
+          pendingConflictResolution = {
+            base: baseForCompare,
+            local: clone(localAtSyncStart),
+            remote: clone(remoteBeforeWrite),
+            conflicts
+          };
+          lastStatusText = 'พบข้อมูลแก้ไขชนกัน ' + conflicts.length + ' รายการ · ต้องเลือกเวอร์ชันก่อนซิงก์';
+          modal.hidden = false;
+          refreshModal();
+          renderConflictPanel();
+          showMessage(lastStatusText, true);
+          return false;
+        }
+        const mergedBeforeWrite = mergeThreeWay(baseForCompare, localAtSyncStart, remoteBeforeWrite);
+        baseline = remoteBeforeWrite;
+        if (stable(mergedBeforeWrite) !== stable(localAtSyncStart)) bridge.replaceState(mergedBeforeWrite);
+        const syncStartState = normalizeIds(bridge.getState());
+        await applyChanges(syncStartState);
 
         const latestCloud = await readCloud();
         const liveLocal = bridge.getState();
@@ -293,7 +448,7 @@
         }
 
         // Reapply edits/deletions made during the network request, then repeat the sync pass.
-        const reconciled = reconcileConcurrentChanges(latestCloud, localAtSyncStart, liveLocal);
+        const reconciled = reconcileConcurrentChanges(latestCloud, syncStartState, liveLocal);
         baseline = latestCloud;
         bridge.replaceState(reconciled.state);
         if (reconciled.hasConcurrentChanges) queued = true;
