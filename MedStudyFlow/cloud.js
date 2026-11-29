@@ -291,7 +291,7 @@
         escapeConflictHtml(conflictRecordPreview(conflict.table, conflict.local)) + '</p></div><div><span>Cloud</span><p>' +
         escapeConflictHtml(conflictRecordPreview(conflict.table, conflict.remote)) + '</p></div></div>' +
         '<label class="cloud-conflict-choice">เลือกข้อมูลที่จะเก็บไว้<select data-conflict-index="' + index + '">' +
-        '<option value="cloud" selected>ใช้เวอร์ชันจาก Cloud</option><option value="local">ใช้เวอร์ชันจากเครื่องนี้</option></select></label></article>';
+        '<option value="" selected disabled>กรุณาเลือกเวอร์ชัน</option><option value="cloud">ใช้เวอร์ชันจาก Cloud</option><option value="local">ใช้เวอร์ชันจากเครื่องนี้</option></select></label></article>';
     }).join('');
     conflictPanel.hidden = false;
     conflictPanel.innerHTML = '<div class="cloud-conflict-head"><div><b>พบข้อมูลที่แก้ไขชนกัน ' +
@@ -302,7 +302,13 @@
     $('#cloudResolveConflicts').addEventListener('click', async () => {
       if (!pendingConflictResolution) return;
       const decisions = new Map();
-      [...conflictPanel.querySelectorAll('[data-conflict-index]')].forEach((select) => {
+      const selects = [...conflictPanel.querySelectorAll('[data-conflict-index]')];
+      if (selects.some((select) => !select.value)) {
+        showMessage('กรุณาเลือกเวอร์ชันให้ครบทุก conflict ก่อนซิงก์', true);
+        selects.find((select) => !select.value)?.focus();
+        return;
+      }
+      selects.forEach((select) => {
         const conflict = pendingConflictResolution.conflicts[Number(select.dataset.conflictIndex)];
         if (conflict) decisions.set(conflict.table + '::' + conflict.id, select.value);
       });
