@@ -194,6 +194,28 @@
     if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
     return JSON.stringify(value);
   }
+  function canonicalState(value) {
+    const canonical = clone(value || EMPTY);
+    for (const table of TABLES) canonical[table] = (canonical[table] || []).slice().sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
+    return canonical;
+  }
+  function stateFingerprint(value) {
+    const source = stable(canonicalState(value));
+    let hash = 2166136261;
+    for (let index = 0; index < source.length; index++) {
+      hash ^= source.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0') + ':' + source.length;
+  }
+  function readSavedFingerprint(userId) {
+    try { return localStorage.getItem('medstudyflow-cloud-fingerprint-' + userId) || ''; }
+    catch (error) { console.warn('Could not read cloud fingerprint:', error); return ''; }
+  }
+  function saveFingerprint(userId, source) {
+    try { localStorage.setItem('medstudyflow-cloud-fingerprint-' + userId, stateFingerprint(source)); }
+    catch (error) { console.warn('Could not save cloud fingerprint:', error); }
+  }
 
   function findSyncConflicts(baseState, localState, remoteState) {
     const conflicts = [];
@@ -382,21 +404,60 @@
       return { ...base, title: String(item.title || 'แบบทดสอบ'), subject: String(item.subject || 'ทุกวิชา'), score: Number(item.score || 0), total: Number(item.total || 0), percent: Number(item.percent || 0), details: Array.isArray(item.details) ? item.details : [] };
     });
   }
+  function parseJsonArray(value, fieldName) {
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string' && value.trim()) {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (error) {
+        console.warn('Could not parse JSON array from Cloud field ' + fieldName, error);
+      }
+    }
+    return [];
+  }
   function fromRows(table, rows) {
     return rows.map((row) => {
       const base = { id: row.id, createdAt: Date.parse(row.created_at) || Date.now() };
       if (table === 'subjects') return { ...base, name: row.name, code: row.code || '', description: row.description || '' };
       if (table === 'tasks') return { ...base, title: row.title, subjectId: row.subject_id || '', due: row.due || '', kind: row.kind || 'อื่น ๆ', notes: row.notes || '', done: Boolean(row.done) };
-      if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic, prompt: row.prompt, options: row.options || [], answer: Number(row.answer), explanation: row.explanation || '' };
-      return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: Array.isArray(row.details) ? row.details : [] };
+      if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic || '', prompt: row.prompt || '', options: parseJsonArray(row.options, 'questions.options'), answer: Number(row.answer || 0), explanation: row.explanation || '' };
+      return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: parseJsonArray(row.details, 'attempts.details') };
     });
   }
+  const CLOUD_PAGE_SIZE = 500;
   async function readCloud() {
     const result = {};
     for (const table of TABLES) {
-      const { data, error } = await client.from(table).select('*').order('created_at', { ascending: true });
-      if (error) throw new Error('อ่าน ' + table + ' ไม่สำเร็จ: ' + error.message);
-      result[table] = fromRows(table, data || []);
+      const allRows = [];
+      let offset = 0;
+      let expectedCount = null;
+      let pageNumber = 0;
+      while (true) {
+        const { data, error, count } = await client.from(table)
+          .select('*', { count: 'exact' })
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(offset, offset + CLOUD_PAGE_SIZE - 1);
+        if (error) throw new Error('อ่าน ' + table + ' ไม่สำเร็จ (หน้า ' + (pageNumber + 1) + '): ' + error.message);
+        const rows = Array.isArray(data) ? data : [];
+        if (typeof count === 'number' && Number.isFinite(count)) expectedCount = count;
+        allRows.push(...rows);
+        offset += rows.length;
+        pageNumber += 1;
+        if (expectedCount !== null && offset >= expectedCount) break;
+        if (rows.length < CLOUD_PAGE_SIZE) {
+          if (expectedCount !== null && offset < expectedCount) {
+            throw new Error('อ่าน ' + table + ' ได้ไม่ครบ: พบ ' + offset + ' จาก ' + expectedCount + ' รายการ กรุณาลองซิงก์ใหม่');
+          }
+          break;
+        }
+        if (pageNumber > 1000) throw new Error('ข้อมูล ' + table + ' มีจำนวนหน้ามากเกินขอบเขตที่รองรับ');
+      }
+      if (expectedCount !== null && allRows.length !== expectedCount) {
+        throw new Error('จำนวน ' + table + ' จาก Cloud ไม่ตรงกัน: อ่านได้ ' + allRows.length + ' จาก ' + expectedCount + ' รายการ');
+      }
+      result[table] = fromRows(table, allRows);
     }
     return result;
   }
@@ -502,6 +563,14 @@
 
       localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
       const syncRecord = { syncedAt: new Date().toISOString(), counts: getStateCounts(baseline || EMPTY) };
+      const verificationCounts = getStateCounts(baseline || EMPTY);
+      const submittedCounts = getStateCounts(bridge.getState());
+      for (const table of TABLES) {
+        if (verificationCounts[table] !== submittedCounts[table]) {
+          throw new Error('ตรวจสอบจำนวน ' + COUNT_LABELS[table] + ' หลังซิงก์ไม่ผ่าน: ในเครื่อง ' + submittedCounts[table] + ' รายการ แต่ Cloud อ่านกลับได้ ' + verificationCounts[table] + ' รายการ');
+        }
+      }
+      saveFingerprint(session.user.id, bridge.getState());
       try {
         localStorage.setItem('medstudyflow-cloud-last-sync-' + session.user.id, JSON.stringify(syncRecord));
       } catch (storageError) {
@@ -589,6 +658,17 @@
         bridge.replaceState(localOriginal);
       } else {
         localOriginal = bridge.getState();
+        if (!hasData(localOriginal)) {
+          try {
+            const accountBackup = JSON.parse(localStorage.getItem('medstudyflow-local-backup-' + userId) || 'null');
+            if (hasData(accountBackup)) {
+              localOriginal = accountBackup;
+              bridge.replaceState(localOriginal);
+            }
+          } catch (backupError) {
+            console.warn('Could not restore same-account local backup:', backupError);
+          }
+        }
       }
       if (hasData(localOriginal)) {
         try { localStorage.setItem('medstudyflow-local-backup-' + userId, JSON.stringify(localOriginal)); }
@@ -602,15 +682,40 @@
       const pausedKey = 'medstudyflow-cloud-sync-paused-' + userId;
       const initialized = localStorage.getItem(markerKey) === '1';
       const previouslyPaused = localStorage.getItem(pausedKey) === '1';
+      const localDiffersFromCloud = stable(canonicalState(local)) !== stable(canonicalState(cloudState));
+      const savedFingerprint = readSavedFingerprint(userId);
+      const localChangedSinceLastSync = savedFingerprint
+        ? stateFingerprint(local) !== savedFingerprint
+        : localDiffersFromCloud;
 
       if (initialized && previouslyPaused && hasData(local)) {
         // The user previously chose not to upload local data. Keep it local until they press Sync Now.
         syncPaused = true;
         bridge.replaceState(local);
         statusLine.textContent = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
+      } else if (initialized && hasData(local) && localDiffersFromCloud && localChangedSinceLastSync) {
+        saveSafetyBackup(userId, local, 'ข้อมูลในเครื่องก่อนกู้คืนการซิงก์');
+        const localSummary = formatCounts(getStateCounts(local));
+        const cloudSummary = formatCounts(getStateCounts(cloudState));
+        const shouldMerge = window.confirm('พบข้อมูลในอุปกรณ์นี้ที่ไม่ตรงกับ Cloud ซึ่งอาจเป็น Flashcards ชุดข้อสอบ หรือประวัติสอบที่ยังไม่เคยซิงก์\n\nข้อมูลในอุปกรณ์: ' + localSummary + '\nข้อมูลบน Cloud: ' + cloudSummary + '\n\nต้องการรวมข้อมูลในอุปกรณ์นี้เข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากอุปกรณ์นี้)\nกด Cancel เพื่อใช้ข้อมูล Cloud และเก็บสำเนาในเครื่องไว้ในข้อมูลสำรอง');
+        if (shouldMerge) {
+          syncPaused = false;
+          bridge.replaceState(mergeStates(cloudState, local));
+          const merged = await syncNow(true);
+          if (!merged && !pendingConflictResolution) {
+            syncPaused = true;
+            localStorage.setItem(pausedKey, '1');
+          }
+        } else {
+          syncPaused = false;
+          bridge.replaceState(cloudState);
+          lastStatusText = 'ใช้ข้อมูลจาก Cloud แล้ว · สำเนาข้อมูลเดิมในอุปกรณ์ถูกเก็บไว้เพื่อกู้คืน';
+        }
+        localStorage.setItem(markerKey, '1');
       } else if (initialized) {
         syncPaused = false;
         bridge.replaceState(cloudState);
+        saveFingerprint(userId, cloudState);
       } else if (hasData(local)) {
         if (hasData(cloudState)) {
           const shouldMerge = window.confirm('พบข้อมูลทั้งในเครื่องนี้และ Cloud ต้องการรวมข้อมูลในเครื่องเข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากเครื่องนี้)\nกด Cancel เพื่อใช้ข้อมูลจาก Cloud อย่างเดียว');
@@ -623,6 +728,7 @@
             }
           } else {
             bridge.replaceState(cloudState);
+            saveFingerprint(userId, cloudState);
           }
           localStorage.setItem(markerKey, '1');
         } else {
@@ -646,6 +752,7 @@
       } else {
         syncPaused = false;
         bridge.replaceState(cloudState);
+        saveFingerprint(userId, cloudState);
         localStorage.setItem(markerKey, '1');
         localStorage.removeItem(pausedKey);
       }
@@ -656,7 +763,7 @@
       } else {
         const previousSync = readSavedSyncRecord(userId);
         lastStatusText = previousSync
-          ? formatSyncRecord(previousSync)
+          ? formatSyncRecord(previousSync) + ' · Cloud ปัจจุบัน: ' + formatCounts(getStateCounts(cloudState))
           : 'เชื่อมต่อ Cloud แล้ว · อ่านข้อมูลได้: ' + formatCounts(getStateCounts(cloudState));
       }
       statusLine.textContent = lastStatusText;

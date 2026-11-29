@@ -3,6 +3,8 @@
   'use strict';
   const STORAGE_KEY = 'medstudyflow-personal-v1';
   const EXAM_DRAFT_KEY = 'medstudyflow-exam-draft-v1';
+  const REMINDER_ENABLED_KEY = 'medstudyflow-due-reminders-enabled';
+  const REMINDER_LAST_SENT_KEY = 'medstudyflow-due-reminders-last-date';
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const todayISO = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -20,6 +22,11 @@
   let viewingAttemptId = '';
   let attemptReviewVisible = false;
   let quizGenView = 'library';
+  let plannerView = 'list';
+  let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  let calendarSelectedDate = todayISO();
+  let serviceWorkerRegistration = null;
+  let dueReminderSending = false;
   let quizGenCreateType = '';
   let quizGenCreateMenuOpen = false;
   let quizGenFilter = 'all';
@@ -64,6 +71,133 @@
       console.error(error);
     }
   }
+  function getDueReminderTasks() {
+    const today = todayISO();
+    return state.tasks.filter((task) => !task.done && task.due && task.due <= today)
+      .sort((a, b) => String(a.due).localeCompare(String(b.due)));
+  }
+
+  function reminderPermissionLabel() {
+    if (!('Notification' in window)) return 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน';
+    if (Notification.permission === 'denied') return 'การแจ้งเตือนถูกปิดในเบราว์เซอร์';
+    if (Notification.permission === 'granted' && localStorage.getItem(REMINDER_ENABLED_KEY) === '1') return 'เปิดแจ้งเตือนแล้ว · เตือนเมื่อเข้าใช้งาน';
+    return 'ยังไม่ได้เปิดการแจ้งเตือน';
+  }
+
+  async function scanDueReminders(force = false) {
+    if (dueReminderSending) return;
+    dueReminderSending = true;
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if (localStorage.getItem(REMINDER_ENABLED_KEY) !== '1') return;
+      const now = new Date();
+      if (!force && now.getHours() < 8) return;
+      const today = todayISO();
+      if (localStorage.getItem(REMINDER_LAST_SENT_KEY) === today) return;
+      const dueTasks = getDueReminderTasks();
+      if (!dueTasks.length) return;
+      const dueToday = dueTasks.filter((task) => task.due === today).length;
+      const overdue = dueTasks.length - dueToday;
+      const summary = [
+        dueToday ? 'ครบกำหนดวันนี้ ' + dueToday + ' งาน' : '',
+        overdue ? 'เลยกำหนด ' + overdue + ' งาน' : ''
+      ].filter(Boolean).join(' · ');
+      const names = dueTasks.slice(0, 3).map((task) => task.title);
+      const body = summary + (names.length ? '\\n' + names.join(' · ') : '') +
+        (dueTasks.length > names.length ? '\\nและอีก ' + (dueTasks.length - names.length) + ' งาน' : '');
+      const options = { body, tag: 'medstudyflow-due-reminders-' + today, icon: './icon-192.png', badge: './icon-192.png' };
+      if (serviceWorkerRegistration?.showNotification) {
+        await serviceWorkerRegistration.showNotification('MedStudyFlow · แจ้งเตือนงาน', options);
+      } else {
+        const notification = new Notification('MedStudyFlow · แจ้งเตือนงาน', options);
+        notification.onclick = () => { window.focus(); goTo('planner'); notification.close(); };
+      }
+      localStorage.setItem(REMINDER_LAST_SENT_KEY, today);
+    } catch (error) {
+      console.warn('Due reminder could not be displayed:', error);
+    } finally {
+      dueReminderSending = false;
+    }
+  }
+
+  async function enableDueReminders() {
+    if (!('Notification' in window)) {
+      toast('เบราว์เซอร์นี้ยังไม่รองรับการแจ้งเตือน');
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        localStorage.removeItem(REMINDER_ENABLED_KEY);
+        toast(permission === 'denied' ? 'การแจ้งเตือนถูกปิดในตั้งค่าเบราว์เซอร์' : 'ยังไม่ได้อนุญาตการแจ้งเตือน');
+        render();
+        return;
+      }
+      localStorage.setItem(REMINDER_ENABLED_KEY, '1');
+      toast('เปิดการแจ้งเตือนกำหนดส่งแล้ว');
+      render();
+      await scanDueReminders(true);
+    } catch (error) {
+      toast('เปิดการแจ้งเตือนไม่สำเร็จ');
+      console.warn(error);
+    }
+  }
+
+  function dateKey(year, monthIndex, day) {
+    return String(year).padStart(4, '0') + '-' + String(monthIndex + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  }
+
+  function renderStudyCalendar() {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push('<div class="study-calendar-cell is-blank" aria-hidden="true"></div>');
+    for (let day = 1; day <= daysInMonth; day++) {
+      const key = dateKey(year, month, day);
+      const dueItems = state.tasks.filter((task) => task.due === key);
+      const pendingCount = dueItems.filter((task) => !task.done).length;
+      const completedCount = dueItems.length - pendingCount;
+      const classes = [
+        'study-calendar-day',
+        key === todayISO() ? 'is-today' : '',
+        key === calendarSelectedDate ? 'is-selected' : '',
+        dueItems.length ? 'has-events' : ''
+      ].filter(Boolean).join(' ');
+      cells.push('<button type="button" class="' + classes + '" data-action="calendar-select-day" data-date="' + key + '" aria-label="' +
+        day + ' ' + escapeHTML(new Date(year, month, day).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })) + ', ' +
+        dueItems.length + ' รายการ"><span class="calendar-day-number">' + day + '</span>' +
+        (pendingCount ? '<span class="calendar-day-count">' + pendingCount + ' งาน</span>' : completedCount ? '<span class="calendar-day-done">' + completedCount + ' เสร็จ</span>' : '') +
+        '</button>');
+    }
+    const selectedDateTasks = state.tasks.filter((task) => task.due === calendarSelectedDate)
+      .sort((a, b) => Number(a.done) - Number(b.done));
+    const selectedDateLabel = new Date(calendarSelectedDate + 'T00:00:00').toLocaleDateString('th-TH', {
+      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+    });
+    const selectedMarkup = selectedDateTasks.length
+      ? '<div class="calendar-task-list">' + selectedDateTasks.map((task) =>
+        '<article class="calendar-task-item ' + (task.done ? 'is-done' : '') + '"><button type="button" class="check-button ' +
+        (task.done ? 'checked' : '') + '" data-action="toggle-task" data-id="' + escapeHTML(task.id) + '">' + (task.done ? '✓' : '') +
+        '</button><div><b>' + escapeHTML(task.title) + '</b><small>' + escapeHTML(subjectName(task.subjectId)) + ' · ' +
+        escapeHTML(task.kind || 'งาน') + '</small></div><button type="button" class="icon-button danger-hover" data-action="delete-task" data-id="' +
+        escapeHTML(task.id) + '" title="ลบงาน">×</button></article>'
+      ).join('') + '</div>'
+      : '<div class="inline-empty">ไม่มีรายการกำหนดส่งในวันนี้</div>';
+    return '<section class="panel study-calendar-panel"><div class="study-calendar-toolbar"><div><h3>ปฏิทินกำหนดส่ง</h3><p>เลือกวันที่เพื่อดูงานและวันสอบที่กำหนดไว้</p></div><div class="calendar-month-controls">' +
+      '<button type="button" class="icon-button" data-action="calendar-month-prev" aria-label="เดือนก่อนหน้า">‹</button><b>' +
+      escapeHTML(calendarMonth.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })) +
+      '</b><button type="button" class="icon-button" data-action="calendar-month-next" aria-label="เดือนถัดไป">›</button>' +
+      '<button type="button" class="btn btn-outline btn-small" data-action="calendar-today">วันนี้</button></div></div>' +
+      '<div class="study-calendar-grid study-calendar-weekdays">' + weekdays.map((day) => '<span>' + day + '</span>').join('') + '</div>' +
+      '<div class="study-calendar-grid study-calendar-days">' + cells.join('') + '</div>' +
+      '<div class="calendar-legend"><span><i class="calendar-legend-pending"></i> มีงานค้าง</span><span><i class="calendar-legend-done"></i> เสร็จแล้ว</span></div>' +
+      '<div class="calendar-selected-panel"><div class="calendar-selected-head"><div><span class="eyebrow">SELECTED DATE</span><h4>' + escapeHTML(selectedDateLabel) +
+      '</h4></div><b>' + selectedDateTasks.length + ' รายการ</b></div>' + selectedMarkup + '</div></section>';
+  }
+
   function readSavedExamDraft() {
     try {
       const saved = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
@@ -467,10 +601,42 @@
 
   function renderPlanner() {
     const filter = $('#taskFilter')?.value || 'all';
-    const tasks = [...state.tasks].filter((task) => filter === 'all' || (filter === 'done' ? task.done : !task.done)).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
-    return `<div class="page-heading"><div><div class="eyebrow">PLAN & TRACK</div><h1>Study Planner</h1><p class="muted">วางแผนงาน วันสอบ และสิ่งที่ต้องอ่าน พร้อมติดตามสถานะได้ในที่เดียว</p></div><div class="heading-stat"><strong>${state.tasks.filter((task) => task.done).length}/${state.tasks.length}</strong><span>งานที่เสร็จแล้ว</span></div></div>
-      <div class="section-grid form-layout"><section class="panel"><div class="panel-heading"><div><h3>เพิ่มรายการใหม่</h3><p>กำหนดสิ่งที่ต้องทำและวันครบกำหนด</p></div><span class="panel-icon">＋</span></div><form id="taskForm" class="stack-form"><label>ชื่องาน / หัวข้อที่ต้องอ่าน <input name="title" required maxlength="100" placeholder="เช่น อ่านบท RBC Morphology" /></label><label>รายวิชา <select name="subjectId">${subjectOptions()}</select></label><div class="form-two"><label>กำหนดวันที่ <input type="date" name="due" /></label><label>ประเภท<select name="kind"><option value="อ่านหนังสือ">อ่านหนังสือ</option><option value="งานที่ได้รับมอบหมาย">งานที่ได้รับมอบหมาย</option><option value="สอบ / Quiz">สอบ / Quiz</option><option value="อื่น ๆ">อื่น ๆ</option></select></label></div><label>หมายเหตุ <textarea name="notes" rows="3" maxlength="300" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"></textarea></label><button class="btn btn-primary" type="submit">＋ บันทึกรายการ</button></form></section>
-      <section class="panel"><div class="panel-heading"><div><h3>รายการที่ต้องจัดการ</h3><p>${state.tasks.filter((task) => !task.done).length} รายการที่ยังไม่เสร็จ</p></div><select class="filter-select" id="taskFilter" aria-label="กรองรายการ"><option value="all">ทั้งหมด</option><option value="open">ยังไม่เสร็จ</option><option value="done">เสร็จแล้ว</option></select></div>${tasks.length ? `<div class="planner-list">${tasks.map((task) => `<article class="planner-task ${task.done ? 'is-done' : ''}"><button class="check-button ${task.done ? 'checked' : ''}" data-action="toggle-task" data-id="${escapeHTML(task.id)}">${task.done ? '✓' : ''}</button><div class="planner-task-content"><b>${escapeHTML(task.title)}</b><div class="task-meta"><span>${escapeHTML(subjectName(task.subjectId))}</span><span>·</span><span>${escapeHTML(task.kind || 'งาน')}</span></div>${task.notes ? `<p>${escapeHTML(task.notes)}</p>` : ''}<small class="${!task.done && task.due && task.due < todayISO() ? 'overdue' : ''}">กำหนด: ${formatDate(task.due)}</small></div><button class="icon-button danger-hover" data-action="delete-task" data-id="${escapeHTML(task.id)}" title="ลบงาน">×</button></article>`).join('')}</div>` : `<div class="inline-empty">ไม่พบรายการในหมวดนี้ เพิ่มงานจากแบบฟอร์มด้านซ้ายได้เลย</div>`}</section></div>`;
+    const tasks = [...state.tasks].filter((task) => filter === 'all' || (filter === 'done' ? task.done : !task.done))
+      .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+    const dueToday = state.tasks.filter((task) => !task.done && task.due === todayISO()).length;
+    const overdueCount = state.tasks.filter((task) => !task.done && task.due && task.due < todayISO()).length;
+    const reminderStatus = reminderPermissionLabel();
+    const viewSwitch = '<div class="planner-view-switch"><button type="button" class="' + (plannerView === 'list' ? 'is-active' : '') +
+      '" data-action="planner-view" data-view="list">รายการ</button><button type="button" class="' + (plannerView === 'calendar' ? 'is-active' : '') +
+      '" data-action="planner-view" data-view="calendar">ปฏิทิน</button></div>';
+    const reminderBanner = '<section class="planner-reminder-banner"><div><b>การแจ้งเตือนกำหนดส่ง</b><small>' +
+      escapeHTML(reminderStatus) + '</small>' +
+      (dueToday || overdueCount ? '<p>' + (dueToday ? 'ครบกำหนดวันนี้ ' + dueToday + ' งาน' : '') +
+        (dueToday && overdueCount ? ' · ' : '') + (overdueCount ? 'เลยกำหนด ' + overdueCount + ' งาน' : '') + '</p>' : '') +
+      '</div><button type="button" class="btn btn-outline btn-small" data-action="enable-due-reminders">' +
+      (NotificationSupportedAndGranted() ? 'ตรวจสอบการแจ้งเตือน' : 'เปิดแจ้งเตือน') + '</button></section>';
+    const plannerContent = plannerView === 'calendar'
+      ? renderStudyCalendar()
+      : '<div class="section-grid form-layout"><section class="panel"><div class="panel-heading"><div><h3>เพิ่มรายการใหม่</h3><p>กำหนดสิ่งที่ต้องทำและวันครบกำหนด</p></div><span class="panel-icon">＋</span></div><form id="taskForm" class="stack-form"><label>ชื่องาน / หัวข้อที่ต้องอ่าน <input name="title" required maxlength="100" placeholder="เช่น อ่านบท RBC Morphology" /></label><label>รายวิชา <select name="subjectId">' + subjectOptions() + '</select></label><div class="form-two"><label>กำหนดวันที่ <input type="date" name="due" /></label><label>ประเภท<select name="kind"><option value="อ่านหนังสือ">อ่านหนังสือ</option><option value="งานที่ได้รับมอบหมาย">งานที่ได้รับมอบหมาย</option><option value="สอบ / Quiz">สอบ / Quiz</option><option value="อื่น ๆ">อื่น ๆ</option></select></label></div><label>หมายเหตุ <textarea name="notes" rows="3" maxlength="300" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"></textarea></label><button class="btn btn-primary" type="submit">＋ บันทึกรายการ</button></form></section>' +
+        '<section class="panel"><div class="panel-heading"><div><h3>รายการที่ต้องจัดการ</h3><p>' + state.tasks.filter((task) => !task.done).length +
+        ' รายการที่ยังไม่เสร็จ</p></div><select class="filter-select" id="taskFilter" aria-label="กรองรายการ"><option value="all"' + (filter === 'all' ? ' selected' : '') +
+        '>ทั้งหมด</option><option value="open"' + (filter === 'open' ? ' selected' : '') + '>ยังไม่เสร็จ</option><option value="done"' + (filter === 'done' ? ' selected' : '') +
+        '>เสร็จแล้ว</option></select></div>' + (tasks.length ? '<div class="planner-list">' + tasks.map((task) =>
+          '<article class="planner-task ' + (task.done ? 'is-done' : '') + '"><button class="check-button ' + (task.done ? 'checked' : '') +
+          '" data-action="toggle-task" data-id="' + escapeHTML(task.id) + '">' + (task.done ? '✓' : '') +
+          '</button><div class="planner-task-content"><b>' + escapeHTML(task.title) + '</b><div class="task-meta"><span>' +
+          escapeHTML(subjectName(task.subjectId)) + '</span><span>·</span><span>' + escapeHTML(task.kind || 'งาน') +
+          '</span></div>' + (task.notes ? '<p>' + escapeHTML(task.notes) + '</p>' : '') +
+          '<small class="' + (!task.done && task.due && task.due < todayISO() ? 'overdue' : '') + '">กำหนด: ' + formatDate(task.due) +
+          '</small></div><button class="icon-button danger-hover" data-action="delete-task" data-id="' + escapeHTML(task.id) + '" title="ลบงาน">×</button></article>'
+        ).join('') + '</div>' : '<div class="inline-empty">ไม่พบรายการในหมวดนี้ เพิ่มงานจากแบบฟอร์มด้านซ้ายได้เลย</div>') + '</section></div>';
+    return '<div class="page-heading"><div><div class="eyebrow">PLAN & TRACK</div><h1>Study Planner</h1><p class="muted">วางแผนงาน วันสอบ และสิ่งที่ต้องอ่าน พร้อมติดตามสถานะได้ในที่เดียว</p></div><div class="heading-stat"><strong>' +
+      state.tasks.filter((task) => task.done).length + '/' + state.tasks.length + '</strong><span>งานที่เสร็จแล้ว</span></div></div>' +
+      '<div class="planner-toolbar">' + viewSwitch + reminderBanner + '</div>' + plannerContent;
+  }
+
+  function NotificationSupportedAndGranted() {
+    return 'Notification' in window && Notification.permission === 'granted' && localStorage.getItem(REMINDER_ENABLED_KEY) === '1';
   }
 
   function renderLabMate() {
@@ -2065,7 +2231,10 @@
   $('#mobileMenu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
   document.addEventListener('fullscreenchange', refreshFullscreenButtons);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && activeExamSession?.mode === 'timed') updateExamCountdown();
+    if (document.visibilityState === 'visible') {
+      if (activeExamSession?.mode === 'timed') updateExamCountdown();
+      scanDueReminders();
+    }
   });
   window.addEventListener('pagehide', () => {
     if (activeExamSession && !activeExamSession.finished) {
@@ -2082,7 +2251,27 @@
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
 
-    if (action === 'quizgen-view') {
+    if (action === 'planner-view') {
+      plannerView = actionButton.dataset.view === 'calendar' ? 'calendar' : 'list';
+      render();
+    } else if (action === 'calendar-month-prev') {
+      calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1);
+      calendarSelectedDate = dateKey(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+      render();
+    } else if (action === 'calendar-month-next') {
+      calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
+      calendarSelectedDate = dateKey(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+      render();
+    } else if (action === 'calendar-today') {
+      calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      calendarSelectedDate = todayISO();
+      render();
+    } else if (action === 'calendar-select-day') {
+      calendarSelectedDate = actionButton.dataset.date || todayISO();
+      render();
+    } else if (action === 'enable-due-reminders') {
+      enableDueReminders();
+    } else if (action === 'quizgen-view') {
       quizGenView = actionButton.dataset.view === 'history' ? 'history' : 'library';
       viewingAttemptId = '';
       attemptReviewVisible = false;
@@ -2704,6 +2893,15 @@
   $('#todayLabel').textContent = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
   render();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch((error) => console.warn('PWA offline support unavailable:', error)));
+    window.addEventListener('load', async () => {
+      try {
+        serviceWorkerRegistration = await navigator.serviceWorker.register('./sw.js');
+        scanDueReminders();
+      } catch (error) {
+        console.warn('PWA offline support unavailable:', error);
+      }
+    });
   }
+  scanDueReminders();
+  dueReminderInterval = window.setInterval(scanDueReminders, 60000);
 })();

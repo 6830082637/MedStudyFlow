@@ -588,3 +588,68 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .cloud-conflict-actions{flex-direction:column}
   .cloud-conflict-actions .btn{width:100%}
 }
+
+
+/* Study calendar and due-date reminders */
+.planner-toolbar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:stretch;margin:0 0 15px}
+.planner-view-switch{display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #e5edf4;border-radius:11px;background:#f7f9fc}
+.planner-view-switch button{border:0;border-radius:8px;padding:9px 13px;background:transparent;color:#75879a;font:600 10px 'IBM Plex Sans Thai',sans-serif;cursor:pointer}
+.planner-view-switch button.is-active{background:#fff;color:#315779;box-shadow:0 2px 8px #17324c12}
+.planner-reminder-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;border:1px solid #e0eaf3;border-radius:11px;background:#f8fbfe;min-width:0}
+.planner-reminder-banner>div{display:grid;gap:3px;min-width:0}
+.planner-reminder-banner b{color:#3c5875;font-size:11px}
+.planner-reminder-banner small{color:#7e91a5;font-size:9px;overflow-wrap:anywhere}
+.planner-reminder-banner p{margin:2px 0 0;color:#a16b39;font-size:10px;font-weight:600}
+.study-calendar-panel{padding:18px}
+.study-calendar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.study-calendar-toolbar h3{margin:0;color:#304b68;font-size:14px}
+.study-calendar-toolbar p{margin:4px 0 0;color:#8796a8;font-size:10px}
+.calendar-month-controls{display:flex;align-items:center;gap:7px}
+.calendar-month-controls>b{min-width:120px;text-align:center;color:#3c5672;font-size:12px}
+.calendar-month-controls .icon-button{width:30px;height:30px;border:1px solid #e6edf3;background:#fff;border-radius:8px;color:#65809b;font-size:18px}
+.study-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.study-calendar-weekdays{margin-bottom:6px}
+.study-calendar-weekdays span{padding:7px 0;text-align:center;color:#8798aa;font-size:9px;font-weight:700}
+.study-calendar-cell.is-blank,.study-calendar-day{min-width:0;min-height:72px}
+.study-calendar-day{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;padding:8px 3px;border:1px solid #edf1f5;border-radius:9px;background:#fff;color:#526b84;cursor:pointer;font:inherit}
+.study-calendar-day:hover{border-color:#b8d1e8;background:#f8fbff}
+.study-calendar-day.is-today{border-color:#8fb6da;background:#f5faff}
+.study-calendar-day.is-selected{border:2px solid #5f91be;background:#edf6ff;padding:7px 2px}
+.calendar-day-number{font:600 11px Inter,'IBM Plex Sans Thai',sans-serif}
+.calendar-day-count,.calendar-day-done{max-width:100%;padding:2px 5px;border-radius:10px;background:#fff3e7;color:#b87938;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calendar-day-done{background:#edf8f2;color:#4f9877}
+.study-calendar-day.is-blank{visibility:hidden;border:0;background:transparent;cursor:default}
+.calendar-legend{display:flex;gap:15px;flex-wrap:wrap;margin:12px 0 18px;color:#8495a7;font-size:9px}
+.calendar-legend span{display:flex;align-items:center;gap:5px}
+.calendar-legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.calendar-legend-pending{background:#e7a45f}
+.calendar-legend-done{background:#70b792}
+.calendar-selected-panel{border-top:1px solid #edf1f5;padding-top:15px}
+.calendar-selected-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.calendar-selected-head .eyebrow{color:#8ba0b4;font-size:8px;letter-spacing:1px}
+.calendar-selected-head h4{margin:3px 0 0;color:#385573;font-size:12px}
+.calendar-selected-head>b{color:#7890a8;font-size:10px}
+.calendar-task-list{display:grid;gap:7px}
+.calendar-task-item{display:flex;align-items:center;gap:10px;padding:10px 11px;border:1px solid #edf1f5;border-radius:9px;background:#fff}
+.calendar-task-item>div{display:grid;gap:3px;flex:1;min-width:0}
+.calendar-task-item>div b{color:#425c77;font-size:10px;overflow-wrap:anywhere}
+.calendar-task-item>div small{color:#8b9bad;font-size:9px}
+.calendar-task-item.is-done>div b{text-decoration:line-through;color:#9eacb8}
+@media(max-width:760px){
+  .planner-toolbar{grid-template-columns:1fr}
+  .planner-view-switch{width:100%}
+  .planner-view-switch button{flex:1}
+  .planner-reminder-banner{align-items:flex-start}
+  .study-calendar-panel{padding:12px}
+  .study-calendar-grid{gap:3px}
+  .study-calendar-cell.is-blank,.study-calendar-day{min-height:58px}
+  .study-calendar-day{padding:6px 2px}
+  .study-calendar-day.is-selected{padding:5px 1px}
+  .calendar-day-number{font-size:10px}
+  .calendar-day-count,.calendar-day-done{font-size:7px;padding:2px 3px}
+}
+@media(max-width:390px){
+  .calendar-month-controls{width:100%;justify-content:center}
+  .study-calendar-grid{gap:2px}
+  .study-calendar-cell.is-blank,.study-calendar-day{min-height:50px}
+}

@@ -21,7 +21,7 @@
 - Learning Analytics: ดูแนวโน้มคะแนน คะแนนเฉลี่ย/สูงสุด ความแม่นยำรายวิชา และหัวข้อที่ควรทบทวนจากประวัติการทำ Quiz
 - QuizGen: รวมคลัง Flashcards, ชุดข้อสอบ และแท็บประวัติการสอบไว้ในหน้าเดียว สามารถดูคะแนนย้อนหลัง เวลา โหมดสอบ จำนวนข้อถูก/ผิด/ไม่ตอบ และเปิดตรวจโจทย์ คำตอบที่เลือก เฉลย และคำอธิบายของผลสอบที่บันทึกแบบละเอียด
 - คำแนะนำการเรียน: จัดลำดับงานตามกำหนดส่ง พร้อมแนะนำหัวข้อที่ควรทบทวนและข้อสอบที่ยังไม่เคยฝึกจากข้อมูล Quiz
-- StudyFlow: เพิ่ม แก้ไข และลบรายวิชา เพิ่มงาน/กำหนดส่ง และติดตามสถานะงาน
+- StudyFlow: เพิ่ม แก้ไข และลบรายวิชา เพิ่มงาน/กำหนดส่ง ดูปฏิทินรายเดือน และรับการแจ้งเตือนงานที่ครบกำหนดหรือเลยกำหนดเมื่อเปิดใช้งาน Notifications
 - LabMate: คำนวณ C1V1=C2V2, Molarity, CFU/mL, Serial dilution, Hemoglobin, Absolute WBC Differential และ Phagocytic Activity พร้อมแสดงวิธีคำนวณ
 - QuizGen: แยก Flashcards ออกจากชุดข้อสอบโดยเด็ดขาด Flashcards ใช้คู่คำถาม–คำตอบสำหรับพลิกบัตร ส่วนข้อสอบสร้างจากรูปแบบโจทย์ที่ผู้ใช้ระบุเอง (MCQ, True/False, Matching, Short Answer) พร้อมตัวเลือก เฉลย และคำตอบที่ยอมรับได้เฉพาะข้อนั้น
 - คลังข้อสอบแบบเดิมและ PDF-to-Quiz ยังคงอยู่ในส่วนพับเก็บ เพื่อให้ข้อมูลและแบบทดสอบเดิมใช้งานต่อได้
@@ -77,6 +77,13 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 - ร่างข้อสอบที่ยังทำไม่เสร็จเก็บอยู่ในอุปกรณ์นี้ ยังไม่ซิงก์ขึ้น Cloud; เมื่อส่งข้อสอบแล้ว ผลสอบและรายละเอียดจะซิงก์ผ่าน attempts ได้ตามการตั้งค่า Cloud Sync
 - ผลสอบเก่าก่อนเพิ่มระบบนี้ยังดูคะแนนย้อนหลังได้ แต่ไม่มีสำเนาโจทย์และคำตอบที่เลือกสำหรับเปิดดูเฉลยย้อนหลัง
 
+## Study Calendar & Reminders
+
+- เปิด Study Planner แล้วสลับระหว่างมุมมอง **รายการ** และ **ปฏิทิน**
+- ปฏิทินแสดงวันครบกำหนดของงานและวันสอบ กดวันที่เพื่อดูรายการของวันนั้น และกดทำเครื่องหมายเสร็จ/ลบรายการได้
+- กด **เปิดแจ้งเตือน** เพื่ออนุญาต Browser Notifications ระบบจะเตือนงานที่ครบกำหนดวันนี้หรือเลยกำหนดหนึ่งครั้งต่อวันหลังเวลา 08:00 น. เมื่อเปิดแอปอยู่หรือเปิดกลับเข้ามา
+- การแจ้งเตือนในรุ่นนี้ทำงานในเบราว์เซอร์/แอปที่เปิดอยู่เท่านั้น ยังไม่ใช่ Push Notification ที่ส่งได้ขณะปิดแอป
+
 ## PDF-to-Quiz: ขั้นตอนใช้งาน
 
 1. ไปที่ QuizGen เลือกไฟล์ PDF (ไม่เกิน 25 MB และอ่านได้สูงสุด 60 หน้า)
@@ -109,15 +116,17 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 ## Cloud Sync (Supabase)
 
 - `supabase-config.js` contains the Supabase Project URL and a publishable browser key. Publishable keys are intended for frontend use and must be protected by the configured Row Level Security (RLS) policies.
+- The app syncs subjects, tasks, questions (including Flashcards and typed exam sets), and quiz attempts (including review details).
+- Cloud reads are paginated in stable order so large libraries and long attempt histories are not limited to one response page.
+- On each device, opening a signed-in account loads all Cloud pages. If the device has local records that differ from Cloud and were changed since the last successful sync, the app asks whether to merge the local records instead of silently replacing them.
+- During merge, new local Flashcards, exam questions, and attempts are uploaded to the existing `questions` and `attempts` tables. Same-ID local records are selected by the user's explicit merge choice; separate records from both sources are retained.
+- The Cloud dialog shows record counts and verifies that submitted data can be read back. A missing row or incomplete paginated response stops sync and keeps local data intact.
+- A local safety backup is stored per account in this browser. Use **กู้คืนข้อมูลสำรอง** in the Cloud dialog if you need to restore it.
+- The Supabase project must have SELECT/INSERT/UPDATE/DELETE RLS policies for the signed-in user on `subjects`, `tasks`, `questions`, and `attempts`. If a policy or column is missing, sync will show an error instead of silently claiming success.
+- Conflict detection is an optimistic pre-write check, not a database transaction lock. Avoid editing the exact same record on two devices at precisely the same moment while a sync request is in flight.
 - Never put a Supabase secret key, service-role key, or database password in frontend files or GitHub.
-- Use the Cloud button to create an account or sign in. The signed-in user can sync subjects, tasks, questions, and quiz attempts.
-- Before first cloud loading, the app saves a copy of local data in browser storage. The first sign-in asks whether to merge local records into the cloud.
-- Local edits are synced automatically after a short delay. Open the Cloud dialog and press Sync to fetch the latest data from another device.
-- Before writing, Cloud Sync compares the last common snapshot, this device, and Cloud. Changes to different records are merged automatically; when the same record was changed on both sides, the app pauses and asks which version to keep for each conflict. Deletion-versus-edit conflicts are also surfaced.
-- A local safety backup is saved before sync when the local snapshot changes. Use **กู้คืนข้อมูลสำรอง** in the Cloud dialog to merge the latest backup back into the workspace; the conflict check still runs before data is uploaded.
-- Conflict handling is best-effort optimistic detection; avoid editing the exact same record on both devices at precisely the same instant while a sync request is already in flight.
-- Before testing sign-up, set Supabase Authentication > URL Configuration: Site URL to `https://medstudyflow.vercel.app` and add Redirect URLs `https://medstudyflow.vercel.app/**` and `http://localhost:8080/**`. The sign-up flow redirects back to the current site origin.
-- Email confirmation may be required after account creation, depending on Supabase Auth settings.
+- Before testing sign-up, set Supabase Authentication > URL Configuration: Site URL to `https://medstudyflow.vercel.app` and add Redirect URLs `https://medstudyflow.vercel.app/**` and `http://localhost:8080/**`. Email confirmation may be required after account creation.
+- Before testing sign-up, set Supabase Authentication > URL Configuration: Site URL to `https://medstudyflow.vercel.app` and add Redirect URLs `https://medstudyflow.vercel.app/**` and `http://localhost:8080/**`. Email confirmation may be required after account creation.
 
 
 ## QuizGen: คลังการเรียนและประวัติการสอบ
