@@ -173,3 +173,14 @@ npm test
 ```
 
 ชุดทดสอบประกอบด้วย Node regression tests และ Playwright browser E2E สำหรับ Study Calendar, การสร้าง/ทบทวน Flashcards, การสร้างข้อสอบและเปิดประวัติพร้อมเฉลยย้อนหลัง, การอัปโหลดข้อมูลจากเครื่องเดิม และการโหลดข้อมูลบนอุปกรณ์ใหม่ด้วย Supabase mock. E2E database mock ช่วยทดสอบเส้นทางของแอปโดยไม่แตะข้อมูลจริงของ Supabase; ต้องทดสอบบัญชีจริงสองอุปกรณ์แยกต่างหากหลังเชื่อม Supabase.
+
+
+## Spaced Repetition for Flashcards
+
+- QuizGen now includes a **ระบบทบทวน** tab that counts new cards, cards due for review, future scheduled cards, and mature cards.
+- The Flashcards Continue action starts with new/due cards only. If no card is due, the learner can choose to study the full set early.
+- After flipping a card, choose **Again, Hard, Good, or Easy**. The scheduler assigns the next due time per card: Again = 10 minutes; Hard starts at 1 day and grows slowly; Good starts at 1 day, then 3 days and multiplies by the ease factor; Easy starts at 4 days, then 6 days and uses a longer ease-adjusted interval.
+- Review state includes repetition count, interval, ease factor, next due timestamp, review count and lapses. It is stored in a reserved metadata object inside the Flashcard `questions.options` JSONB field, so it follows the existing Cloud Sync path and does not require a new Supabase table or schema migration.
+- Editing a Flashcards set preserves the review metadata for existing card IDs. Creating a new card starts it as new and due immediately.
+- The schedule is an adaptive study aid; the intervals are an SM-2-inspired rule set tuned for a simple personal workflow, not a claim that the exact SM-2 standard is implemented.
+- Regression coverage: new-card due state, Again, Hard, Good, Easy progression, due ordering, and JSON metadata round-trip.
