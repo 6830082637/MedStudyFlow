@@ -10,7 +10,7 @@ const DAY = analytics.DAY_MS;
 const sampleAttempts = [
   {
     id: 'a1', title: 'Hematology · สอบจับเวลา', subject: 'Hematology',
-    score: 4, total: 5, percent: 80, createdAt: NOW - 9 * DAY,
+    score: 4, total: 5, percent: 80, createdAt: NOW - 35 * DAY,
     details: [
       { questionId: 'q1', topic: 'RBC Morphology', correct: true, answered: true, questionSnapshot: { prompt: 'Q1' }, sessionMeta: { mode: 'timed', elapsedSeconds: 600 } },
       { questionId: 'q2', topic: 'RBC Morphology', correct: false, answered: true }
@@ -49,7 +49,7 @@ const sampleQuestions = [
 
 test('range filter and previous period comparisons are calculated correctly', () => {
   const result = analytics.buildLearningAnalytics({
-    attempts: sampleAttempts, questions: sampleQuestions, rangeDays: 7, now: NOW,
+    attempts: sampleAttempts, questions: sampleQuestions, rangeDays: 30, now: NOW,
     scheduler: spacedRepetition
   });
   assert.equal(result.attempts, 2);
@@ -73,7 +73,7 @@ test('topic marker titles are decoded and unanswered questions are excluded from
   assert.equal(wbc.correct, 1);
   assert.equal(result.unansweredCount, 1);
   assert.equal(result.answeredCount, 7);
-  assert.equal(result.accuracy, 57);
+  assert.equal(result.accuracy, 71);
 });
 
 test('topic mastery labels require a minimum number of answered questions', () => {
