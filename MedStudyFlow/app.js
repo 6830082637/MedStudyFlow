@@ -1087,13 +1087,13 @@
     if (meta.type === 'MATCHING') {
       const data = matchingDataForQuestion(question);
       if (!data) return '<p class="field-hint">ข้อมูลจับคู่ไม่สมบูรณ์</p>';
-      const options = '<option value="">เลือกคำตอบ</option>' + data.right.map((right) =>
-        '<option value="' + escapeHTML(right.id) + '">' + escapeHTML(right.id + ': ' + right.text) + '</option>').join('');
+      const options = (selectedValue) => '<option value="">เลือกคำตอบ</option>' + data.right.map((right) =>
+        '<option value="' + escapeHTML(right.id) + '"' + (selectedValue === right.id ? ' selected' : '') + '>' +
+        escapeHTML(right.id + ': ' + right.text) + '</option>').join('');
       return '<div class="exam-matching-answer">' + data.left.map((left) => {
         const selectedValue = selected && typeof selected === 'object' ? String(selected[left.id] || '') : '';
         return '<label><span>' + escapeHTML(left.id + ': ' + left.text) + '</span><select name="' + escapeHTML(matchName(left.id)) + '" required>' +
-          options.replace('<option value="' + escapeHTML(selectedValue) + '">', '<option value="' + escapeHTML(selectedValue) + '" selected') +
-          '</select></label>';
+          options(selectedValue) + '</select></label>';
       }).join('') + '</div>';
     }
     return '<label class="exam-short-answer">คำตอบของคุณ<textarea name="' + escapeHTML(answerName) + '" rows="3" required placeholder="พิมพ์คำตอบที่นี่">' +
