@@ -572,7 +572,6 @@
       }
       saveFingerprint(session.user.id, bridge.getState());
       try {
-        localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(bridge.getState()));
         localStorage.setItem('medstudyflow-cloud-last-sync-' + session.user.id, JSON.stringify(syncRecord));
       } catch (storageError) {
         console.warn('Could not save sync history locally:', storageError);
