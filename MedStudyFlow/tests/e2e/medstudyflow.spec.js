@@ -513,7 +513,7 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await page.locator('[data-action="quizgen-create-exam"]').click();
   await page.locator('#examSetImportForm input[name="title"]').fill('E2E Draft Center Resume');
   await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
-    '[MCQ]\\nQUESTION: Which cell produces antibodies?\\nA: Neutrophil\\nB: Plasma cell\\nC: Basophil\\nD: Eosinophil\\nANSWER: B\\nEXPLANATION: Plasma cells produce antibodies.'
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
   );
   await page.locator('#examSetImportForm button[type="submit"]').click();
   await page.locator('[data-action="exam-set-save"]').click();
@@ -547,7 +547,7 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
   await page.locator('[data-action="quizgen-create-exam"]').click();
   await page.locator('#examSetImportForm input[name="title"]').fill('E2E Draft Center Discard');
   await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
-    '[MCQ]\\nQUESTION: Which cell produces antibodies?\\nA: Neutrophil\\nB: Plasma cell\\nC: Basophil\\nD: Eosinophil\\nANSWER: B\\nEXPLANATION: Plasma cells produce antibodies.'
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
   );
   await page.locator('#examSetImportForm button[type="submit"]').click();
   await page.locator('[data-action="exam-set-save"]').click();
