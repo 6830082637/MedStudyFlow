@@ -2995,7 +2995,9 @@
   window.MedStudyFlowBridge = {
     onLocalStateChanged: null,
     getState() { return structuredClone(state); },
-    replaceState(nextState) {
+    replaceState(nextState, options = {}) {
+      const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
+      const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
       const clean = nextState && typeof nextState === 'object' ? nextState : {};
       state = {
         subjects: Array.isArray(clean.subjects) ? clean.subjects : [],
@@ -3006,7 +3008,18 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
       activeQuiz = null;
-      activeStudySession = null;
+      if (previousStudySession) {
+        const questionsById = new Map(state.questions.map((question) => [String(question.id), question]));
+        const reboundCards = previousStudySession.cards.map((card) => questionsById.get(String(card.id)));
+        if (reboundCards.every(Boolean)) {
+          previousStudySession.cards = reboundCards;
+          activeStudySession = previousStudySession;
+        } else {
+          activeStudySession = null;
+        }
+      } else {
+        activeStudySession = null;
+      }
       studySetDraft = null;
       examSetDraft = null;
       quizGenCreateType = ''; quizGenCreateMenuOpen = false; quizGenFilter = 'all'; quizGenSearch = ''; quizGenCardMenu = null; quizGenExamLaunchId = '';
