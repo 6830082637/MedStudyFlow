@@ -66,6 +66,8 @@
     if (meta?.mode === 'timed') return 'สอบจับเวลา';
     if (meta?.mode === 'practice') return 'โหมดฝึก';
     const title = String(attempt?.title || '');
+    if (title.includes('สอบจับเวลา')) return 'สอบจับเวลา';
+    if (title.includes('โหมดฝึก')) return 'โหมดฝึก';
     if (title.includes('Multiple Choice')) return 'Multiple Choice';
     if (title.includes('ถูก / ผิด')) return 'ถูก / ผิด';
     if (title.includes('จับคู่')) return 'จับคู่';
