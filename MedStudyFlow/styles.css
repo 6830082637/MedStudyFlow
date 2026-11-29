@@ -653,3 +653,42 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .study-calendar-grid{gap:2px}
   .study-calendar-cell.is-blank,.study-calendar-day{min-height:50px}
 }
+
+/* Cloud Sync recovery and diagnostics */
+.cloud-recovery-tools {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border, #e5eaf2);
+  display: grid;
+  gap: 10px;
+}
+.cloud-recovery-tools-head { display: grid; gap: 3px; }
+.cloud-recovery-tools-head b { font-size: .9rem; color: var(--text, #183153); }
+.cloud-recovery-tools-head small,
+.cloud-diagnostics-note { color: var(--muted, #748198); font-size: .78rem; line-height: 1.5; }
+.cloud-recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cloud-diagnostics {
+  padding: 12px;
+  border: 1px solid var(--border, #e5eaf2);
+  border-radius: 12px;
+  background: var(--surface-soft, #f8fafd);
+  display: grid;
+  gap: 9px;
+}
+.cloud-diagnostics[hidden] { display: none; }
+.cloud-diagnostics-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; color: var(--muted, #748198); font-size: .75rem; }
+.cloud-diagnostics-table-wrap { overflow-x: auto; }
+.cloud-diagnostics-table { width: 100%; border-collapse: collapse; font-size: .78rem; min-width: 430px; }
+.cloud-diagnostics-table th,
+.cloud-diagnostics-table td { padding: 7px 8px; border-bottom: 1px solid var(--border, #e5eaf2); text-align: left; white-space: nowrap; }
+.cloud-diagnostics-table thead th { color: var(--muted, #748198); font-weight: 700; }
+.cloud-diagnostics-table tbody th { color: var(--text, #183153); font-weight: 700; }
+.cloud-diagnostics-loading,
+.cloud-diagnostics-error { margin: 0; font-size: .82rem; line-height: 1.55; }
+.cloud-diagnostics-error { color: #b42318; }
+.cloud-diagnostics-note { margin: 0; }
+@media (max-width: 560px) {
+  .cloud-recovery-actions { display: grid; grid-template-columns: 1fr; }
+  .cloud-recovery-actions .btn { width: 100%; }
+  .cloud-diagnostics { padding: 9px; }
+}

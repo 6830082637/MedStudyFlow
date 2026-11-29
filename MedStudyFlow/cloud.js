@@ -3,6 +3,11 @@
   'use strict';
   const config = window.MEDSTUDYFLOW_SUPABASE_CONFIG;
   const bridge = window.MedStudyFlowBridge;
+  const SyncCore = window.MedStudyFlowSyncCore;
+  if (!SyncCore) {
+    console.error('Cloud Sync data helpers are not loaded; verify sync-core.js is included before cloud.js.');
+    return;
+  }
   if (!config || !window.supabase?.createClient || !bridge) {
     console.warn('Cloud features unavailable; local workspace remains usable.');
     return;
@@ -59,6 +64,15 @@
           <button type="button" class="btn btn-outline" id="cloudLogout">ออกจากระบบ</button>
         </div>
         <div class="cloud-status-line" id="cloudStatusLine">กำลังตรวจสอบสถานะ...</div>
+        <div class="cloud-recovery-tools">
+          <div class="cloud-recovery-tools-head"><b>ตรวจสอบและกู้คืนข้อมูลข้ามอุปกรณ์</b><small>ตรวจจำนวนข้อมูลแยกตามตาราง ก่อนเลือกส่งข้อมูลจากเครื่องนี้หรือโหลดจาก Cloud</small></div>
+          <div class="cloud-recovery-actions">
+            <button type="button" class="btn btn-outline btn-small" id="cloudInspectData">ตรวจสอบข้อมูล</button>
+            <button type="button" class="btn btn-primary btn-small" id="cloudUploadLocal">รวมข้อมูลเครื่องนี้ขึ้น Cloud</button>
+            <button type="button" class="btn btn-outline btn-small" id="cloudDownloadRemote">โหลดข้อมูลจาก Cloud</button>
+          </div>
+          <div class="cloud-diagnostics" id="cloudDiagnostics" hidden></div>
+        </div>
       </div>
       <div class="cloud-conflict-panel" id="cloudConflictPanel" hidden></div>
       <div class="cloud-message" id="cloudMessage" role="status"></div>
@@ -71,6 +85,7 @@
   const sessionPanel = $('#cloudSession');
   const statusLine = $('#cloudStatusLine');
   const conflictPanel = $('#cloudConflictPanel');
+  const diagnosticsPanel = $('#cloudDiagnostics');
 
   function showMessage(text, isError = false) {
     message.textContent = text;
@@ -132,6 +147,117 @@
   function formatCounts(counts) {
     return TABLES.map((table) => COUNT_LABELS[table] + ' ' + Number(counts?.[table] || 0)).join(' · ');
   }
+  function renderCloudDiagnostics(localState, cloudState, note = '') {
+    const localCounts = getStateCounts(localState || EMPTY);
+    const cloudCounts = getStateCounts(cloudState || EMPTY);
+    const rows = TABLES.map((table) => {
+      const localCount = localCounts[table];
+      const cloudCount = cloudCounts[table];
+      const status = localCount === cloudCount
+        ? 'จำนวนเท่ากัน'
+        : localCount > cloudCount ? 'เครื่องนี้มีมากกว่า' : 'Cloud มีมากกว่า';
+      return '<tr><th>' + COUNT_LABELS[table] + '</th><td>' + localCount +
+        '</td><td>' + cloudCount + '</td><td>' + status + '</td></tr>';
+    }).join('');
+    const account = session?.user?.email || 'บัญชีที่เข้าสู่ระบบ';
+    const accountId = String(session?.user?.id || '');
+    diagnosticsPanel.innerHTML =
+      '<div class="cloud-diagnostics-meta"><span>บัญชี: ' + escapeConflictHtml(account) +
+      '</span><span>User ID: ' + escapeConflictHtml(accountId ? '…' + accountId.slice(-8) : 'ไม่พบ') +
+      '</span></div>' +
+      '<div class="cloud-diagnostics-table-wrap"><table class="cloud-diagnostics-table"><thead><tr>' +
+      '<th>ประเภทข้อมูล</th><th>ในอุปกรณ์นี้</th><th>บน Cloud</th><th>ผลต่าง</th></tr></thead><tbody>' +
+      rows + '</tbody></table></div>' +
+      '<p class="cloud-diagnostics-note">' + escapeConflictHtml(note || 'จำนวน Cloud คือข้อมูลที่บัญชีนี้อ่านได้ผ่าน Supabase RLS เท่านั้น') +
+      '</p><p class="cloud-diagnostics-note">Flashcards และชุดข้อสอบอยู่ใน “บัตร/ข้อสอบ” ส่วนประวัติการสอบอยู่ใน “ผลสอบ”</p>';
+    diagnosticsPanel.hidden = false;
+  }
+  async function inspectCloudData() {
+    if (!session) return;
+    diagnosticsPanel.hidden = false;
+    diagnosticsPanel.innerHTML = '<p class="cloud-diagnostics-loading">กำลังอ่านจำนวนข้อมูลจาก Cloud...</p>';
+    try {
+      const remote = await readCloud();
+      const local = bridge.getState();
+      renderCloudDiagnostics(local, remote, 'ตรวจสอบเมื่อ ' + new Date().toLocaleString('th-TH'));
+      showMessage('ตรวจสอบข้อมูลแล้ว · ' + formatCounts(getStateCounts(remote)));
+    } catch (error) {
+      diagnosticsPanel.innerHTML = '<p class="cloud-diagnostics-error">อ่านข้อมูล Cloud ไม่สำเร็จ: ' +
+        escapeConflictHtml(error.message || 'ไม่ทราบสาเหตุ') +
+        '</p><p class="cloud-diagnostics-note">ตรวจสอบชื่อตาราง คอลัมน์ user_id และ SELECT RLS Policy ของตารางที่แจ้ง</p>';
+      showMessage('ตรวจสอบข้อมูล Cloud ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด'), true);
+    }
+  }
+  async function uploadLocalToCloud() {
+    if (!session) return;
+    const local = normalizeIds(bridge.getState());
+    if (!hasData(local)) {
+      showMessage('อุปกรณ์นี้ไม่มีข้อมูลให้ส่งขึ้น Cloud', true);
+      return;
+    }
+    if (!window.confirm(
+      'ต้องการรวมข้อมูลทั้งหมดจากอุปกรณ์นี้ขึ้น Cloud หรือไม่?\n\nข้อมูลในอุปกรณ์: ' +
+      formatCounts(getStateCounts(local)) +
+      '\n\nระบบจะเก็บข้อมูลเดิมไว้ในข้อมูลสำรองก่อนเริ่ม และเพิ่มรายการที่ยังไม่มีบน Cloud' +
+      '\nหาก ID ซ้ำกัน ข้อมูลจากอุปกรณ์นี้จะเป็นเวอร์ชันที่เลือกใช้'
+    )) return;
+    try {
+      saveSafetyBackup(session.user.id, local, 'ก่อนส่งข้อมูลจากอุปกรณ์นี้ขึ้น Cloud');
+      const remote = await readCloud();
+      baseline = clone(remote);
+      bridge.replaceState(mergeStates(remote, local));
+      syncPaused = false;
+      localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+      renderCloudDiagnostics(local, remote, 'ข้อมูลก่อนเริ่มรวมและอัปโหลด');
+      refreshModal();
+      showMessage('กำลังรวมข้อมูลในเครื่องกับ Cloud...');
+      const uploaded = await syncNow(true);
+      if (uploaded) await inspectCloudData();
+    } catch (error) {
+      console.error(error);
+      showMessage('ส่งข้อมูลจากอุปกรณ์นี้ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด'), true);
+    }
+  }
+  async function downloadCloudToDevice() {
+    if (!session) return;
+    try {
+      const remote = await readCloud();
+      const local = bridge.getState();
+      if (!hasData(remote)) {
+        renderCloudDiagnostics(local, remote, 'Cloud ยังไม่มีข้อมูลใน 4 ตารางของบัญชีนี้');
+        showMessage('ยังไม่พบข้อมูลบน Cloud · กรุณาใช้อุปกรณ์ที่มีข้อมูลเดิมกด “รวมข้อมูลเครื่องนี้ขึ้น Cloud” ก่อน', true);
+        return;
+      }
+      const differs = stable(canonicalState(local)) !== stable(canonicalState(remote));
+      if (hasData(local) && differs) {
+        const proceed = window.confirm(
+          'ข้อมูลในอุปกรณ์นี้ต่างจาก Cloud\n\nข้อมูลในอุปกรณ์: ' + formatCounts(getStateCounts(local)) +
+          '\nข้อมูลบน Cloud: ' + formatCounts(getStateCounts(remote)) +
+          '\n\nระบบจะสำรองข้อมูลในอุปกรณ์นี้ก่อน แล้วแทนที่ข้อมูลที่แสดงด้วยข้อมูลจาก Cloud ต้องการดำเนินการต่อหรือไม่?'
+        );
+        if (!proceed) return;
+        saveSafetyBackup(session.user.id, local, 'ก่อนดาวน์โหลดข้อมูลจาก Cloud');
+        try { localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(local)); }
+        catch (backupError) { console.warn('Could not save device backup before Cloud download:', backupError); }
+      }
+      baseline = clone(remote);
+      bridge.replaceState(remote);
+      syncPaused = false;
+      localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+      localStorage.setItem('medstudyflow-cloud-initialized-' + session.user.id, '1');
+      localStorage.setItem('medstudyflow-cloud-last-user', session.user.id);
+      localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(remote));
+      saveFingerprint(session.user.id, remote);
+      lastStatusText = 'โหลดข้อมูลจาก Cloud แล้ว · ' + formatCounts(getStateCounts(remote));
+      statusLine.textContent = lastStatusText;
+      renderCloudDiagnostics(remote, remote, 'ดาวน์โหลดข้อมูลสำเร็จเมื่อ ' + new Date().toLocaleString('th-TH'));
+      refreshModal();
+      showMessage(lastStatusText);
+    } catch (error) {
+      console.error(error);
+      showMessage('โหลดข้อมูลจาก Cloud ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด'), true);
+    }
+  }
   function readSavedSyncRecord(userId) {
     try {
       const record = JSON.parse(localStorage.getItem('medstudyflow-cloud-last-sync-' + userId) || 'null');
@@ -180,34 +306,10 @@
     });
     return next;
   }
-  function mergeStates(cloudState, localState) {
-    const result = clone(cloudState || EMPTY);
-    TABLES.forEach((table) => {
-      const map = new Map((result[table] || []).map((item) => [item.id, item]));
-      (localState[table] || []).forEach((item) => map.set(item.id, item));
-      result[table] = [...map.values()];
-    });
-    return result;
-  }
-  function stable(value) {
-    if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
-    if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
-    return JSON.stringify(value);
-  }
-  function canonicalState(value) {
-    const canonical = clone(value || EMPTY);
-    for (const table of TABLES) canonical[table] = (canonical[table] || []).slice().sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
-    return canonical;
-  }
-  function stateFingerprint(value) {
-    const source = stable(canonicalState(value));
-    let hash = 2166136261;
-    for (let index = 0; index < source.length; index++) {
-      hash ^= source.charCodeAt(index);
-      hash = Math.imul(hash, 16777619);
-    }
-    return (hash >>> 0).toString(16).padStart(8, '0') + ':' + source.length;
-  }
+  const mergeStates = SyncCore.mergeStates;
+  const stable = SyncCore.stable;
+  const canonicalState = SyncCore.canonicalState;
+  const stateFingerprint = SyncCore.stateFingerprint;
   function readSavedFingerprint(userId) {
     try { return localStorage.getItem('medstudyflow-cloud-fingerprint-' + userId) || ''; }
     catch (error) { console.warn('Could not read cloud fingerprint:', error); return ''; }
@@ -217,53 +319,8 @@
     catch (error) { console.warn('Could not save cloud fingerprint:', error); }
   }
 
-  function findSyncConflicts(baseState, localState, remoteState) {
-    const conflicts = [];
-    for (const table of TABLES) {
-      const baseMap = byId(baseState?.[table]);
-      const localMap = byId(localState?.[table]);
-      const remoteMap = byId(remoteState?.[table]);
-      const ids = new Set([...baseMap.keys(), ...localMap.keys(), ...remoteMap.keys()]);
-      for (const id of ids) {
-        const baseItem = baseMap.get(id);
-        const localItem = localMap.get(id);
-        const remoteItem = remoteMap.get(id);
-        const localChanged = stable(localItem) !== stable(baseItem);
-        const remoteChanged = stable(remoteItem) !== stable(baseItem);
-        if (localChanged && remoteChanged && stable(localItem) !== stable(remoteItem)) {
-          conflicts.push({ table, id, base: baseItem, local: localItem, remote: remoteItem });
-        }
-      }
-    }
-    return conflicts;
-  }
-
-  function mergeThreeWay(baseState, localState, remoteState, choices = new Map()) {
-    const merged = clone(EMPTY);
-    for (const table of TABLES) {
-      const baseMap = byId(baseState?.[table]);
-      const localMap = byId(localState?.[table]);
-      const remoteMap = byId(remoteState?.[table]);
-      const ids = new Set([...baseMap.keys(), ...localMap.keys(), ...remoteMap.keys()]);
-      for (const id of ids) {
-        const baseItem = baseMap.get(id);
-        const localItem = localMap.get(id);
-        const remoteItem = remoteMap.get(id);
-        const key = table + '::' + id;
-        let selected;
-        if (choices.has(key)) {
-          selected = choices.get(key) === 'local' ? localItem : remoteItem;
-        } else if (stable(localItem) !== stable(baseItem)) {
-          selected = localItem;
-        } else {
-          selected = remoteItem;
-        }
-        if (selected !== undefined) merged[table].push(clone(selected));
-      }
-    }
-    return merged;
-  }
-
+  const findSyncConflicts = SyncCore.findSyncConflicts;
+  const mergeThreeWay = SyncCore.mergeThreeWay;
   function escapeConflictHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (char) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -391,41 +448,10 @@
     return { state: result, hasConcurrentChanges };
   }
 
-  function dateToIso(value) {
-    const date = typeof value === 'number' ? new Date(value) : new Date(value || Date.now());
-    return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
-  }
-  function toRows(table, items, userId) {
-    return items.map((item) => {
-      const base = { id: item.id, user_id: userId, created_at: dateToIso(item.createdAt) };
-      if (table === 'subjects') return { ...base, name: String(item.name || ''), code: String(item.code || ''), description: String(item.description || '') };
-      if (table === 'tasks') return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done) };
-      if (table === 'questions') return { ...base, subject_id: item.subjectId || null, topic: String(item.topic || ''), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
-      return { ...base, title: String(item.title || 'แบบทดสอบ'), subject: String(item.subject || 'ทุกวิชา'), score: Number(item.score || 0), total: Number(item.total || 0), percent: Number(item.percent || 0), details: Array.isArray(item.details) ? item.details : [] };
-    });
-  }
-  function parseJsonArray(value, fieldName) {
-    if (Array.isArray(value)) return value;
-    if (typeof value === 'string' && value.trim()) {
-      try {
-        const parsed = JSON.parse(value);
-        if (Array.isArray(parsed)) return parsed;
-      } catch (error) {
-        console.warn('Could not parse JSON array from Cloud field ' + fieldName, error);
-      }
-    }
-    return [];
-  }
-  function fromRows(table, rows) {
-    return rows.map((row) => {
-      const base = { id: row.id, createdAt: Date.parse(row.created_at) || Date.now() };
-      if (table === 'subjects') return { ...base, name: row.name, code: row.code || '', description: row.description || '' };
-      if (table === 'tasks') return { ...base, title: row.title, subjectId: row.subject_id || '', due: row.due || '', kind: row.kind || 'อื่น ๆ', notes: row.notes || '', done: Boolean(row.done) };
-      if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic || '', prompt: row.prompt || '', options: parseJsonArray(row.options, 'questions.options'), answer: Number(row.answer || 0), explanation: row.explanation || '' };
-      return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: parseJsonArray(row.details, 'attempts.details') };
-    });
-  }
-  const CLOUD_PAGE_SIZE = 500;
+  const dateToIso = SyncCore.dateToIso;
+  const toRows = SyncCore.toRows;
+  const parseJsonArray = SyncCore.parseJsonArray;
+  const fromRows = SyncCore.fromRows;
   async function readCloud() {
     const result = {};
     for (const table of TABLES) {
@@ -436,6 +462,7 @@
       while (true) {
         const { data, error, count } = await client.from(table)
           .select('*', { count: 'exact' })
+          .eq('user_id', session.user.id)
           .order('created_at', { ascending: true })
           .order('id', { ascending: true })
           .range(offset, offset + CLOUD_PAGE_SIZE - 1);
@@ -461,7 +488,7 @@
     }
     return result;
   }
-  const byId = (items) => new Map((items || []).map((item) => [item.id, item]));
+  const byId = SyncCore.byId;
   async function applyChanges(currentState) {
     const previous = baseline || clone(EMPTY);
     const current = normalizeIds(currentState);
@@ -578,6 +605,7 @@
       }
       lastStatusText = formatSyncRecord(syncRecord);
       statusLine.textContent = lastStatusText;
+      renderCloudDiagnostics(bridge.getState(), baseline || EMPTY, 'ซิงก์ล่าสุด ' + new Date(syncRecord.syncedAt).toLocaleString('th-TH'));
       showMessage('ซิงก์ข้อมูลสำเร็จแล้ว · ' + formatCounts(syncRecord.counts));
       return true;
     } catch (error) {
@@ -676,7 +704,7 @@
       }
 
       const local = normalizeIds(localOriginal);
-      const cloudState = await readCloud();
+      let cloudState = await readCloud();
       baseline = cloudState;
       const markerKey = 'medstudyflow-cloud-initialized-' + userId;
       const pausedKey = 'medstudyflow-cloud-sync-paused-' + userId;
@@ -757,6 +785,11 @@
         localStorage.removeItem(pausedKey);
       }
 
+      // Re-read after the initial recovery branch. A successful first-device upload may
+      // have changed Cloud during initializeSession; never show the pre-upload empty counts.
+      cloudState = await readCloud();
+      baseline = clone(cloudState);
+
       localStorage.setItem('medstudyflow-cloud-last-user', userId);
       if (syncPaused) {
         lastStatusText = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
@@ -767,6 +800,7 @@
           : 'เชื่อมต่อ Cloud แล้ว · อ่านข้อมูลได้: ' + formatCounts(getStateCounts(cloudState));
       }
       statusLine.textContent = lastStatusText;
+      renderCloudDiagnostics(bridge.getState(), cloudState, 'ตรวจสอบล่าสุด ' + new Date().toLocaleString('th-TH'));
       refreshModal();
     } catch (error) {
       console.error(error);
@@ -783,6 +817,9 @@
   $('#cloudClose').addEventListener('click', () => { modal.hidden = true; });
   modal.addEventListener('click', (event) => { if (event.target === modal) modal.hidden = true; });
   $('#cloudSyncNow').addEventListener('click', () => syncNow(true));
+  $('#cloudInspectData').addEventListener('click', inspectCloudData);
+  $('#cloudUploadLocal').addEventListener('click', uploadLocalToCloud);
+  $('#cloudDownloadRemote').addEventListener('click', downloadCloudToDevice);
   $('#cloudRestoreBackup').addEventListener('click', async () => {
     if (!session) return;
     const backup = readSafetyBackup(session.user.id);

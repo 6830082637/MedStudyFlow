@@ -1,0 +1,83 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const core = require('../sync-core.js');
+const uid = '10000000-0000-4000-8000-000000000001';
+const userId = '20000000-0000-4000-8000-000000000002';
+
+test('Flashcard and typed exam records round-trip without losing QuizGen markers or payloads', () => {
+  const source = [
+    { id: uid, subjectId: '', topic: '__MSF_SET__|study-set-1|RBC%20Morphology', prompt: 'What is a spherocyte?', options: [], answer: 0, explanation: 'A small, dense RBC without central pallor.', createdAt: 1795000000000 },
+    { id: '10000000-0000-4000-8000-000000000003', subjectId: '', topic: '__MSF_EXAM__|exam-1|WBC%20Exam|MATCHING', prompt: 'Match each cell to its function', options: [JSON.stringify({ left: [{ id: 'L1', text: 'Neutrophil' }], right: [{ id: 'R1', text: 'Phagocytosis' }], pairs: { L1: 'R1' } })], answer: 0, explanation: 'Matching explanation', createdAt: 1795000000001 },
+    { id: '10000000-0000-4000-8000-000000000004', subjectId: '', topic: '__MSF_EXAM__|exam-1|WBC%20Exam|SHORT_ANSWER', prompt: 'Which immunoglobulin is common in mucosal secretion?', options: ['IgA', 'Immunoglobulin A'], answer: 0, explanation: '', createdAt: 1795000000002 }
+  ];
+  const rows = core.toRows('questions', source, userId);
+  const restored = core.fromRows('questions', rows.map(row => ({ ...row, options: JSON.stringify(row.options) })));
+  assert.equal(restored.length, 3);
+  assert.equal(restored[0].topic, source[0].topic);
+  assert.equal(restored[0].explanation, source[0].explanation);
+  assert.deepEqual(restored[1].options, source[1].options);
+  assert.deepEqual(restored[2].options, source[2].options);
+  assert.equal(restored[2].topic, source[2].topic);
+});
+
+test('exam attempt review details survive JSONB string round-trip', () => {
+  const attempt = { id: uid, title: 'WBC Exam', subject: 'Hematology', score: 8, total: 10, percent: 80, createdAt: 1795000000000, details: [
+    { questionSnapshot: { prompt: 'Which cell produces antibodies?', options: ['A','B'], answer: 1 }, selected: 1, correct: true, answered: true },
+    { sessionMeta: { mode: 'timed', elapsedSeconds: 420, correctCount: 8, wrongCount: 2, unansweredCount: 0 } }
+  ] };
+  const row = core.toRows('attempts', [attempt], userId)[0];
+  const restored = core.fromRows('attempts', [{ ...row, details: JSON.stringify(row.details) }])[0];
+  assert.deepEqual(restored.details, attempt.details);
+  assert.equal(restored.percent, 80);
+  assert.equal(row.user_id, userId);
+});
+
+test('fingerprints ignore row ordering but detect edits', () => {
+  const first = { subjects: [], tasks: [], questions: [{ id: 'b', prompt: 'B' }, { id: 'a', prompt: 'A' }], attempts: [] };
+  const reordered = { subjects: [], tasks: [], questions: [{ id: 'a', prompt: 'A' }, { id: 'b', prompt: 'B' }], attempts: [] };
+  const edited = { ...reordered, questions: [{ id: 'a', prompt: 'Changed' }, { id: 'b', prompt: 'B' }] };
+  assert.equal(core.stateFingerprint(first), core.stateFingerprint(reordered));
+  assert.notEqual(core.stateFingerprint(first), core.stateFingerprint(edited));
+});
+
+test('three-way merge keeps independent local and Cloud additions', () => {
+  const base = { subjects: [], tasks: [], questions: [], attempts: [] };
+  const local = { ...base, questions: [{ id: 'local-q', prompt: 'Flashcard' }] };
+  const remote = { ...base, attempts: [{ id: 'remote-a', title: 'Exam history' }] };
+  const merged = core.mergeThreeWay(base, local, remote);
+  assert.equal(merged.questions[0].prompt, 'Flashcard');
+  assert.equal(merged.attempts[0].title, 'Exam history');
+  assert.equal(core.findSyncConflicts(base, local, remote).length, 0);
+});
+
+test('same-record edits on both sides are surfaced as conflicts', () => {
+  const base = { subjects: [], tasks: [], questions: [{ id: 'q1', prompt: 'Original' }], attempts: [] };
+  const local = { ...base, questions: [{ id: 'q1', prompt: 'Local edit' }] };
+  const remote = { ...base, questions: [{ id: 'q1', prompt: 'Cloud edit' }] };
+  const conflicts = core.findSyncConflicts(base, local, remote);
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].table, 'questions');
+  const selected = core.mergeThreeWay(base, local, remote, new Map([['questions::q1', 'cloud']]));
+  assert.equal(selected.questions[0].prompt, 'Cloud edit');
+});
+
+test('delete-versus-edit is a conflict and can preserve the edited copy', () => {
+  const base = { subjects: [{ id: 's1', name: 'Original' }], tasks: [], questions: [], attempts: [] };
+  const local = { subjects: [], tasks: [], questions: [], attempts: [] };
+  const remote = { subjects: [{ id: 's1', name: 'Cloud edit' }], tasks: [], questions: [], attempts: [] };
+  const conflicts = core.findSyncConflicts(base, local, remote);
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].id, 's1');
+  const selected = core.mergeThreeWay(base, local, remote, new Map([['subjects::s1', 'cloud']]));
+  assert.equal(selected.subjects[0].name, 'Cloud edit');
+});
+
+test('explicit recovery merge unions rows and lets local version win for duplicate IDs', () => {
+  const cloud = { subjects: [], tasks: [], questions: [{ id: 'q1', prompt: 'Cloud copy' }], attempts: [] };
+  const local = { subjects: [], tasks: [], questions: [{ id: 'q1', prompt: 'Local copy' }, { id: 'q2', prompt: 'Local-only' }], attempts: [] };
+  const merged = core.mergeStates(cloud, local);
+  assert.equal(merged.questions.length, 2);
+  assert.equal(merged.questions.find(item => item.id === 'q1').prompt, 'Local copy');
+  assert.equal(merged.questions.find(item => item.id === 'q2').prompt, 'Local-only');
+});
