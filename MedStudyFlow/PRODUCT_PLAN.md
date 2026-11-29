@@ -102,6 +102,15 @@
 - เพิ่ม regression tests สำหรับ Flashcard/typed exam payloads, attempts.details, fingerprint, independent merge และ edit/delete conflicts
 - เพิ่ม schema ตัวอย่างสำหรับ Supabase project ใหม่ พร้อม owner-only RLS policies ใน supabase/schema.sql; ไม่ใช้เป็น migration สำหรับข้อมูลเดิมโดยไม่ตรวจ schema
 
+### Advanced Learning Analytics
+- เพิ่มตัวกรองข้อมูล 30 วัน, 90 วัน, 1 ปี และตลอดเวลา พร้อมเปรียบเทียบค่าเฉลี่ยกับช่วงก่อนหน้า
+- เปรียบเทียบ 5 ครั้งล่าสุดกับ 5 ครั้งก่อนหน้าเมื่อเลือกดูทั้งหมด
+- เพิ่มกิจกรรมรายสัปดาห์ 8 สัปดาห์ และคะแนนแยกตามรูปแบบข้อสอบ/โหมดฝึกจาก metadata ที่มี
+- แยกความแม่นยำจากคำตอบที่ตอบแล้วออกจากข้อที่ไม่ได้ตอบ
+- จัดระดับหัวข้อโดยใช้จำนวนคำตอบขั้นต่ำ: ชำนาญ ≥5 ข้อและ ≥85%; ควรทบทวน ≥3 ข้อและ <70%; กำลังพัฒนาในกรณีอื่น
+- เชื่อมสถิติ Spaced Repetition: บัตรใหม่/ถึงกำหนด/ภายใน 7 วัน/ทบทวนต่อเนื่อง/จำนวน review และ lapses
+- เก็บการวิเคราะห์ใน analytics-core.js เพื่อให้ทดสอบได้โดยไม่เปลี่ยนข้อมูลเดิม และไม่เพิ่มตาราง Supabase
+
 ### Data management
 - บันทึกข้อมูลใน Local Storage ของเบราว์เซอร์
 - Export/Import ข้อมูลทั้งหมดเป็น JSON
@@ -137,8 +146,8 @@
 | 2 | Cloud Sync Conflict Management | เสร็จแล้ว |
 | 3 | Calendar & Study Reminders | เสร็จแล้ว |
 | 4 | End-to-End Testing | เสร็จแล้ว |
-| 5 | Spaced Repetition | กำลังพัฒนา |
-| 6 | Advanced Learning Analytics | ยังไม่เริ่ม |
+| 5 | Spaced Repetition | เสร็จแล้ว |
+| 6 | Advanced Learning Analytics | กำลังพัฒนา |
 
 E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ได้โดยไม่เปลี่ยนข้อมูลจริง ส่วนการทดสอบฐานข้อมูลจริงและสองอุปกรณ์จะทำหลังยืนยันตัวเชื่อมต่อ Supabase.
 
