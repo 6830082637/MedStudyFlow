@@ -560,13 +560,15 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
 
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('E2E Draft Center Discard');
-  page.once('dialog', dialog => dialog.dismiss());
+  await page.evaluate(() => {
+    const responses = [false, true];
+    window.confirm = () => responses.shift() ?? false;
+  });
   await draftCenter.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center')).toBeVisible();
   const preservedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
   expect(preservedDraft).toBeTruthy();
 
-  page.once('dialog', dialog => dialog.accept());
   await draftCenter.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center')).toHaveCount(0);
   const savedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
