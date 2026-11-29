@@ -194,6 +194,23 @@
     if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
     return JSON.stringify(value);
   }
+  function stateFingerprint(value) {
+    const source = stable(value || EMPTY);
+    let hash = 2166136261;
+    for (let index = 0; index < source.length; index++) {
+      hash ^= source.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0') + ':' + source.length;
+  }
+  function readSavedFingerprint(userId) {
+    try { return localStorage.getItem('medstudyflow-cloud-fingerprint-' + userId) || ''; }
+    catch (error) { console.warn('Could not read cloud fingerprint:', error); return ''; }
+  }
+  function saveFingerprint(userId, source) {
+    try { localStorage.setItem('medstudyflow-cloud-fingerprint-' + userId, stateFingerprint(source)); }
+    catch (error) { console.warn('Could not save cloud fingerprint:', error); }
+  }
 
   function findSyncConflicts(baseState, localState, remoteState) {
     const conflicts = [];
@@ -541,6 +558,7 @@
 
       localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
       const syncRecord = { syncedAt: new Date().toISOString(), counts: getStateCounts(baseline || EMPTY) };
+      saveFingerprint(session.user.id, bridge.getState());
       const verificationCounts = getStateCounts(baseline || EMPTY);
       const submittedCounts = getStateCounts(bridge.getState());
       for (const table of TABLES) {
@@ -649,13 +667,17 @@
       const initialized = localStorage.getItem(markerKey) === '1';
       const previouslyPaused = localStorage.getItem(pausedKey) === '1';
       const localDiffersFromCloud = stable(local) !== stable(cloudState);
+      const savedFingerprint = readSavedFingerprint(userId);
+      const localChangedSinceLastSync = savedFingerprint
+        ? stateFingerprint(local) !== savedFingerprint
+        : localDiffersFromCloud;
 
       if (initialized && previouslyPaused && hasData(local)) {
         // The user previously chose not to upload local data. Keep it local until they press Sync Now.
         syncPaused = true;
         bridge.replaceState(local);
         statusLine.textContent = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
-      } else if (initialized && hasData(local) && localDiffersFromCloud) {
+      } else if (initialized && hasData(local) && localDiffersFromCloud && localChangedSinceLastSync) {
         saveSafetyBackup(userId, local, 'ข้อมูลในเครื่องก่อนกู้คืนการซิงก์');
         const shouldMerge = window.confirm('พบข้อมูลในอุปกรณ์นี้ที่ไม่ตรงกับ Cloud ซึ่งอาจเป็น Flashcards ชุดข้อสอบ หรือประวัติสอบที่ยังไม่เคยซิงก์\n\nต้องการรวมข้อมูลในอุปกรณ์นี้เข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากอุปกรณ์นี้)\nกด Cancel เพื่อใช้ข้อมูล Cloud และเก็บสำเนาในเครื่องไว้ในข้อมูลสำรอง');
         if (shouldMerge) {
@@ -675,6 +697,7 @@
       } else if (initialized) {
         syncPaused = false;
         bridge.replaceState(cloudState);
+        saveFingerprint(userId, cloudState);
       } else if (hasData(local)) {
         if (hasData(cloudState)) {
           const shouldMerge = window.confirm('พบข้อมูลทั้งในเครื่องนี้และ Cloud ต้องการรวมข้อมูลในเครื่องเข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากเครื่องนี้)\nกด Cancel เพื่อใช้ข้อมูลจาก Cloud อย่างเดียว');
@@ -687,6 +710,7 @@
             }
           } else {
             bridge.replaceState(cloudState);
+            saveFingerprint(userId, cloudState);
           }
           localStorage.setItem(markerKey, '1');
         } else {
@@ -710,6 +734,7 @@
       } else {
         syncPaused = false;
         bridge.replaceState(cloudState);
+        saveFingerprint(userId, cloudState);
         localStorage.setItem(markerKey, '1');
         localStorage.removeItem(pausedKey);
       }
