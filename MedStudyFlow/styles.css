@@ -222,6 +222,16 @@
 .study-result-ring strong{font:800 19px Inter,sans-serif}
 .study-result-ring span{font-size:9px;color:#8396aa;margin-top:3px}
 .study-result-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin:15px 0}
+.exam-result-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:850px;margin:14px auto}
+.exam-result-stat{display:flex;flex-direction:column;gap:7px;min-width:0;padding:14px 15px;border:1px solid #e6edf3;border-radius:12px;background:#fff}
+.exam-result-stat span{color:#8192a4;font-size:10px}
+.exam-result-stat b{color:#38536f;font-size:16px;line-height:1.4}
+.exam-result-stat.is-time b{font-size:13px}
+.exam-result-stat.is-correct b{color:#388460}
+.exam-result-stat.is-wrong b{color:#bd5b56}
+.exam-result-stat.is-unanswered b{color:#8b98a7}
+.exam-result-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:9px;margin:16px 0}
+.exam-result-review{margin:17px auto;max-width:920px}
 @media(max-width:760px){.study-set-list,.study-draft-list{grid-template-columns:1fr}.study-builder-fields{grid-template-columns:1fr}.study-import-controls{align-items:stretch;flex-direction:column}.study-import-controls label,.study-import-controls .btn{width:100%;min-width:0}.study-set-actions .btn{flex:1}.study-result-panel{align-items:flex-start;padding:16px}.study-result-ring{width:86px;height:86px;flex-basis:86px}}
 @media(max-width:480px){.study-flashcard{min-height:260px;padding:22px}.study-matching-grid{grid-template-columns:1fr}.study-draft-actions{align-items:stretch;flex-direction:column}.study-draft-actions>div{display:flex;gap:8px}.study-draft-actions>div .btn{flex:1}.study-session-controls .btn{flex:1}.study-result-panel{flex-direction:column;align-items:center;text-align:center}}
 
@@ -336,6 +346,10 @@
   .exam-timed-submit{align-items:stretch;flex-direction:column}
   .exam-timed-submit .btn{width:100%}
   .exam-review-heading{flex-direction:column}
+  .exam-result-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .exam-result-stat{padding:12px}
+  .exam-result-actions{align-items:stretch;flex-direction:column}
+  .exam-result-actions .btn{width:100%}
 }
 
 
