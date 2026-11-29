@@ -163,6 +163,42 @@ test('Flashcards can be created, reviewed, and are retained after reload', async
   await expect(page.locator('.quizgen-flashcard-card')).toContainText('E2E RBC Flashcards');
 });
 
+
+test('Spaced Repetition schedules reviewed cards and persists the next due date', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('E2E Spaced Review');
+  await page.locator('#studySetRawText').fill('Target cell\\tRBC with a central bullseye appearance');
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  await page.locator('[data-action="study-set-save"]').click();
+
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('1');
+  const dueSet = page.locator('.spaced-review-row').filter({ hasText: 'E2E Spaced Review' });
+  await dueSet.locator('[data-action="study-set-start"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText('Target cell');
+
+  await page.locator('[data-action="study-card-flip"]').click();
+  await expect(page.locator('[data-action="study-card-rate"][data-rating="good"]')).toBeEnabled();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toContainText('ทบทวนแล้ว 1 ใบ');
+  await page.locator('[data-action="study-session-exit"]').click();
+
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
+  await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
+
+  await page.reload();
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
+  await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
+});
+
 test('typed exam submission is saved and reviewable from Exam History after reload', async ({ page }) => {
   await preparePage(page);
   await page.goto('/');
