@@ -695,7 +695,9 @@
         statusLine.textContent = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
       } else if (initialized && hasData(local) && localDiffersFromCloud && localChangedSinceLastSync) {
         saveSafetyBackup(userId, local, 'ข้อมูลในเครื่องก่อนกู้คืนการซิงก์');
-        const shouldMerge = window.confirm('พบข้อมูลในอุปกรณ์นี้ที่ไม่ตรงกับ Cloud ซึ่งอาจเป็น Flashcards ชุดข้อสอบ หรือประวัติสอบที่ยังไม่เคยซิงก์\n\nต้องการรวมข้อมูลในอุปกรณ์นี้เข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากอุปกรณ์นี้)\nกด Cancel เพื่อใช้ข้อมูล Cloud และเก็บสำเนาในเครื่องไว้ในข้อมูลสำรอง');
+        const localSummary = formatCounts(getStateCounts(local));
+        const cloudSummary = formatCounts(getStateCounts(cloudState));
+        const shouldMerge = window.confirm('พบข้อมูลในอุปกรณ์นี้ที่ไม่ตรงกับ Cloud ซึ่งอาจเป็น Flashcards ชุดข้อสอบ หรือประวัติสอบที่ยังไม่เคยซิงก์\n\nข้อมูลในอุปกรณ์: ' + localSummary + '\nข้อมูลบน Cloud: ' + cloudSummary + '\n\nต้องการรวมข้อมูลในอุปกรณ์นี้เข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากอุปกรณ์นี้)\nกด Cancel เพื่อใช้ข้อมูล Cloud และเก็บสำเนาในเครื่องไว้ในข้อมูลสำรอง');
         if (shouldMerge) {
           syncPaused = false;
           bridge.replaceState(mergeStates(cloudState, local));
