@@ -9,16 +9,18 @@ test('Flashcard and typed exam records round-trip without losing QuizGen markers
   const source = [
     { id: uid, subjectId: '', topic: '__MSF_SET__|study-set-1|RBC%20Morphology', prompt: 'What is a spherocyte?', options: [], answer: 0, explanation: 'A small, dense RBC without central pallor.', createdAt: 1795000000000 },
     { id: '10000000-0000-4000-8000-000000000003', subjectId: '', topic: '__MSF_EXAM__|exam-1|WBC%20Exam|MATCHING', prompt: 'Match each cell to its function', options: [JSON.stringify({ left: [{ id: 'L1', text: 'Neutrophil' }], right: [{ id: 'R1', text: 'Phagocytosis' }], pairs: { L1: 'R1' } })], answer: 0, explanation: 'Matching explanation', createdAt: 1795000000001 },
-    { id: '10000000-0000-4000-8000-000000000004', subjectId: '', topic: '__MSF_EXAM__|exam-1|WBC%20Exam|SHORT_ANSWER', prompt: 'Which immunoglobulin is common in mucosal secretion?', options: ['IgA', 'Immunoglobulin A'], answer: 0, explanation: '', createdAt: 1795000000002 }
+    { id: '10000000-0000-4000-8000-000000000004', subjectId: '', topic: '__MSF_EXAM__|exam-1|WBC%20Exam|SHORT_ANSWER', prompt: 'Which immunoglobulin is common in mucosal secretion?', options: ['IgA', 'Immunoglobulin A'], answer: 0, explanation: '', createdAt: 1795000000002 },
+    { id: '10000000-0000-4000-8000-000000000005', subjectId: '', topic: '__MSF_SET__|study-set-1|RBC%20Morphology', prompt: 'Review scheduling metadata', options: [{ __msfSpacedRepetitionV1: true, dueAt: 1795000000000, intervalDays: 3, easeFactor: 2.5, repetitions: 2 }], answer: 0, explanation: '', createdAt: 1795000000003 }
   ];
   const rows = core.toRows('questions', source, userId);
   const restored = core.fromRows('questions', rows.map(row => ({ ...row, options: JSON.stringify(row.options) })));
-  assert.equal(restored.length, 3);
+  assert.equal(restored.length, 4);
   assert.equal(restored[0].topic, source[0].topic);
   assert.equal(restored[0].explanation, source[0].explanation);
   assert.deepEqual(restored[1].options, source[1].options);
   assert.deepEqual(restored[2].options, source[2].options);
   assert.equal(restored[2].topic, source[2].topic);
+  assert.deepEqual(restored[3].options, source[3].options);
 });
 
 test('exam attempt review details survive JSONB string round-trip', () => {

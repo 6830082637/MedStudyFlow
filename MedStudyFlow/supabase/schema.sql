@@ -32,7 +32,7 @@ create table if not exists public.questions (
   subject_id uuid references public.subjects(id) on delete set null,
   topic text not null default '',
   prompt text not null default '',
-  options jsonb not null default '[]'::jsonb,
+  options jsonb not null default '[]'::jsonb check (jsonb_typeof(options) = 'array'),
   answer integer not null default 0,
   explanation text not null default ''
 );
@@ -52,6 +52,7 @@ create table if not exists public.attempts (
 create index if not exists subjects_user_created_idx on public.subjects (user_id, created_at, id);
 create index if not exists tasks_user_created_idx on public.tasks (user_id, created_at, id);
 create index if not exists questions_user_created_idx on public.questions (user_id, created_at, id);
+create index if not exists questions_subject_id_idx on public.questions (subject_id);
 create index if not exists attempts_user_created_idx on public.attempts (user_id, created_at, id);
 
 alter table public.subjects enable row level security;
