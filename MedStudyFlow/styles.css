@@ -791,3 +791,114 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .spaced-rating-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .spaced-rating-actions p { grid-column: 1 / -1; }
 }
+
+
+/* Advanced Learning Analytics */
+.analytics-range-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--border, #e5eaf2);
+  border-radius: 13px;
+  background: var(--surface, #fff);
+}
+.analytics-range-toolbar > div:first-child { display: grid; gap: 3px; }
+.analytics-range-toolbar b { color: var(--text, #183153); font-size: .9rem; }
+.analytics-range-toolbar small { color: var(--muted, #748198); font-size: .76rem; }
+.analytics-range-switch { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px; border-radius: 10px; background: var(--surface-soft, #f5f7fb); }
+.analytics-range-switch button {
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 11px;
+  background: transparent;
+  color: var(--muted, #748198);
+  font: inherit;
+  font-size: .78rem;
+  cursor: pointer;
+}
+.analytics-range-switch button.is-active { color: var(--text, #183153); background: var(--surface, #fff); box-shadow: 0 1px 4px rgba(20,40,70,.1); font-weight: 700; }
+.analytics-comparison-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.analytics-comparison-panel h3 { margin: 0 0 4px; }
+.analytics-comparison-panel p { margin: 0; color: var(--muted, #748198); font-size: .82rem; }
+.analytics-comparison-result { display: grid; justify-items: end; gap: 5px; text-align: right; }
+.analytics-comparison-result small { color: var(--muted, #748198); font-size: .74rem; }
+.analytics-change { display: inline-flex; align-items: center; font-size: .9rem; font-weight: 800; }
+.analytics-change.is-positive { color: #16834a; }
+.analytics-change.is-negative { color: #bd4b40; }
+.analytics-change.is-neutral { color: var(--muted, #748198); }
+.analytics-advanced-grid { margin-top: 16px; }
+.analytics-weekly-chart {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  min-height: 150px;
+  padding: 10px 0 0;
+}
+.analytics-week-column { min-width: 0; display: grid; gap: 5px; justify-items: center; align-self: end; }
+.analytics-week-bar-wrap { width: 100%; height: 108px; display: flex; align-items: end; justify-content: center; }
+.analytics-week-bar { width: min(30px, 76%); min-height: 3px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #6f8fda, #a3b5e5); }
+.analytics-week-column b { color: var(--text, #183153); font-size: .78rem; }
+.analytics-week-column small { color: var(--muted, #748198); font-size: .68rem; white-space: nowrap; }
+.analytics-weekly-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 7px; margin-top: 12px; color: var(--muted, #748198); font-size: .76rem; }
+.analytics-mode-list { display: grid; gap: 11px; }
+.analytics-mode-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border, #e5eaf2); }
+.analytics-mode-row:last-child { border-bottom: 0; }
+.analytics-mode-row > div { display: grid; gap: 3px; }
+.analytics-mode-row b { color: var(--text, #183153); font-size: .86rem; }
+.analytics-mode-row small { color: var(--muted, #748198); font-size: .74rem; }
+.analytics-mode-row > strong { color: var(--text, #183153); font-size: 1rem; }
+.analytics-mastery-list { display: grid; gap: 2px; }
+.analytics-mastery-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border, #e5eaf2); }
+.analytics-mastery-row:last-child { border-bottom: 0; }
+.analytics-mastery-copy { min-width: 0; display: grid; gap: 4px; }
+.analytics-mastery-copy b { color: var(--text, #183153); font-size: .88rem; overflow-wrap: anywhere; }
+.analytics-mastery-copy small { color: var(--muted, #748198); font-size: .74rem; }
+.analytics-mastery-result { flex: 0 0 auto; display: grid; justify-items: end; gap: 5px; }
+.analytics-mastery-result > strong { font-size: .98rem; color: var(--text, #183153); }
+.analytics-mastery-status { display: inline-flex; padding: 3px 8px; border-radius: 99px; font-size: .69rem; font-weight: 700; white-space: nowrap; }
+.analytics-mastery-status.is-mastered { color: #176a42; background: #eaf7ef; }
+.analytics-mastery-status.is-review { color: #985b05; background: #fff4dc; }
+.analytics-mastery-status.is-building { color: #48617f; background: #edf2f8; }
+.analytics-spaced-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.analytics-spaced-metrics > div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border, #e5eaf2);
+  border-radius: 11px;
+  background: var(--surface-soft, #f8fafd);
+}
+.analytics-spaced-metrics span { color: var(--muted, #748198); font-size: .74rem; }
+.analytics-spaced-metrics b { color: var(--text, #183153); font-size: 1.35rem; }
+.analytics-review-set-list { display: grid; gap: 8px; }
+.analytics-review-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border, #e5eaf2); }
+.analytics-review-set-row > div { min-width: 0; display: grid; gap: 3px; }
+.analytics-review-set-row b { color: var(--text, #183153); font-size: .84rem; }
+.analytics-review-set-row small { color: var(--muted, #748198); font-size: .73rem; }
+@media (max-width: 680px) {
+  .analytics-comparison-panel { align-items: flex-start; flex-direction: column; }
+  .analytics-comparison-result { justify-items: start; text-align: left; }
+  .analytics-range-toolbar { align-items: stretch; flex-direction: column; }
+  .analytics-range-switch { justify-content: space-between; }
+  .analytics-range-switch button { flex: 1 1 auto; }
+  .analytics-weekly-chart { gap: 5px; }
+  .analytics-week-column small { font-size: .6rem; }
+  .analytics-spaced-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .analytics-review-set-row { align-items: flex-start; }
+}
