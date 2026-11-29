@@ -140,7 +140,7 @@ test('Flashcards can be created, reviewed, and are retained after reload', async
   await page.goto('/');
   await openQuizGen(page);
 
-  await page.locator('[data-action="quizgen-create-toggle"]').click();
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
   await page.locator('[data-action="quizgen-create-flashcards"]').click();
   await page.locator('#studySetTitle').fill('E2E RBC Flashcards');
   await page.locator('#studySetRawText').fill('Spherocyte\tRound RBC without central pallor');
@@ -168,7 +168,7 @@ test('typed exam submission is saved and reviewable from Exam History after relo
   await page.goto('/');
   await openQuizGen(page);
 
-  await page.locator('[data-action="quizgen-create-toggle"]').click();
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
   await page.locator('[data-action="quizgen-create-exam"]').click();
   await page.locator('#examSetImportForm input[name="title"]').fill('E2E WBC Exam');
   await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
