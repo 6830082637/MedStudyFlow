@@ -1043,7 +1043,9 @@
     activeExamSession = {
       setId: set.id, title: set.title, subjectId: set.subjectId,
       questions: shuffleStudyItems(set.questions), index: 0,
-      answered: false, currentResult: null, results: [], finished: false,
+      answers: Array(set.questions.length).fill(null),
+      answerStatus: Array(set.questions.length).fill(false),
+      results: Array(set.questions.length).fill(null), finished: false,
       mode: isTimed ? 'timed' : 'practice',
       durationMinutes: isTimed ? minutes : null,
       deadlineAt: isTimed ? Date.now() + minutes * 60000 : null,
@@ -1065,29 +1067,37 @@
   }
 
 
-  function examAnswerForm(question, namePrefix = '') {
+  function examAnswerForm(question, namePrefix = '', selected = null) {
     const meta = getExamQuestionMeta(question);
     if (!meta) return '<p class="field-hint">ไม่พบประเภทของข้อสอบนี้</p>';
     const answerName = namePrefix ? namePrefix + '-answer' : 'examAnswer';
     const matchName = (leftId) => namePrefix ? namePrefix + '-match-' + leftId : 'match-' + leftId;
     if (meta.type === 'MCQ') {
       return '<div class="study-answer-options">' + question.options.map((option, index) =>
-        '<label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="' + index + '" required><span>' +
+        '<label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="' + index + '"' +
+        (selected !== null && selected !== undefined && Number(selected) === index ? ' checked' : '') + ' required><span>' +
         String.fromCharCode(65 + index) + '. ' + escapeHTML(option) + '</span></label>').join('') + '</div>';
     }
     if (meta.type === 'TRUE_FALSE') {
-      return '<div class="study-answer-options"><label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="1" required><span>TRUE / ถูก</span></label>' +
-        '<label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="0" required><span>FALSE / ผิด</span></label></div>';
+      return '<div class="study-answer-options"><label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="1"' +
+        (selected !== null && selected !== undefined && Number(selected) === 1 ? ' checked' : '') + ' required><span>TRUE / ถูก</span></label>' +
+        '<label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="0"' +
+        (selected !== null && selected !== undefined && Number(selected) === 0 ? ' checked' : '') + ' required><span>FALSE / ผิด</span></label></div>';
     }
     if (meta.type === 'MATCHING') {
       const data = matchingDataForQuestion(question);
       if (!data) return '<p class="field-hint">ข้อมูลจับคู่ไม่สมบูรณ์</p>';
-      const options = '<option value="">เลือกคำตอบ</option>' + data.right.map((right) =>
-        '<option value="' + escapeHTML(right.id) + '">' + escapeHTML(right.id + ': ' + right.text) + '</option>').join('');
-      return '<div class="exam-matching-answer">' + data.left.map((left) =>
-        '<label><span>' + escapeHTML(left.id + ': ' + left.text) + '</span><select name="' + escapeHTML(matchName(left.id)) + '" required>' + options + '</select></label>').join('') + '</div>';
+      const options = (selectedValue) => '<option value="">เลือกคำตอบ</option>' + data.right.map((right) =>
+        '<option value="' + escapeHTML(right.id) + '"' + (selectedValue === right.id ? ' selected' : '') + '>' +
+        escapeHTML(right.id + ': ' + right.text) + '</option>').join('');
+      return '<div class="exam-matching-answer">' + data.left.map((left) => {
+        const selectedValue = selected && typeof selected === 'object' ? String(selected[left.id] || '') : '';
+        return '<label><span>' + escapeHTML(left.id + ': ' + left.text) + '</span><select name="' + escapeHTML(matchName(left.id)) + '" required>' +
+          options(selectedValue) + '</select></label>';
+      }).join('') + '</div>';
     }
-    return '<label class="exam-short-answer">คำตอบของคุณ<textarea name="' + escapeHTML(answerName) + '" rows="3" required placeholder="พิมพ์คำตอบที่นี่"></textarea></label>';
+    return '<label class="exam-short-answer">คำตอบของคุณ<textarea name="' + escapeHTML(answerName) + '" rows="3" required placeholder="พิมพ์คำตอบที่นี่">' +
+      escapeHTML(selected === null || selected === undefined ? '' : String(selected)) + '</textarea></label>';
   }
 
   function formatExamSelectedAnswer(question, selected) {
@@ -1135,6 +1145,10 @@
   function saveExamSessionResult() {
     const session = activeExamSession;
     if (!session || session.finished) return;
+    session.results = session.questions.map((question, index) => session.results[index] || (() => {
+      const graded = gradeStoredExamAnswer(question, session.answers[index]);
+      return { question, correct: graded.correct, selected: graded.selected, answered: graded.answered };
+    })());
     const details = session.results.map((entry) => {
       const meta = getExamQuestionMeta(entry.question);
       return { questionId: entry.question.id, topic: meta?.title || session.title, correct: entry.correct };
@@ -1210,49 +1224,46 @@
       '<button class="btn btn-primary" data-action="exam-session-exit">กลับไปหน้าข้อสอบ</button></div>';
   }
 
-  function renderTimedExamSession() {
-    const session = activeExamSession;
-    if (!session) return '';
-    const questions = session.questions.map((question, index) => {
-      const meta = getExamQuestionMeta(question);
-      if (!meta) return '';
-      const prefix = 'exam-' + question.id;
-      return '<section class="panel exam-timed-question"><div class="exam-timed-question-top"><span>ข้อ ' +
-        (index + 1) + ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' +
-        meta.type.toLowerCase() + '">' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' +
-        escapeHTML(question.prompt) + '</h2>' + examAnswerForm(question, prefix) + '</section>';
-    }).join('');
-    return '<div class="page-heading exam-page-heading"><div><div class="eyebrow">TIMED EXAM</div><h1>' +
-      escapeHTML(session.title) + '</h1><p class="muted">ตอบให้ครบทุกข้อก่อนส่ง ระบบจะยังไม่เปิดเฉลยระหว่างทำข้อสอบ</p></div>' +
-      '<div class="exam-header-actions"><div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' +
-      formatExamTime(session.remainingSeconds) + '</div><button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button><button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากข้อสอบ</button></div></div>' +
-      '<div class="exam-timed-notice">เมื่อกดส่งข้อสอบหรือหมดเวลา ระบบจะแสดงคะแนน เฉลย และคำอธิบายทุกข้อ</div>' +
-      '<form id="timedExamForm"><div class="exam-timed-question-list">' + questions +
-      '</div><div class="exam-timed-submit"><p>จำนวนข้อสอบทั้งหมด ' + session.questions.length + ' ข้อ</p>' +
-      '<button type="submit" class="btn btn-primary">ส่งข้อสอบและดูคะแนน →</button></div></form>';
-  }
-
   function renderExamSession() {
     const session = activeExamSession;
     if (!session) return '';
     if (session.finished) return renderExamSessionResult();
-    if (session.mode === 'timed') return renderTimedExamSession();
+    const isTimed = session.mode === 'timed';
     const question = session.questions[session.index];
     if (!question) return '';
     const meta = getExamQuestionMeta(question);
     if (!meta) return '';
-    const feedback = session.answered && session.currentResult ? renderExamFeedback(question, session.currentResult) : '';
-    const content = session.answered ? feedback : '<form id="examAnswerForm" class="panel study-answer-form">' +
-      examAnswerForm(question) + '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button></form>';
-    return '<div class="page-heading"><div><div class="eyebrow">TYPED EXAM · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) +
-      '</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">โหมดฝึก: ตรวจคำตอบและดูเฉลยได้ทันทีหลังตอบแต่ละข้อ</p></div>' +
-      '<div class="exam-header-actions"><button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button><button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากโหมดฝึก</button></div></div>' +
-      '<div class="study-session-progress"><span>ข้อ ' + (session.index + 1) + ' / ' + session.questions.length +
-      '</span><span>ตอบถูก ' + session.results.filter((entry) => entry.correct).length + ' ข้อ</span></div>' +
-      '<section class="panel study-question-panel"><span class="study-question-type">' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) +
-      '</span><h2>' + escapeHTML(question.prompt) + '</h2></section>' + content +
-      (session.answered ? '<div class="study-session-controls"><button type="button" class="btn btn-primary" data-action="exam-session-next">' +
-        (session.index === session.questions.length - 1 ? 'ดูผลคะแนน' : 'ข้อถัดไป →') + '</button></div>' : '');
+    const prefix = isTimed ? 'exam-' + question.id : '';
+    const result = session.results[session.index];
+    const feedback = !isTimed && result ? renderExamFeedback(question, result) : '';
+    const answerForm = (!result || isTimed)
+      ? '<form id="examQuestionAnswerForm" class="panel study-answer-form" data-question-index="' + session.index +
+        '" data-answer-prefix="' + escapeHTML(prefix) + '">' +
+        examAnswerForm(question, prefix, session.answers[session.index]) +
+        (!isTimed ? '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button>' : '') + '</form>'
+      : '';
+    const headerActions = isTimed
+      ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
+      : '';
+    const navigation = '<div class="exam-question-controls">' +
+      '<button type="button" class="btn btn-outline" data-action="exam-question-prev"' + (session.index === 0 ? ' disabled' : '') + '>← ย้อนกลับ</button>' +
+      (session.index < session.questions.length - 1
+        ? '<button type="button" class="btn btn-primary" data-action="exam-question-next">ข้อถัดไป →</button>'
+        : '<button type="button" class="btn btn-primary" data-action="exam-session-submit">' + (isTimed ? 'ส่งข้อสอบและดูคะแนน →' : 'จบการทำข้อสอบและดูคะแนน →') + '</button>') +
+      '</div>';
+    return '<div class="page-heading exam-page-heading"><div><div class="eyebrow">' + (isTimed ? 'TIMED EXAM' : 'PRACTICE EXAM') +
+      ' · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">' +
+      (isTimed ? 'ทำทีละข้อและย้อนกลับมาแก้คำตอบได้ ระบบจะยังไม่เปิดเฉลยจนกว่าจะส่งข้อสอบหรือหมดเวลา' :
+        'ทำทีละข้อ สามารถย้อนกลับหรือข้ามข้อได้ และดูเฉลยได้ทันทีหลังตรวจคำตอบ') +
+      '</p></div><div class="exam-header-actions">' + headerActions +
+      '<button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button>' +
+      '<button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากข้อสอบ</button></div></div>' +
+      (isTimed ? '<div class="exam-timed-notice">คำตอบจะถูกเก็บไว้เมื่อเลือกหรือพิมพ์ และสามารถกลับมาแก้ไขได้ก่อนส่งข้อสอบ</div>' : '') +
+      renderExamProgress(session) +
+      '<section class="panel exam-single-question"><div class="exam-single-question-top"><span>ข้อ ' + (session.index + 1) +
+      ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' + meta.type.toLowerCase() + '">' +
+      escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2></section>' +
+      answerForm + feedback + navigation;
   }
 
   function gradeExamQuestion(question, formData, namePrefix = '') {
@@ -1295,13 +1306,135 @@
     };
   }
 
-  function finishTimedExam(reason = 'submitted', formData = null) {
+  function gradeStoredExamAnswer(question, selected) {
+    const meta = getExamQuestionMeta(question);
+    if (!meta || selected === null || selected === undefined || selected === '') {
+      return { correct: false, selected: selected ?? null, answered: false };
+    }
+    if (meta.type === 'MCQ') {
+      const value = Number(selected);
+      const answered = Number.isInteger(value) && value >= 0 && value < question.options.length;
+      return { correct: answered && value === Number(question.answer), selected: answered ? value : null, answered };
+    }
+    if (meta.type === 'TRUE_FALSE') {
+      if (selected !== 0 && selected !== 1 && selected !== '0' && selected !== '1') {
+        return { correct: false, selected: null, answered: false };
+      }
+      const value = Number(selected);
+      return { correct: value === Number(question.answer), selected: value, answered: true };
+    }
+    if (meta.type === 'MATCHING') {
+      const data = matchingDataForQuestion(question);
+      if (!data || typeof selected !== 'object' || Array.isArray(selected)) {
+        return { correct: false, selected: selected ?? {}, answered: false };
+      }
+      const answer = {};
+      data.left.forEach((left) => { answer[left.id] = String(selected[left.id] || ''); });
+      const answered = data.left.every((left) => Boolean(answer[left.id]));
+      return {
+        correct: answered && data.left.every((left) => answer[left.id] === data.pairs[left.id]),
+        selected: answer,
+        answered
+      };
+    }
+    const raw = String(selected).trim();
+    if (!raw) return { correct: false, selected: null, answered: false };
+    const accepted = Array.isArray(question.options) ? question.options : [];
+    return {
+      correct: accepted.some((answer) => normalizeStudyAnswer(answer) === normalizeStudyAnswer(raw)),
+      selected: raw,
+      answered: true
+    };
+  }
+
+  function captureExamQuestionDraft(target) {
+    const form = target?.closest?.('#examQuestionAnswerForm');
+    const session = activeExamSession;
+    if (!form || !session || session.finished) return;
+    const index = Number(form.dataset.questionIndex);
+    if (!Number.isInteger(index) || index < 0 || index >= session.questions.length) return;
+    const question = session.questions[index];
+    const prefix = form.dataset.answerPrefix || '';
+    const graded = gradeExamQuestion(question, new FormData(form), prefix);
+    session.answers[index] = graded.selected;
+    session.answerStatus[index] = graded.answered;
+    updateExamProgressUI(session);
+  }
+
+  function updateExamProgressUI(session) {
+    if (!session) return;
+    const answeredCount = session.answerStatus.filter(Boolean).length;
+    const total = session.questions.length || 1;
+    const percent = Math.round(answeredCount / total * 100);
+    const count = $('#examAnsweredCount');
+    const percentLabel = $('#examProgressPercent');
+    const fill = $('#examProgressFill');
+    if (count) count.textContent = answeredCount + ' / ' + session.questions.length + ' ข้อที่ตอบแล้ว';
+    if (percentLabel) percentLabel.textContent = percent + '%';
+    if (fill) fill.style.width = percent + '%';
+    const progress = $('.exam-progress-track');
+    if (progress) progress.setAttribute('aria-valuenow', String(percent));
+    $$('.exam-question-jump').forEach((button) => {
+      const index = Number(button.dataset.index);
+      button.classList.toggle('is-answered', Boolean(session.answerStatus[index]));
+      button.classList.toggle('is-started', session.answers[index] !== null && session.answers[index] !== undefined && session.answers[index] !== '');
+      button.classList.toggle('is-reviewed', Boolean(session.results[index]));
+    });
+  }
+
+  function renderExamProgress(session) {
+    const total = session.questions.length;
+    const answeredCount = session.answerStatus.filter(Boolean).length;
+    const percent = total ? Math.round(answeredCount / total * 100) : 0;
+    const buttons = session.questions.map((question, index) => {
+      const classes = [
+        'exam-question-jump',
+        index === session.index ? 'is-current' : '',
+        session.answerStatus[index] ? 'is-answered' : '',
+        session.answers[index] !== null && session.answers[index] !== undefined && session.answers[index] !== '' ? 'is-started' : '',
+        session.results[index] ? 'is-reviewed' : ''
+      ].filter(Boolean).join(' ');
+      return '<button type="button" class="' + classes + '" data-action="exam-question-jump" data-index="' + index +
+        '" aria-label="ไปข้อที่ ' + (index + 1) + '"' + (index === session.index ? ' aria-current="page"' : '') + '>' +
+        (index + 1) + '</button>';
+    }).join('');
+    return '<section class="exam-navigation-panel"><div class="exam-progress-head"><span>ความคืบหน้าการทำข้อสอบ</span>' +
+      '<b id="examAnsweredCount">' + answeredCount + ' / ' + total + ' ข้อที่ตอบแล้ว</b></div>' +
+      '<div class="exam-progress-track" role="progressbar" aria-label="ความคืบหน้าการตอบข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '">' +
+      '<span id="examProgressFill" style="width:' + percent + '%"></span></div>' +
+      '<div class="exam-progress-meta"><span>กำลังทำข้อ ' + (session.index + 1) + ' จาก ' + total + ' ข้อ</span><b id="examProgressPercent">' + percent + '%</b></div>' +
+      '<div class="exam-question-navigation-head"><b>เลือกข้อสอบ</b><span>กดหมายเลขเพื่อข้ามไปยังข้อที่ต้องการ</span></div>' +
+      '<div class="exam-question-grid">' + buttons + '</div>' +
+      '<div class="exam-navigation-legend"><span><i class="legend-current"></i> ข้อปัจจุบัน</span>' +
+      '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>';
+  }
+
+  function captureCurrentExamQuestionDraft() {
+    const form = $('#examQuestionAnswerForm');
+    if (form) captureExamQuestionDraft(form);
+  }
+
+  function finishPracticeExam() {
+    const session = activeExamSession;
+    if (!session || session.mode === 'timed' || session.finished) return;
+    captureCurrentExamQuestionDraft();
+    session.results = session.questions.map((question, index) => {
+      const existing = session.results[index];
+      if (existing) return existing;
+      const graded = gradeStoredExamAnswer(question, session.answers[index]);
+      return { question, correct: graded.correct, selected: graded.selected, answered: graded.answered };
+    });
+    saveExamSessionResult();
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function finishTimedExam(reason = 'submitted') {
     const session = activeExamSession;
     if (!session || session.mode !== 'timed' || session.finished) return;
-    const form = $('#timedExamForm');
-    const responses = formData || (form ? new FormData(form) : new FormData());
-    session.results = session.questions.map((question) => {
-      const graded = gradeExamQuestion(question, responses, 'exam-' + question.id);
+    captureCurrentExamQuestionDraft();
+    session.results = session.questions.map((question, index) => {
+      const graded = gradeStoredExamAnswer(question, session.answers[index]);
       return { question, correct: graded.correct, selected: graded.selected, answered: graded.answered };
     });
     session.finishReason = reason;
@@ -1313,16 +1446,18 @@
 
   function submitExamAnswer(formData) {
     const session = activeExamSession;
-    if (!session || session.mode === 'timed' || session.answered || session.finished) return;
-    const question = session.questions[session.index];
-    if (!question) return;
+    if (!session || session.mode === 'timed' || session.finished) return;
+    const index = session.index;
+    const question = session.questions[index];
+    if (!question || session.results[index]) return;
     const result = gradeExamQuestion(question, formData);
     if (!result.answered) { toast('กรุณาตอบคำถามก่อนตรวจคำตอบ'); return; }
-    session.currentResult = result;
-    session.results.push({ question, correct: result.correct, selected: result.selected, answered: true });
-    session.answered = true;
+    session.answers[index] = result.selected;
+    session.answerStatus[index] = true;
+    session.results[index] = { question, correct: result.correct, selected: result.selected, answered: true };
     render();
   }
+
   function handleStudyMatching(action, cardId) {
     const session = activeStudySession;
     if (!session || session.mode !== 'matching' || session.matchedIds.includes(cardId)) return;
@@ -1876,10 +2011,36 @@
         if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
         render();
       }
+    } else if (action === 'exam-question-prev' || action === 'exam-question-next' || action === 'exam-question-jump') {
+      const session = activeExamSession;
+      if (session && !session.finished) {
+        captureCurrentExamQuestionDraft();
+        const targetIndex = action === 'exam-question-prev' ? session.index - 1
+          : action === 'exam-question-next' ? session.index + 1 : Number(actionButton.dataset.index);
+        if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < session.questions.length) {
+          session.index = targetIndex;
+          render();
+          if (session.mode === 'timed') updateExamCountdown();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+    } else if (action === 'exam-session-submit') {
+      const session = activeExamSession;
+      if (session && !session.finished) {
+        captureCurrentExamQuestionDraft();
+        const unanswered = session.answerStatus.filter((answered) => !answered).length;
+        const confirmText = unanswered
+          ? 'ยังมี ' + unanswered + ' ข้อที่ยังไม่ได้ตอบครบ ต้องการส่งข้อสอบหรือไม่?'
+          : 'ยืนยันส่งข้อสอบและดูคะแนนหรือไม่?';
+        if (confirm(confirmText)) {
+          if (session.mode === 'timed') finishTimedExam('submitted');
+          else finishPracticeExam();
+        }
+      }
     } else if (action === 'exam-session-next') {
       if (activeExamSession) {
-        if (activeExamSession.index >= activeExamSession.questions.length - 1) saveExamSessionResult();
-        else { activeExamSession.index += 1; activeExamSession.answered = false; activeExamSession.currentResult = null; }
+        captureCurrentExamQuestionDraft();
+        activeExamSession.index = Math.min(activeExamSession.index + 1, activeExamSession.questions.length - 1);
         render();
       }
     } else if (action === 'exam-session-restart') {
@@ -1971,10 +2132,8 @@
       } catch (error) {
         toast(error.message || 'รูปแบบข้อสอบไม่ถูกต้อง');
       }
-    } else if (form.id === 'examAnswerForm') {
-      submitExamAnswer(data);
-    } else if (form.id === 'timedExamForm') {
-      finishTimedExam('submitted', data);
+    } else if (form.id === 'examQuestionAnswerForm') {
+      if (activeExamSession?.mode !== 'timed') submitExamAnswer(data);
     } else if (form.id === 'studyModeAnswerForm' || form.id === 'studyShortAnswerForm') {
       const session = activeStudySession;
       if (!session || session.mode === 'flashcards' || session.mode === 'matching') return;
@@ -2066,6 +2225,7 @@
   });
 
   $('#pageContent').addEventListener('input', (event) => {
+    captureExamQuestionDraft(event.target);
     if (studySetDraft && event.target.id === 'studySetTitle') studySetDraft.title = event.target.value;
     if (event.target.id === 'quizgenExamDuration') {
       quizGenExamDurationCustom = event.target.value === 'custom';
@@ -2105,6 +2265,7 @@
   });
 
   $('#pageContent').addEventListener('change', (event) => {
+    captureExamQuestionDraft(event.target);
     if (studySetDraft && event.target.id === 'studySetSubject') studySetDraft.subjectId = event.target.value;
     if (examSetDraft && event.target.closest('#examSetImportForm') && event.target.name === 'subjectId') examSetDraft.subjectId = event.target.value;
     const field = event.target.dataset.pdfField;
