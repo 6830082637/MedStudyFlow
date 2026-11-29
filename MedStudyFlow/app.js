@@ -1129,6 +1129,9 @@
   }
 
   function startExamSet(setId, mode = 'practice', durationMinutes = 30) {
+    quizGenView = 'library';
+    viewingAttemptId = '';
+    attemptReviewVisible = false;
     const set = getExamSets().find((item) => item.id === setId);
     if (!set || !set.questions.length) { toast('ไม่พบชุดข้อสอบนี้'); return; }
     clearExamTimer();
@@ -2261,6 +2264,8 @@
         if (isFinished) {
           clearExamTimer();
           activeExamSession = null;
+          quizGenView = 'library';
+          viewingAttemptId = '';
           goTo('quizgen');
         } else {
           captureCurrentExamQuestionDraft();
