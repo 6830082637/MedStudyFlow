@@ -459,3 +459,46 @@ test('a fresh device loads Flashcards and exam history from Cloud after sign-in'
   await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
   await expect(page.locator('.exam-history-row')).toContainText('Cloud exam history');
 });
+
+test('exiting an unfinished Practice Exam returns to QuizGen library and keeps the draft resumable', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('E2E Practice Exit');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
+  );
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+  await expect(page.locator('.exam-draft-panel')).toContainText('1 ข้อ');
+  await page.locator('[data-action="exam-set-save"]').click();
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Practice Exit' });
+  await expect(examCard).toBeVisible();
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await expect(page.locator('#examQuestionAnswerForm')).toBeVisible();
+
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await expect(page.locator('.welcome-row')).toBeVisible();
+
+  const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
+  expect(savedDraft).toBeTruthy();
+  expect(savedDraft.finished).toBe(false);
+  expect(savedDraft.answerStatus).toEqual([true]);
+
+  await openQuizGen(page);
+  await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Practice Exit');
+  await expect(page.locator('#examQuestionAnswerForm')).toHaveCount(0);
+
+  await page.locator('.nav-item[data-page="dashboard"]').click();
+  await page.locator('[data-action="exam-session-resume"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+});

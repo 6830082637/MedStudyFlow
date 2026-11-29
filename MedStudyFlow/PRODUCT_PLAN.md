@@ -149,8 +149,9 @@
 | 5 | Spaced Repetition | เสร็จแล้ว |
 | 6 | Advanced Learning Analytics | เสร็จแล้ว |
 | 7 | Supabase Schema Alignment & Cloud Sync Repair | เสร็จแล้ว |
+| 8 | Practice Exam Exit & Draft Resume Reliability | เสร็จแล้ว |
 
-E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ได้โดยไม่เปลี่ยนข้อมูลจริง; ตรวจฐานข้อมูลจริงแล้วและแก้ questions.options ให้เป็น JSONB array พร้อมปรับสิทธิ์ helper function และเพิ่ม index ที่ขาดแล้ว
+E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ได้โดยไม่เปลี่ยนข้อมูลจริง; ตรวจฐานข้อมูลจริงแล้วและแก้ questions.options ให้เป็น JSONB array พร้อมปรับสิทธิ์ helper function และเพิ่ม index ที่ขาดแล้ว\n\nPractice Exam ที่ออกก่อนส่งจะบันทึก Draft และปล่อยสถานะหน้าสอบเมื่อเปลี่ยนไปหน้าอื่น เพื่อให้กลับเข้า QuizGen ได้โดยไม่บังคับเปิดข้อสอบเดิมอัตโนมัติ; เพิ่ม E2E ครอบคลุมการออกจากข้อสอบ การเข้า QuizGen และการ Resume
 
 
 ## 8. Acceptance checklist for the first prototype

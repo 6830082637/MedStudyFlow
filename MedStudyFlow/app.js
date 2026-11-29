@@ -283,6 +283,16 @@
     return `<option value="">เลือกวิชา (ไม่บังคับ)</option>${state.subjects.map((subject) => `<option value="${escapeHTML(subject.id)}" ${subject.id === selected ? 'selected' : ''}>${escapeHTML(subject.name)}</option>`).join('')}`;
   }
   function goTo(page) {
+    // Leaving QuizGen should pause an unfinished exam, not keep the exam UI active.
+    // The saved draft remains available through the Dashboard resume action.
+    if (page !== 'quizgen' && activeExamSession) {
+      if (!activeExamSession.finished) {
+        captureCurrentExamQuestionDraft();
+        persistExamDraft(activeExamSession);
+      }
+      clearExamTimer();
+      activeExamSession = null;
+    }
     currentPage = page;
     activeQuiz = null;
     quizGenCardMenu = null; quizGenExamLaunchId = ''; quizGenCreateMenuOpen = false;
@@ -2644,8 +2654,6 @@
           viewingAttemptId = '';
           goTo('quizgen');
         } else {
-          captureCurrentExamQuestionDraft();
-          persistExamDraft(activeExamSession);
           goTo('dashboard');
           toast('บันทึกข้อสอบที่ทำค้างไว้แล้ว · กลับมาทำต่อได้จากภาพรวม');
         }
