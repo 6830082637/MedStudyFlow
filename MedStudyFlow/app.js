@@ -1374,7 +1374,7 @@
     if (fill) fill.style.width = percent + '%';
     const progress = $('.exam-progress-track');
     if (progress) progress.setAttribute('aria-valuenow', String(percent));
-    $('.exam-question-jump').forEach((button) => {
+    $$('.exam-question-jump').forEach((button) => {
       const index = Number(button.dataset.index);
       button.classList.toggle('is-answered', Boolean(session.answerStatus[index]));
       button.classList.toggle('is-started', session.answers[index] !== null && session.answers[index] !== undefined && session.answers[index] !== '');
