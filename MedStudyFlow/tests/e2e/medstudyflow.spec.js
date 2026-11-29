@@ -154,7 +154,7 @@ test('Flashcards can be created, reviewed, and are retained after reload', async
   await expect(page.locator('.study-flashcard')).toContainText('Spherocyte');
   await page.locator('[data-action="study-card-flip"]').click();
   await expect(page.locator('.study-flashcard')).toContainText('Round RBC without central pallor');
-  await page.locator('[data-action="study-card-known"]').click();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toBeVisible();
   await page.locator('[data-action="study-session-exit"]').click();
 
@@ -172,8 +172,10 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
   await page.locator('[data-action="quizgen-create-flashcards"]').click();
   await page.locator('#studySetTitle').fill('E2E Spaced Review');
-  await page.locator('#studySetRawText').fill('Target cell\\tRBC with a central bullseye appearance');
+  await page.locator('#studySetImportForm select[name="delimiter"]').selectOption('pipe');
+  await page.locator('#studySetRawText').fill('Target cell|RBC with a central bullseye appearance');
   await page.locator('#studySetImportForm button[type="submit"]').click();
+  await expect(page.locator('.study-draft-panel')).toContainText('1 บัตร');
   await page.locator('[data-action="study-set-save"]').click();
 
   await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
