@@ -1012,6 +1012,16 @@
     return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
   }
 
+  function formatExamElapsed(seconds) {
+    const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+    const hours = Math.floor(safe / 3600);
+    const minutes = Math.floor((safe % 3600) / 60);
+    const remainder = safe % 60;
+    if (hours) return hours + ' ชม. ' + minutes + ' นาที ' + remainder + ' วินาที';
+    if (minutes) return minutes + ' นาที ' + remainder + ' วินาที';
+    return remainder + ' วินาที';
+  }
+
   function updateExamCountdown() {
     const session = activeExamSession;
     if (!session || session.mode !== 'timed' || session.finished) return;
@@ -1043,6 +1053,7 @@
     activeExamSession = {
       setId: set.id, title: set.title, subjectId: set.subjectId,
       questions: shuffleStudyItems(set.questions), index: 0,
+      startedAt: Date.now(), finishedAt: null, elapsedSeconds: 0, reviewVisible: false,
       answers: Array(set.questions.length).fill(null),
       answerStatus: Array(set.questions.length).fill(false),
       results: Array(set.questions.length).fill(null), finished: false,
@@ -1149,6 +1160,12 @@
       const graded = gradeStoredExamAnswer(question, session.answers[index]);
       return { question, correct: graded.correct, selected: graded.selected, answered: graded.answered };
     })());
+    session.finishedAt = Date.now();
+    const elapsed = Math.max(0, Math.floor((session.finishedAt - (session.startedAt || session.finishedAt)) / 1000));
+    session.elapsedSeconds = session.mode === 'timed'
+      ? Math.min(session.durationMinutes * 60, elapsed)
+      : elapsed;
+    session.reviewVisible = false;
     const details = session.results.map((entry) => {
       const meta = getExamQuestionMeta(entry.question);
       return { questionId: entry.question.id, topic: meta?.title || session.title, correct: entry.correct };
@@ -1203,10 +1220,14 @@
     if (!session || !result) return '';
     const isTimed = session.mode === 'timed';
     const finishText = session.finishReason === 'time-up'
-      ? 'หมดเวลา ระบบส่งคำตอบที่มีให้อัตโนมัติแล้ว ข้อที่ไม่ได้ตอบนับเป็นข้อไม่ถูกต้อง'
-      : 'ส่งข้อสอบเรียบร้อยแล้ว ตรวจสอบคะแนนและเฉลยได้ด้านล่าง';
-    const review = isTimed
-      ? '<section class="panel exam-timed-review"><div class="panel-heading"><div><h3>เฉลยและคำอธิบายทุกข้อ</h3><p>คำตอบที่เว้นไว้จะนับเป็นข้อไม่ถูกต้อง</p></div></div><div class="exam-review-list">' +
+      ? 'หมดเวลา ระบบส่งคำตอบที่มีให้อัตโนมัติแล้ว'
+      : 'ส่งข้อสอบเรียบร้อยแล้ว คะแนนและผลการทำถูกบันทึกไว้ใน Learning Analytics';
+    const correctCount = session.results.filter((entry) => entry.correct).length;
+    const unansweredCount = session.results.filter((entry) => entry.answered === false).length;
+    const wrongCount = Math.max(0, session.results.length - correctCount - unansweredCount);
+    const review = session.reviewVisible
+      ? '<section class="panel exam-result-review"><div class="panel-heading"><div><h3>เฉลยและตรวจสอบคำตอบ</h3>' +
+        '<p>ตรวจดูคำตอบของคุณ พร้อมเฉลยและคำอธิบายของแต่ละข้อ</p></div></div><div class="exam-review-list">' +
         session.results.map((entry, index) => {
           const meta = getExamQuestionMeta(entry.question);
           return '<article class="exam-review-item"><div class="exam-review-heading"><b>' + (index + 1) + '. ' +
@@ -1216,15 +1237,26 @@
             '</article>';
         }).join('') + '</div></section>'
       : '';
+    const reviewButton = '<button class="btn btn-outline" data-action="exam-session-review-toggle">' +
+      (session.reviewVisible ? 'ซ่อนเฉลยและคำตอบ' : 'ดูเฉลยและตรวจสอบคำตอบ') + '</button>';
     return '<div class="page-heading"><div><div class="eyebrow">EXAM RESULT</div><h1>ผลการทำข้อสอบ</h1><p class="muted">' +
-      escapeHTML(session.title) + '</p></div><button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button></div><section class="panel study-result-panel"><div class="study-result-ring"><strong>' +
+      escapeHTML(session.title) + '</p></div><button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button></div>' +
+      '<section class="panel study-result-panel"><div class="study-result-ring"><strong>' +
       result.percent + '%</strong><span>คะแนน</span></div><div><h2>' + result.score + ' จาก ' + result.total + ' ข้อ</h2>' +
       '<p>' + (isTimed ? escapeHTML(finishText) : 'ระบบบันทึกผลไว้ในประวัติและ Learning Analytics แล้ว') + '</p></div></section>' +
-      review + '<div class="study-result-actions"><button class="btn btn-outline" data-action="exam-session-restart">ทำชุดนี้อีกครั้ง</button>' +
-      '<button class="btn btn-primary" data-action="exam-session-exit">กลับไปหน้าข้อสอบ</button></div>';
+      '<section class="exam-result-summary" aria-label="สรุปผลการทำข้อสอบ">' +
+      '<div class="exam-result-stat is-time"><span>เวลาที่ใช้</span><b>' + formatExamElapsed(session.elapsedSeconds) + '</b></div>' +
+      '<div class="exam-result-stat is-correct"><span>ตอบถูก</span><b>' + correctCount + ' ข้อ</b></div>' +
+      '<div class="exam-result-stat is-wrong"><span>ตอบผิด</span><b>' + wrongCount + ' ข้อ</b></div>' +
+      '<div class="exam-result-stat is-unanswered"><span>ไม่ตอบ</span><b>' + unansweredCount + ' ข้อ</b></div>' +
+      '</section>' +
+      '<div class="exam-result-actions">' + reviewButton +
+      '<button class="btn btn-primary" data-action="exam-session-restart">ทำชุดนี้อีกครั้ง</button>' +
+      '<button class="btn btn-outline" data-action="exam-session-exit">กลับไปหน้าข้อสอบ</button></div>' +
+      review;
   }
 
-  function renderExamSession() {
+    function renderExamSession() {
     const session = activeExamSession;
     if (!session) return '';
     if (session.finished) return renderExamSessionResult();
@@ -2042,6 +2074,12 @@
         captureCurrentExamQuestionDraft();
         activeExamSession.index = Math.min(activeExamSession.index + 1, activeExamSession.questions.length - 1);
         render();
+      }
+    } else if (action === 'exam-session-review-toggle') {
+      if (activeExamSession?.finished) {
+        activeExamSession.reviewVisible = !activeExamSession.reviewVisible;
+        render();
+        if (activeExamSession.reviewVisible) window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } else if (action === 'exam-session-restart') {
       if (activeExamSession) startExamSet(activeExamSession.setId, activeExamSession.mode, activeExamSession.durationMinutes || 30);
