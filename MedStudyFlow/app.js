@@ -19,6 +19,7 @@
   let examSetDraft = null;
   let viewingAttemptId = '';
   let attemptReviewVisible = false;
+  let quizGenView = 'library';
   let quizGenCreateType = '';
   let quizGenCreateMenuOpen = false;
   let quizGenFilter = 'all';
@@ -148,7 +149,7 @@
     quizGenCardMenu = null; quizGenExamLaunchId = ''; quizGenCreateMenuOpen = false;
     $$('.nav-item[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === page));
     $('#sidebar').classList.remove('open');
-    const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', attempts: 'ประวัติการสอบ', recommendations: 'คำแนะนำการเรียน', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
+    const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', recommendations: 'คำแนะนำการเรียน', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
     $('#breadcrumbCurrent').textContent = labels[page] || 'ภาพรวม';
     render();
   }
@@ -156,7 +157,7 @@
     document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
     const container = $('#pageContent');
     const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
-    const pages = { dashboard: renderDashboard, analytics: renderAnalytics, attempts: renderExamHistory, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
+    const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
     container.innerHTML = (pages[currentPage] || renderDashboard)();
     const legacyDetails = container.querySelector('.legacy-quiz-details');
     if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
@@ -192,7 +193,7 @@
         </section>
         <section class="panel quick-panel"><div class="panel-heading"><div><h3>ทางลัด</h3><p>ไปยังเครื่องมือที่ใช้บ่อย</p></div></div><div class="quick-links"><button class="quick-link" data-go="subjects"><span class="quick-icon q-blue">▤</span><span><b>เพิ่มรายวิชา</b><small>จัดหมวดหมู่เนื้อหาที่เรียน</small></span><i>→</i></button><button class="quick-link" data-go="labmate"><span class="quick-icon q-green">⚗</span><span><b>คำนวณในแล็บ</b><small>เปิดเครื่องมือ LabMate</small></span><i>→</i></button><button class="quick-link" data-go="quizgen"><span class="quick-icon q-purple">◈</span><span><b>ทบทวนด้วย Quiz</b><small>ฝึกทำข้อสอบส่วนตัว</small></span><i>→</i></button><button class="quick-link" data-go="recommendations"><span class="quick-icon q-orange">✦</span><span><b>คำแนะนำการเรียน</b><small>จัดลำดับงานและบทที่ควรทบทวน</small></span><i>→</i></button></div></section>
       </div>
-      <section class="panel recent-panel"><div class="panel-heading"><div><h3>ผลการทบทวนล่าสุด</h3><p>ติดตามพัฒนาการจากการทำแบบทดสอบ</p></div><button class="text-button" data-go="attempts">ดูประวัติทั้งหมด →</button></div>${recentAttempts.length ? `<div class="attempt-list">${recentAttempts.map((attempt) => `<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ไม่ระบุวิชา')} · ${new Date(attempt.createdAt).toLocaleDateString('th-TH')}</small></div><strong class="score-text">${attempt.percent}%</strong></div>`).join('')}</div>` : `<div class="inline-empty">ยังไม่มีประวัติการทำ Quiz เริ่มสร้างคลังข้อสอบของคุณได้ในเมนู QuizGen</div>`}</section>`;
+      <section class="panel recent-panel"><div class="panel-heading"><div><h3>ผลการทบทวนล่าสุด</h3><p>ติดตามพัฒนาการจากการทำแบบทดสอบ</p></div><button class="text-button" data-action="quizgen-open-history">ดูประวัติทั้งหมด →</button></div>${recentAttempts.length ? `<div class="attempt-list">${recentAttempts.map((attempt) => `<div class="attempt-row"><div class="attempt-badge">◈</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ไม่ระบุวิชา')} · ${new Date(attempt.createdAt).toLocaleDateString('th-TH')}</small></div><strong class="score-text">${attempt.percent}%</strong></div>`).join('')}</div>` : `<div class="inline-empty">ยังไม่มีประวัติการทำ Quiz เริ่มสร้างคลังข้อสอบของคุณได้ในเมนู QuizGen</div>`}</section>`;
   }
 
   function taskRow(task) {
@@ -776,6 +777,13 @@
 
 
 
+  function renderQuizGenTabs(activeView = 'library') {
+    return '<nav class="quizgen-section-tabs" aria-label="ส่วนของ QuizGen">' +
+      '<button type="button" class="' + (activeView === 'library' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="library">คลังการเรียน</button>' +
+      '<button type="button" class="' + (activeView === 'history' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="history">ประวัติการสอบ <span>' + state.attempts.length + '</span></button>' +
+      '</nav>';
+  }
+
   function renderNewQuizGen() {
     const sets = getStudySets();
     const exams = getExamSets();
@@ -860,7 +868,7 @@
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">PRACTICE & ASSESS</span><h2>ชุดข้อสอบ</h2><p>ข้อสอบที่กำหนดรูปแบบและเฉลยไว้แล้ว</p></div><span class="quizgen-section-count">' + visibleExams.length + ' ชุด</span></div>' +
         (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' : '<div class="quizgen-section-empty"><span>✎</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>'
       : '';
-    return '<main class="quizgen-library"><header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
+    return '<main class="quizgen-library">' + renderQuizGenTabs('library') + '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
       '<div class="quizgen-library-stats"><span><b>' + sets.length + '</b> Flashcards</span><i></i><span><b>' + exams.length + '</b> ชุดข้อสอบ</span><i></i><span><b>' + (sets.reduce((sum,set)=>sum+set.cards.length,0) + exams.reduce((sum,set)=>sum+set.questions.length,0)) + '</b> รายการเรียน</span></div></div>' +
       '<div class="quizgen-create-wrap"><button type="button" class="quizgen-create-button" data-action="quizgen-create-toggle"><span>＋</span> สร้าง</button>' + createMenu + '</div></header>' +
       '<section class="quizgen-library-toolbar"><label class="quizgen-search"><span>⌕</span><input type="search" id="quizgenSearch" value="' + escapeHTML(quizGenSearch) + '" placeholder="ค้นหาชื่อชุด วิชา หรือเนื้อหา..." autocomplete="off"></label><div class="quizgen-filters">' +
@@ -1121,6 +1129,9 @@
   }
 
   function startExamSet(setId, mode = 'practice', durationMinutes = 30) {
+    quizGenView = 'library';
+    viewingAttemptId = '';
+    attemptReviewVisible = false;
     const set = getExamSets().find((item) => item.id === setId);
     if (!set || !set.questions.length) { toast('ไม่พบชุดข้อสอบนี้'); return; }
     clearExamTimer();
@@ -1970,6 +1981,7 @@
 
   function renderExamHistory() {
     const orderedAttempts = [...state.attempts].sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    const tabs = renderQuizGenTabs('history');
     if (viewingAttemptId) {
       const attempt = orderedAttempts.find((item) => String(item.id) === String(viewingAttemptId));
       if (!attempt) {
@@ -2008,7 +2020,8 @@
           ? '<button class="btn btn-outline" data-action="exam-history-review-toggle">' +
             (attemptReviewVisible ? 'ซ่อนเฉลยและคำตอบ' : 'ดูเฉลยและตรวจสอบคำตอบ') + '</button>'
           : '';
-        return '<div class="page-heading"><div><div class="eyebrow">EXAM HISTORY</div><h1>รายละเอียดผลสอบ</h1><p class="muted">' +
+        return '<main class="quizgen-library quizgen-history-view">' + tabs +
+          '<div class="page-heading"><div><div class="eyebrow">EXAM HISTORY</div><h1>รายละเอียดผลสอบ</h1><p class="muted">' +
           escapeHTML(attempt.title || 'แบบทดสอบ') + '</p></div><button class="btn btn-outline" data-action="exam-history-back">← กลับไปประวัติ</button></div>' +
           '<section class="panel study-result-panel"><div class="study-result-ring"><strong>' + Number(attempt.percent || 0) +
           '%</strong><span>คะแนน</span></div><div><h2>' + Number(attempt.score || 0) + ' จาก ' + Number(attempt.total || 0) +
@@ -2019,12 +2032,14 @@
           '<div class="exam-result-stat is-correct"><span>ตอบถูก</span><b>' + correctCount + ' ข้อ</b></div>' +
           '<div class="exam-result-stat is-wrong"><span>ตอบผิด</span><b>' + (sessionMeta ? wrongCount + ' ข้อ' : 'ไม่ระบุ') + '</b></div>' +
           '<div class="exam-result-stat is-unanswered"><span>ไม่ตอบ</span><b>' + (unansweredCount === null ? 'ไม่ระบุ' : unansweredCount + ' ข้อ') + '</b></div>' +
-          '</section>' +
-          '<div class="exam-result-actions">' + reviewAction + '<button class="btn btn-outline" data-action="exam-history-back">กลับไปประวัติ</button></div>' +
-          (reviewEntries.length ? reviewMarkup : '<section class="panel"><div class="inline-empty">ผลสอบนี้มาจากประวัติรุ่นก่อน จึงมีเฉพาะคะแนนและข้อมูลถูก/ผิดเดิม ไม่มีสำเนาโจทย์หรือคำตอบที่เลือกให้เปิดดูย้อนหลัง</div></section>');
+          '</section><div class="exam-result-actions">' + reviewAction +
+          '<button class="btn btn-outline" data-action="exam-history-back">กลับไปประวัติ</button></div>' +
+          (reviewEntries.length ? reviewMarkup : '<section class="panel"><div class="inline-empty">ผลสอบนี้มาจากประวัติรุ่นก่อน จึงมีเฉพาะคะแนนและข้อมูลถูก/ผิดเดิม ไม่มีสำเนาโจทย์หรือคำตอบที่เลือกให้เปิดดูเฉลยย้อนหลัง</div></section>') +
+          '</main>';
       }
     }
-    return '<div class="page-heading"><div><div class="eyebrow">EXAM HISTORY</div><h1>ประวัติการสอบ</h1><p class="muted">ดูคะแนนย้อนหลัง พร้อมเปิดตรวจโจทย์ คำตอบ และเฉลยของการสอบที่บันทึกแบบละเอียด</p></div><div class="heading-stat"><strong>' +
+    return '<main class="quizgen-library quizgen-history-view">' + tabs +
+      '<div class="page-heading"><div><div class="eyebrow">EXAM HISTORY</div><h1>ประวัติการสอบ</h1><p class="muted">ดูคะแนนย้อนหลัง พร้อมเปิดตรวจโจทย์ คำตอบ และเฉลยของการสอบที่บันทึกแบบละเอียด</p></div><div class="heading-stat"><strong>' +
       orderedAttempts.length + '</strong><span>ครั้งที่ทำ</span></div></div>' +
       (orderedAttempts.length
         ? '<section class="exam-history-list">' + orderedAttempts.map((attempt) => {
@@ -2037,7 +2052,8 @@
               Number(attempt.score || 0) + '/' + Number(attempt.total || 0) + ' · ' + Number(attempt.percent || 0) +
               '%</strong><span class="exam-history-arrow">→</span></button>';
           }).join('') + '</section>'
-        : '<section class="panel"><div class="inline-empty">ยังไม่มีประวัติการสอบ เมื่อทำข้อสอบใน QuizGen แล้ว ผลสอบจะปรากฏในหน้านี้</div><button class="btn btn-primary" data-go="quizgen">ไปที่ QuizGen</button></section>');
+        : '<section class="panel"><div class="inline-empty">ยังไม่มีประวัติการสอบ เมื่อทำข้อสอบใน QuizGen แล้ว ผลสอบจะปรากฏในหน้านี้</div><button class="btn btn-primary" data-action="quizgen-view" data-view="library">ไปที่คลังการเรียน</button></section>') +
+      '</main>';
   }
 
   function renderSettings() {
@@ -2066,7 +2082,17 @@
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
 
-    if (action === 'exam-history-open') {
+    if (action === 'quizgen-view') {
+      quizGenView = actionButton.dataset.view === 'history' ? 'history' : 'library';
+      viewingAttemptId = '';
+      attemptReviewVisible = false;
+      render();
+    } else if (action === 'quizgen-open-history') {
+      quizGenView = 'history';
+      viewingAttemptId = '';
+      attemptReviewVisible = false;
+      goTo('quizgen');
+    } else if (action === 'exam-history-open') {
       viewingAttemptId = id;
       attemptReviewVisible = false;
       render();
@@ -2238,6 +2264,8 @@
         if (isFinished) {
           clearExamTimer();
           activeExamSession = null;
+          quizGenView = 'library';
+          viewingAttemptId = '';
           goTo('quizgen');
         } else {
           captureCurrentExamQuestionDraft();
@@ -2646,6 +2674,7 @@
     if (activeExamSession) return renderExamSession();
     if (activeStudySession) return renderStudySession();
     if (activeQuiz) return renderLegacyQuizGen();
+    if (quizGenView === 'history' || viewingAttemptId) return renderExamHistory();
     return renderNewQuizGen();
   }
 
