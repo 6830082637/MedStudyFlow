@@ -241,6 +241,51 @@ test('typed exam submission is saved and reviewable from Exam History after relo
   await expect(page.locator('.exam-history-row')).toContainText('E2E WBC Exam');
 });
 
+
+test('Cloud autosync preserves an active Flashcard review and syncs its schedule', async ({ page }) => {
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [{
+      id: '10000000-0000-4000-8000-000000000021',
+      subjectId: '',
+      topic: '__MSF_SET__|spaced-cloud-set|Spaced%20Cloud%20Review',
+      prompt: 'What does a target cell look like?',
+      options: [],
+      answer: 0,
+      explanation: 'A red cell with a central bullseye appearance.',
+      createdAt: 1795000000000
+    }],
+    attempts: []
+  };
+  await installMockSupabase(page, { localState });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  await page.locator('#cloudClose').click();
+
+  await openQuizGen(page);
+  const card = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Spaced Cloud Review' });
+  await card.locator('[data-action="study-set-start"]').click();
+  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+
+  await page.waitForTimeout(1400);
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+  const records = await page.evaluate(() => ({
+    local: JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').questions || [],
+    cloud: window.__MSF_E2E_CLOUD__.questions
+  }));
+  const localCard = records.local.find((item) => item.prompt === 'What does a target cell look like?');
+  const cloudCard = records.cloud.find((item) => item.prompt === 'What does a target cell look like?');
+  expect(localCard.options.some((item) => item && item.__msfSpacedRepetitionV1 === 1)).toBeTruthy();
+  expect(cloudCard.options.some((item) => item && item.__msfSpacedRepetitionV1 === 1)).toBeTruthy();
+});
+
 test('Cloud Sync uploads existing local Flashcards and exam history with matching account ownership', async ({ page }) => {
   const localState = {
     subjects: [],
