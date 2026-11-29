@@ -16,8 +16,8 @@
   const client = window.supabase.createClient(config.url, config.publishableKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
-  const TABLES = ['subjects', 'tasks', 'questions', 'attempts'];
-  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [] };
+  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'];
+  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] };
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   let session = null;
   let loadedUserId = null;
@@ -117,7 +117,7 @@
     accountButton.title = signedIn ? 'บัญชี ' + (session.user.email || '') : 'เข้าสู่ระบบเพื่อซิงก์ข้อมูล';
   }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
-  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ' };
+  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ', bookmarks: 'รายการบันทึก' };
   function readSafetyBackup(userId) {
     try {
       const record = JSON.parse(localStorage.getItem('medstudyflow-cloud-safety-backup-' + userId) || 'null');
@@ -287,23 +287,32 @@
   function normalizeIds(source) {
     const next = clone(source || EMPTY);
     const subjectIds = new Map();
-    TABLES.forEach((table) => {
+    const questionIds = new Map();
+    for (const table of TABLES.filter((name) => name !== 'bookmarks')) {
       next[table] = Array.isArray(next[table]) ? next[table] : [];
       next[table].forEach((item) => {
         const oldId = String(item.id || '');
         if (!UUID_RE.test(oldId)) {
           const newId = makeUuid();
           if (table === 'subjects') subjectIds.set(oldId, newId);
+          if (table === 'questions') questionIds.set(oldId, newId);
           item.id = newId;
         }
       });
-    });
+    }
     next.tasks.forEach((item) => {
       if (item.subjectId && subjectIds.has(String(item.subjectId))) item.subjectId = subjectIds.get(String(item.subjectId));
     });
     next.questions.forEach((item) => {
       if (item.subjectId && subjectIds.has(String(item.subjectId))) item.subjectId = subjectIds.get(String(item.subjectId));
     });
+    const validQuestionIds = new Set(next.questions.map((item) => String(item.id)));
+    next.bookmarks = (Array.isArray(next.bookmarks) ? next.bookmarks : []).map((bookmark) => {
+      const oldId = String(bookmark.id || '');
+      if (questionIds.has(oldId)) bookmark.id = questionIds.get(oldId);
+      return bookmark;
+    }).filter((bookmark) => validQuestionIds.has(String(bookmark.id)) &&
+      (bookmark.isBookmarked || bookmark.markedForReview));
     return next;
   }
   const mergeStates = SyncCore.mergeStates;
@@ -503,7 +512,7 @@
         if (error) throw new Error('บันทึก ' + table + ' ไม่สำเร็จ: ' + error.message);
       }
     }
-    for (const table of ['attempts', 'questions', 'tasks', 'subjects']) {
+    for (const table of ['attempts', 'bookmarks', 'questions', 'tasks', 'subjects']) {
       const present = new Set(current[table].map((item) => item.id));
       const deleted = (previous[table] || []).filter((item) => !present.has(item.id)).map((item) => item.id);
       if (deleted.length) {
