@@ -3184,7 +3184,7 @@
       try {
         const imported = JSON.parse(String(reader.result));
         if (!imported || typeof imported !== 'object') throw new Error('รูปแบบไฟล์ไม่ถูกต้อง');
-        ['subjects', 'tasks', 'questions', 'attempts'].forEach((key) => {
+        ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'].forEach((key) => {
           if (Array.isArray(imported[key])) {
             const map = new Map(state[key].map((item) => [item.id, item]));
             imported[key].forEach((item) => { if (item && typeof item.id === 'string') map.set(item.id, item); });
