@@ -1588,6 +1588,7 @@
     session.answers[index] = result.selected;
     session.answerStatus[index] = true;
     session.results[index] = { question, correct: result.correct, selected: result.selected, answered: true };
+    persistExamDraft(session);
     render();
   }
 
@@ -2253,6 +2254,7 @@
           : action === 'exam-question-next' ? session.index + 1 : Number(actionButton.dataset.index);
         if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < session.questions.length) {
           session.index = targetIndex;
+          persistExamDraft(session);
           render();
           if (session.mode === 'timed') updateExamCountdown();
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2275,6 +2277,7 @@
       if (activeExamSession) {
         captureCurrentExamQuestionDraft();
         activeExamSession.index = Math.min(activeExamSession.index + 1, activeExamSession.questions.length - 1);
+        persistExamDraft(activeExamSession);
         render();
       }
     } else if (action === 'exam-session-review-toggle') {
