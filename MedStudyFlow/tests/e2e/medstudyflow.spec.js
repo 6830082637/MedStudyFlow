@@ -664,3 +664,49 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
   await expect(page.locator('.exam-single-question')).toContainText('Which cell produces antibodies?');
 });
+
+
+test('JSON backup import restores Bookmark and Mark for Review records', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [],
+      tasks: [],
+      questions: [{
+        id: '10000000-0000-4000-8000-000000000041',
+        subjectId: '',
+        topic: '__MSF_EXAM__|backup-exam|Backup%20Exam|MCQ',
+        prompt: 'Which RBC has a bullseye appearance?',
+        options: ['Target cell', 'Spherocyte', 'Schistocyte', 'Sickle cell'],
+        answer: 0,
+        explanation: 'Target cells have a bullseye appearance.',
+        createdAt: 1795000000000
+      }],
+      attempts: [],
+      bookmarks: []
+    }));
+  });
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await page.locator('#importFile').setInputFiles({
+    name: 'medstudyflow-backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      app: 'MedStudyFlow',
+      version: 1,
+      bookmarks: [{
+        id: '10000000-0000-4000-8000-000000000041',
+        isBookmarked: true,
+        markedForReview: true,
+        createdAt: 1795000001000,
+        updatedAt: 1795000002000
+      }]
+    }))
+  });
+  await expect(page.locator('#toast')).toContainText('นำเข้าข้อมูลสำเร็จ');
+  await page.locator('.nav-item[data-page="quizgen"]').click();
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+  const savedItem = page.locator('.saved-question-card').filter({ hasText: 'Which RBC has a bullseye appearance?' });
+  await expect(savedItem).toContainText('Bookmark');
+  await expect(savedItem).toContainText('ต้องทบทวน');
+});
