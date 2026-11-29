@@ -692,3 +692,102 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .cloud-recovery-actions .btn { width: 100%; }
   .cloud-diagnostics { padding: 9px; }
 }
+
+
+/* Spaced Repetition — adaptive Flashcard review */
+.spaced-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.spaced-summary-card {
+  display: grid;
+  gap: 5px;
+  padding: 16px;
+  border: 1px solid var(--border, #e5eaf2);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+.spaced-summary-card span,
+.spaced-summary-card small { color: var(--muted, #748198); font-size: .78rem; }
+.spaced-summary-card strong { color: var(--text, #183153); font-size: 1.7rem; line-height: 1.1; }
+.spaced-summary-card.is-due { border-color: #e8b85c; background: #fffaf0; }
+.spaced-summary-card.is-due strong { color: #9a6200; }
+.spaced-due-panel,
+.spaced-upcoming-panel { margin-bottom: 16px; }
+.spaced-review-list,
+.spaced-upcoming-list { display: grid; gap: 10px; }
+.spaced-review-row,
+.spaced-upcoming-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid var(--border, #e5eaf2);
+  border-radius: 12px;
+}
+.spaced-review-row-copy { display: grid; gap: 4px; min-width: 0; }
+.spaced-review-row-copy b { color: var(--text, #183153); }
+.spaced-review-row-copy span,
+.spaced-upcoming-row small { color: var(--muted, #748198); font-size: .8rem; }
+.spaced-upcoming-row span { font-weight: 600; color: var(--text, #183153); }
+.spaced-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 28px 18px;
+}
+.spaced-empty h2,
+.spaced-empty p { margin: 0; }
+.spaced-empty p { max-width: 620px; color: var(--muted, #748198); line-height: 1.6; }
+.spaced-empty-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #eaf7ef; color: #218653; font-size: 1.4rem; }
+.spaced-method-note { color: var(--muted, #748198); font-size: .8rem; line-height: 1.6; margin: 8px 2px; }
+.spaced-card-due-meta { color: #9a6200 !important; font-weight: 700; }
+.spaced-current-state {
+  margin: 10px 0 14px;
+  color: var(--muted, #748198);
+  font-size: .82rem;
+  text-align: center;
+}
+.spaced-study-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+.spaced-rating-actions { display: grid; gap: 8px; width: 100%; }
+.spaced-rating-actions p { margin: 0 0 2px; text-align: center; color: var(--muted, #748198); font-size: .82rem; }
+.spaced-rating-actions > div { display: contents; }
+.spaced-rating-button {
+  display: grid;
+  gap: 3px;
+  align-content: center;
+  min-height: 56px;
+  padding: 9px 10px;
+  border: 1px solid var(--border, #e5eaf2);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: var(--text, #183153);
+  cursor: pointer;
+}
+.spaced-rating-button b { font-size: .9rem; }
+.spaced-rating-button small { color: var(--muted, #748198); font-size: .72rem; }
+.spaced-rating-button:disabled { opacity: .45; cursor: not-allowed; }
+.spaced-rating-button.rating-again:not(:disabled) { border-color: #e9aaa4; background: #fff5f4; }
+.spaced-rating-button.rating-hard:not(:disabled) { border-color: #e6c17b; background: #fffaf0; }
+.spaced-rating-button.rating-good:not(:disabled) { border-color: #99cbae; background: #f2faf5; }
+.spaced-rating-button.rating-easy:not(:disabled) { border-color: #9dbde8; background: #f2f7ff; }
+@media (max-width: 760px) {
+  .spaced-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .spaced-review-row { align-items: stretch; flex-direction: column; }
+  .spaced-review-row .btn { width: 100%; }
+  .spaced-upcoming-row { align-items: flex-start; flex-direction: column; }
+  .spaced-study-controls { grid-template-columns: 1fr; }
+  .spaced-study-controls > .btn { width: 100%; }
+  .spaced-rating-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spaced-rating-actions p { grid-column: 1 / -1; }
+}
