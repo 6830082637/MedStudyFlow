@@ -194,8 +194,13 @@
     if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
     return JSON.stringify(value);
   }
+  function canonicalState(value) {
+    const canonical = clone(value || EMPTY);
+    for (const table of TABLES) canonical[table] = (canonical[table] || []).slice().sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
+    return canonical;
+  }
   function stateFingerprint(value) {
-    const source = stable(value || EMPTY);
+    const source = stable(canonicalState(value));
     let hash = 2166136261;
     for (let index = 0; index < source.length; index++) {
       hash ^= source.charCodeAt(index);
@@ -666,7 +671,7 @@
       const pausedKey = 'medstudyflow-cloud-sync-paused-' + userId;
       const initialized = localStorage.getItem(markerKey) === '1';
       const previouslyPaused = localStorage.getItem(pausedKey) === '1';
-      const localDiffersFromCloud = stable(local) !== stable(cloudState);
+      const localDiffersFromCloud = stable(canonicalState(local)) !== stable(canonicalState(cloudState));
       const savedFingerprint = readSavedFingerprint(userId);
       const localChangedSinceLastSync = savedFingerprint
         ? stateFingerprint(local) !== savedFingerprint
