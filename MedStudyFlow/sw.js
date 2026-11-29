@@ -1,4 +1,4 @@
-const CACHE_NAME = 'medstudyflow-v15';
+const CACHE_NAME = 'medstudyflow-v16';
 const APP_FILES = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const APP_FILES = [
   './manifest.json',
   './supabase-config.js',
   './cloud.js',
+  './sync-core.js',
   './icon-192.png',
   './icon-512.png'
 ];
