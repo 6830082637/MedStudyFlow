@@ -704,7 +704,7 @@
       }
 
       const local = normalizeIds(localOriginal);
-      const cloudState = await readCloud();
+      let cloudState = await readCloud();
       baseline = cloudState;
       const markerKey = 'medstudyflow-cloud-initialized-' + userId;
       const pausedKey = 'medstudyflow-cloud-sync-paused-' + userId;
@@ -784,6 +784,11 @@
         localStorage.setItem(markerKey, '1');
         localStorage.removeItem(pausedKey);
       }
+
+      // Re-read after the initial recovery branch. A successful first-device upload may
+      // have changed Cloud during initializeSession; never show the pre-upload empty counts.
+      cloudState = await readCloud();
+      baseline = clone(cloudState);
 
       localStorage.setItem('medstudyflow-cloud-last-user', userId);
       if (syncPaused) {
