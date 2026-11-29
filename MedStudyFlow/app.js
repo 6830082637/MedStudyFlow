@@ -20,6 +20,9 @@
   let quizGenCreateMenuOpen = false;
   let quizGenFilter = 'all';
   let quizGenSearch = '';
+  let quizGenCardMenu = null;
+  let quizGenExamLaunchId = '';
+  let quizGenExamDuration = 30;
   let calculatorTab = 'dilution';
   let editingSubjectId = null;
   let pdfImportContext = { text: '', filename: '', topic: '', subjectId: '', requestedCount: 5, pagesRead: 0, totalPages: 0 };
@@ -71,6 +74,7 @@
   function goTo(page) {
     currentPage = page;
     activeQuiz = null;
+    quizGenCardMenu = null; quizGenExamLaunchId = ''; quizGenCreateMenuOpen = false;
     $$('.nav-item[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === page));
     $('#sidebar').classList.remove('open');
     const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', recommendations: 'คำแนะนำการเรียน', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
@@ -693,10 +697,10 @@
   }
 
 
+
   function renderNewQuizGen() {
     const sets = getStudySets();
     const exams = getExamSets();
-    const legacyCount = getLegacyQuestions().length;
     const query = String(quizGenSearch || '').trim().toLocaleLowerCase();
     const visibleSets = sets.filter((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : '';
@@ -710,20 +714,19 @@
     });
     const showFlashcards = quizGenFilter === 'all' || quizGenFilter === 'flashcards';
     const showExams = quizGenFilter === 'all' || quizGenFilter === 'exams';
-
     const flashcardCards = visibleSets.map((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา';
       const preview = set.cards.slice(0, 2).map((card) => escapeHTML(card.prompt)).join(' · ');
       const searchText = [set.title, subject, ...set.cards.map((card) => card.prompt + ' ' + card.explanation)].join(' ').toLocaleLowerCase();
+      const menuOpen = quizGenCardMenu?.kind === 'flashcards' && quizGenCardMenu.id === set.id;
+      const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุด</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุด</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-flashcard-card" data-kind="flashcards" data-search="' + escapeHTML(searchText) + '">' +
         '<div class="quizgen-card-art quizgen-art-flashcards"><span>▤</span><small>FLASHCARDS</small></div>' +
         '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.cards.length + ' cards</span></div>' +
         '<h3>' + escapeHTML(set.title) + '</h3><p class="quizgen-card-preview">' + (preview || 'ชุดบัตรคำศัพท์และคำอธิบาย') + '</p>' +
-        '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small" data-action="study-set-start" data-id="' + escapeHTML(set.id) + '" data-mode="flashcards">เริ่มทบทวน →</button>' +
-        '<div class="quizgen-card-tools"><button type="button" class="icon-button" data-action="study-set-edit" data-id="' + escapeHTML(set.id) + '" aria-label="แก้ไขชุด">✎</button>' +
-        '<button type="button" class="icon-button danger-hover" data-action="study-set-delete" data-id="' + escapeHTML(set.id) + '" aria-label="ลบชุด">⋯</button></div></div></div></article>';
+        '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="study-set-start" data-id="' + escapeHTML(set.id) + '" data-mode="flashcards">Continue <span>→</span></button>' +
+        '<div class="quizgen-card-menu-wrap"><button type="button" class="icon-button quizgen-more-button" data-action="quizgen-card-menu" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '" aria-label="เพิ่มเติม" aria-expanded="' + (menuOpen ? 'true' : 'false') + '">⋯</button>' + menu + '</div></div></div></article>';
     }).join('');
-
     const examCards = visibleExams.map((set) => {
       const counts = { MCQ: 0, TRUE_FALSE: 0, MATCHING: 0, SHORT_ANSWER: 0 };
       set.questions.forEach((question) => {
@@ -735,52 +738,56 @@
       ).join('');
       const subject = set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา';
       const searchText = [set.title, subject, ...set.questions.map((question) => [question.prompt, question.explanation, ...(question.options || [])].join(' '))].join(' ').toLocaleLowerCase();
+      const menuOpen = quizGenCardMenu?.kind === 'exams' && quizGenCardMenu.id === set.id;
+      const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="exams" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุดข้อสอบ</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="exams" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุดข้อสอบ</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-exam-card" data-kind="exams" data-search="' + escapeHTML(searchText) + '">' +
         '<div class="quizgen-card-art quizgen-art-exam"><span>✎</span><small>EXAM SET</small></div>' +
         '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.questions.length + ' questions</span></div>' +
         '<h3>' + escapeHTML(set.title) + '</h3><div class="quizgen-exam-types">' + labels + '</div>' +
-        '<div class="quizgen-exam-controls"><button type="button" class="btn btn-outline btn-small" data-action="exam-set-start" data-id="' + escapeHTML(set.id) + '">โหมดฝึก</button>' +
-        '<label class="exam-time-control"><span>เวลา</span><select data-exam-time aria-label="เลือกเวลาสอบ"><option value="5">5 นาที</option><option value="10">10 นาที</option><option value="15">15 นาที</option><option value="20">20 นาที</option><option value="30" selected>30 นาที</option><option value="45">45 นาที</option><option value="60">60 นาที</option></select></label>' +
-        '<button type="button" class="btn btn-primary btn-small" data-action="exam-set-start-timed" data-id="' + escapeHTML(set.id) + '">เริ่มสอบ →</button></div>' +
-        '<button type="button" class="quizgen-delete-link" data-action="exam-set-delete" data-id="' + escapeHTML(set.id) + '">ลบชุดข้อสอบ</button></div></article>';
+        '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="exam-set-continue" data-id="' + escapeHTML(set.id) + '">Continue <span>→</span></button>' +
+        '<div class="quizgen-card-menu-wrap"><button type="button" class="icon-button quizgen-more-button" data-action="quizgen-card-menu" data-kind="exams" data-id="' + escapeHTML(set.id) + '" aria-label="เพิ่มเติม" aria-expanded="' + (menuOpen ? 'true' : 'false') + '">⋯</button>' + menu + '</div></div></div></article>';
     }).join('');
-
     const displayedCount = (showFlashcards ? visibleSets.length : 0) + (showExams ? visibleExams.length : 0);
     const emptySearch = query && !displayedCount
-      ? '<div class="quizgen-empty quizgen-search-empty"><div class="quizgen-empty-icon">⌕</div><h3>ไม่พบชุดการเรียน</h3><p>ลองเปลี่ยนคำค้นหา หรือสร้างชุดใหม่ด้วยปุ่ม +</p></div>' : '<div class="quizgen-empty quizgen-search-empty" hidden><div class="quizgen-empty-icon">⌕</div><h3>ไม่พบชุดการเรียน</h3><p>ลองเปลี่ยนคำค้นหา หรือสร้างชุดใหม่ด้วยปุ่ม +</p></div>';
+      ? '<div class="quizgen-empty quizgen-search-empty"><div class="quizgen-empty-icon">⌕</div><h3>ไม่พบชุดการเรียน</h3><p>ลองเปลี่ยนคำค้นหา หรือสร้างชุดใหม่ด้วยปุ่ม +</p></div>'
+      : '<div class="quizgen-empty quizgen-search-empty" hidden><div class="quizgen-empty-icon">⌕</div><h3>ไม่พบชุดการเรียน</h3><p>ลองเปลี่ยนคำค้นหา หรือสร้างชุดใหม่ด้วยปุ่ม +</p></div>';
     const emptyLibrary = !sets.length && !exams.length
-      ? '<div class="quizgen-empty"><div class="quizgen-empty-icon">✦</div><h3>เริ่มจัดคลังการเรียนของคุณ</h3><p>สร้าง Flashcards สำหรับทบทวน หรือสร้างชุดข้อสอบสำหรับฝึกทำแบบทดสอบ</p><button type="button" class="btn btn-primary" data-action="quizgen-create-toggle">＋ สร้างชุดแรก</button></div>' : '';
-
+      ? '<div class="quizgen-empty"><div class="quizgen-empty-icon">✦</div><h3>เริ่มจัดคลังการเรียนของคุณ</h3><p>สร้าง Flashcards สำหรับทบทวน หรือสร้างชุดข้อสอบสำหรับฝึกทำแบบทดสอบ</p><button type="button" class="btn btn-primary" data-action="quizgen-create-toggle">＋ สร้างชุดแรก</button></div>'
+      : '';
     const createMenu = quizGenCreateMenuOpen
       ? '<div class="quizgen-create-menu"><button type="button" data-action="quizgen-create-flashcards"><span class="quizgen-menu-icon menu-flashcards">▤</span><span><b>สร้าง Flashcards</b><small>บัตรคำศัพท์และคำอธิบาย</small></span><i>→</i></button>' +
-        '<button type="button" data-action="quizgen-create-exam"><span class="quizgen-menu-icon menu-exam">✎</span><span><b>สร้างชุดข้อสอบ</b><small>ปรนัย ถูก/ผิด จับคู่ และเติมคำ</small></span><i>→</i></button></div>' : '';
-    const modal = quizGenCreateType
+        '<button type="button" data-action="quizgen-create-exam"><span class="quizgen-menu-icon menu-exam">✎</span><span><b>สร้างชุดข้อสอบ</b><small>ปรนัย ถูก/ผิด จับคู่ และเติมคำ</small></span><i>→</i></button></div>'
+      : '';
+    const createModal = quizGenCreateType
       ? '<div class="quizgen-modal-backdrop" data-quizgen-modal-backdrop><div class="quizgen-create-modal" role="dialog" aria-modal="true" aria-label="สร้างชุดการเรียน">' +
         '<div class="quizgen-modal-head"><div><span class="quizgen-modal-kicker">' + (quizGenCreateType === 'flashcards' ? 'NEW STUDY SET' : 'NEW EXAM SET') +
         '</span><h2>' + (quizGenCreateType === 'flashcards' ? 'สร้าง Flashcards' : 'สร้างชุดข้อสอบ') + '</h2></div>' +
         '<button type="button" class="quizgen-modal-close" data-action="quizgen-create-close" aria-label="ปิดหน้าต่าง">×</button></div>' +
-        (quizGenCreateType === 'flashcards' ? renderStudySetBuilder() : renderExamSetBuilder()) + '</div></div>' : '';
-
-    const filterButton = (key, label) => '<button type="button" class="quizgen-filter-button ' + (quizGenFilter === key ? 'is-active' : '') +
-      '" data-action="quizgen-filter" data-filter="' + key + '">' + label + '</button>';
+        (quizGenCreateType === 'flashcards' ? renderStudySetBuilder() : renderExamSetBuilder()) + '</div></div>'
+      : '';
+    const examLaunchSet = quizGenExamLaunchId ? exams.find((set) => set.id === quizGenExamLaunchId) : null;
+    const examLaunchModal = examLaunchSet
+      ? '<div class="quizgen-modal-backdrop quizgen-launch-backdrop" data-exam-launch-backdrop><section class="quizgen-launch-modal" role="dialog" aria-modal="true" aria-labelledby="examLaunchTitle">' +
+        '<div class="quizgen-launch-head"><div><span class="quizgen-modal-kicker">READY TO CONTINUE</span><h2 id="examLaunchTitle">' + escapeHTML(examLaunchSet.title) + '</h2><p>' + examLaunchSet.questions.length + ' ข้อสอบ · เลือกรูปแบบการทำข้อสอบ</p></div><button class="quizgen-modal-close" type="button" data-action="exam-launch-close" aria-label="ปิด">×</button></div>' +
+        '<div class="quizgen-launch-options"><button type="button" class="quizgen-launch-option" data-action="exam-launch-practice" data-id="' + escapeHTML(examLaunchSet.id) + '"><span class="quizgen-launch-option-icon launch-practice">◈</span><span><b>โหมดฝึก</b><small>ตอบทีละข้อและดูเฉลยได้ทันทีหลังตอบ</small></span><i>→</i></button>' +
+        '<div class="quizgen-launch-option timed-option"><span class="quizgen-launch-option-icon launch-timed">◷</span><span class="quizgen-launch-time-copy"><b>สอบจับเวลา</b><small>ทำข้อสอบทั้งหมดก่อนดูคะแนนและเฉลย</small></span><label class="quizgen-launch-duration"><span>เวลาสอบ</span><select id="quizgenExamDuration"><option value="5" ' + (quizGenExamDuration === 5 ? 'selected' : '') + '>5 นาที</option><option value="10" ' + (quizGenExamDuration === 10 ? 'selected' : '') + '>10 นาที</option><option value="15" ' + (quizGenExamDuration === 15 ? 'selected' : '') + '>15 นาที</option><option value="20" ' + (quizGenExamDuration === 20 ? 'selected' : '') + '>20 นาที</option><option value="30" ' + (quizGenExamDuration === 30 ? 'selected' : '') + '>30 นาที</option><option value="45" ' + (quizGenExamDuration === 45 ? 'selected' : '') + '>45 นาที</option><option value="60" ' + (quizGenExamDuration === 60 ? 'selected' : '') + '>60 นาที</option></select></label><button type="button" class="btn btn-primary btn-small" data-action="exam-launch-timed" data-id="' + escapeHTML(examLaunchSet.id) + '">เริ่มสอบ →</button></div></div>' +
+        '<p class="quizgen-launch-footnote">โหมดสอบจะยังไม่แสดงเฉลยจนกว่าจะส่งข้อสอบหรือหมดเวลา</p></section></div>'
+      : '';
+    const filterButton = (key, label) => '<button type="button" class="quizgen-filter-button ' + (quizGenFilter === key ? 'is-active' : '') + '" data-action="quizgen-filter" data-filter="' + key + '">' + label + '</button>';
     const flashcardSection = showFlashcards && (visibleSets.length || !query)
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">REVIEW & REMEMBER</span><h2>Flashcards</h2><p>ชุดบัตรที่สร้างไว้สำหรับทบทวนเนื้อหา</p></div><span class="quizgen-section-count">' + visibleSets.length + ' ชุด</span></div>' +
-        (visibleSets.length ? '<div class="quizgen-library-grid">' + flashcardCards + '</div>' :
-          '<div class="quizgen-section-empty"><span>▤</span><div><b>ยังไม่มี Flashcards</b><small>กด + สร้าง เพื่อเพิ่มชุดบัตรแรก</small></div></div>') + '</section>' : '';
+        (visibleSets.length ? '<div class="quizgen-library-grid">' + flashcardCards + '</div>' : '<div class="quizgen-section-empty"><span>▤</span><div><b>ยังไม่มี Flashcards</b><small>กด + สร้าง เพื่อเพิ่มชุดบัตรแรก</small></div></div>') + '</section>'
+      : '';
     const examSection = showExams && (visibleExams.length || !query)
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">PRACTICE & ASSESS</span><h2>ชุดข้อสอบ</h2><p>ข้อสอบที่กำหนดรูปแบบและเฉลยไว้แล้ว</p></div><span class="quizgen-section-count">' + visibleExams.length + ' ชุด</span></div>' +
-        (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' :
-          '<div class="quizgen-section-empty"><span>✎</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>' : '';
-
-    return '<main class="quizgen-library">' +
-      '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
+        (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' : '<div class="quizgen-section-empty"><span>✎</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>'
+      : '';
+    return '<main class="quizgen-library"><header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
       '<div class="quizgen-library-stats"><span><b>' + sets.length + '</b> Flashcards</span><i></i><span><b>' + exams.length + '</b> ชุดข้อสอบ</span><i></i><span><b>' + (sets.reduce((sum,set)=>sum+set.cards.length,0) + exams.reduce((sum,set)=>sum+set.questions.length,0)) + '</b> รายการเรียน</span></div></div>' +
       '<div class="quizgen-create-wrap"><button type="button" class="quizgen-create-button" data-action="quizgen-create-toggle"><span>＋</span> สร้าง</button>' + createMenu + '</div></header>' +
-      '<section class="quizgen-library-toolbar"><label class="quizgen-search"><span>⌕</span><input type="search" id="quizgenSearch" value="' + escapeHTML(quizGenSearch) + '" placeholder="ค้นหาชื่อชุด วิชา หรือเนื้อหา..." autocomplete="off"></label>' +
-      '<div class="quizgen-filters">' + filterButton('all','ทั้งหมด') + filterButton('flashcards','Flashcards') + filterButton('exams','ข้อสอบ') + '</div></section>' +
-      emptyLibrary + emptySearch + flashcardSection + examSection +
-      '<details class="legacy-quiz-details quizgen-legacy"><summary>คลังข้อสอบแบบเดิม / PDF-to-Quiz (' + legacyCount + ' ข้อ)</summary><div class="legacy-quiz-content">' + renderLegacyQuizGen() + '</div></details>' +
-      '</main>' + modal;
+      '<section class="quizgen-library-toolbar"><label class="quizgen-search"><span>⌕</span><input type="search" id="quizgenSearch" value="' + escapeHTML(quizGenSearch) + '" placeholder="ค้นหาชื่อชุด วิชา หรือเนื้อหา..." autocomplete="off"></label><div class="quizgen-filters">' +
+      filterButton('all','ทั้งหมด') + filterButton('flashcards','Flashcards') + filterButton('exams','ข้อสอบ') + '</div></section>' +
+      emptyLibrary + emptySearch + flashcardSection + examSection + '</main>' + createModal + examLaunchModal;
   }
     function startStudyMode(setId, mode) {
     const set = getStudySets().find((item) => item.id === setId);
@@ -914,6 +921,37 @@
   }
 
 
+
+  function serializeExamSetForEdit(set) {
+    return set.questions.map((question) => {
+      const meta = getExamQuestionMeta(question);
+      if (!meta) return '';
+      const lines = ['[' + meta.type + ']', 'QUESTION: ' + String(question.prompt || '')];
+      if (meta.type === 'MCQ') {
+        (question.options || []).slice(0, 4).forEach((option, index) => lines.push(String.fromCharCode(65 + index) + ': ' + option));
+        lines.push('ANSWER: ' + String.fromCharCode(65 + Number(question.answer || 0)));
+      } else if (meta.type === 'TRUE_FALSE') {
+        lines.push('ANSWER: ' + (Number(question.answer) === 1 ? 'TRUE' : 'FALSE'));
+      } else if (meta.type === 'MATCHING') {
+        const data = matchingDataForQuestion(question);
+        if (!data) return '';
+        lines.push('LEFT:');
+        data.left.forEach((item) => lines.push(item.id + ': ' + item.text));
+        lines.push('RIGHT:');
+        data.right.forEach((item) => lines.push(item.id + ': ' + item.text));
+        lines.push('ANSWER:');
+        data.left.forEach((item) => lines.push(item.id + ' = ' + data.pairs[item.id]));
+      } else {
+        const accepted = Array.isArray(question.options) ? question.options : [];
+        lines.push('ANSWER: ' + (accepted[0] || ''));
+        if (accepted.length > 1) lines.push('ACCEPTED_ANSWERS: ' + accepted.slice(1).join('; '));
+      }
+      if (question.explanation) lines.push('EXPLANATION: ' + question.explanation);
+      return lines.join('\n');
+    }).filter(Boolean).join('\n\n---\n\n');
+  }
+
+
   function saveExamSetDraft() {
     if (!examSetDraft) return;
     const title = String($('#examSetImportForm input[name="title"]')?.value || examSetDraft.title || '').trim();
@@ -922,7 +960,9 @@
     if (examSetDraft.rawTextChanged) {
       const rawField = $('#examSetImportForm textarea[name="rawText"]');
       try {
-        examSetDraft.questions = parseExamImport(rawField ? rawField.value : examSetDraft.rawText);
+        const oldIds = examSetDraft.questions.map((question) => question.id || '');
+        examSetDraft.questions = parseExamImport(rawField ? rawField.value : examSetDraft.rawText)
+          .map((question, index) => ({ ...question, id: oldIds[index] || '' }));
         examSetDraft.rawText = rawField ? rawField.value : examSetDraft.rawText;
         examSetDraft.rawTextChanged = false;
       } catch (error) {
@@ -931,16 +971,21 @@
       }
     }
     if (!examSetDraft.questions.length) { toast('ไม่มีข้อสอบให้บันทึก'); return; }
-    const setId = uid();
+    const setId = examSetDraft.setId || uid();
     const now = Date.now();
+    if (examSetDraft.setId) state.questions = state.questions.filter((question) => getExamQuestionMeta(question)?.id !== examSetDraft.setId);
     const records = examSetDraft.questions.map((question) => {
       let options = [];
-      let answer = Number(question.answer || 0);
+      const answer = Number(question.answer || 0);
       if (question.type === 'MCQ') options = question.options.slice(0, 4);
       if (question.type === 'TRUE_FALSE') options = ['FALSE', 'TRUE'];
       if (question.type === 'MATCHING') options = [JSON.stringify({ left: question.left, right: question.right, pairs: question.pairs })];
       if (question.type === 'SHORT_ANSWER') options = [...new Set([question.answerText, ...(question.acceptedAnswers || [])].filter(Boolean))];
-      return { id: uid(), subjectId, topic: getExamQuestionTopic(setId, title, question.type), prompt: String(question.question).trim(), options, answer, explanation: String(question.explanation || '').trim(), createdAt: now };
+      return {
+        id: question.id || uid(), subjectId, topic: getExamQuestionTopic(setId, title, question.type),
+        prompt: String(question.question).trim(), options, answer,
+        explanation: String(question.explanation || '').trim(), createdAt: now
+      };
     });
     state.questions.push(...records);
     const count = records.length;
@@ -1665,6 +1710,7 @@
   });
   $('#pageContent').addEventListener('click', (event) => {
     if (event.target.matches('[data-quizgen-modal-backdrop]')) { quizGenCreateType = ''; render(); return; }
+    if (event.target.matches('[data-exam-launch-backdrop]')) { quizGenExamLaunchId = ''; render(); return; }
     const goButton = event.target.closest('[data-go]');
     if (goButton) { goTo(goButton.dataset.go); return; }
     const actionButton = event.target.closest('[data-action]');
@@ -1683,6 +1729,47 @@
       quizGenFilter = actionButton.dataset.filter || 'all'; render();
     } else if (action === 'exam-fullscreen-toggle') {
       toggleExamFullscreen();
+    } else if (action === 'quizgen-card-menu') {
+      const kind = actionButton.dataset.kind || '';
+      quizGenCardMenu = quizGenCardMenu?.id === id && quizGenCardMenu?.kind === kind ? null : { id, kind };
+      render();
+    } else if (action === 'quizgen-card-edit') {
+      quizGenCardMenu = null;
+      if (actionButton.dataset.kind === 'flashcards') {
+        const set = getStudySets().find((item) => item.id === id);
+        if (set) {
+          studySetDraft = { setId: set.id, title: set.title, subjectId: set.subjectId, delimiter: 'auto', rawText: '',
+            cards: set.cards.map((card) => ({ id: card.id, term: card.prompt, definition: card.explanation, createdAt: card.createdAt })) };
+          quizGenCreateType = 'flashcards'; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      } else if (actionButton.dataset.kind === 'exams') {
+        const set = getExamSets().find((item) => item.id === id);
+        if (set) {
+          const rawText = serializeExamSetForEdit(set);
+          const questions = parseExamImport(rawText).map((question, index) => ({ ...question, id: set.questions[index]?.id || '' }));
+          examSetDraft = { setId: set.id, title: set.title, subjectId: set.subjectId, rawText, questions, rawTextChanged: false };
+          quizGenCreateType = 'exam'; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+    } else if (action === 'quizgen-card-delete') {
+      quizGenCardMenu = null;
+      const kind = actionButton.dataset.kind || '';
+      const label = kind === 'flashcards' ? 'ชุด Flashcards และบัตรทั้งหมด' : 'ชุดข้อสอบและทุกข้อ';
+      if (confirm('ต้องการลบ' + label + 'ในชุดนี้หรือไม่?')) {
+        state.questions = state.questions.filter((question) => kind === 'flashcards'
+          ? getStudySetMeta(question)?.id !== id
+          : getExamQuestionMeta(question)?.id !== id);
+        saveState(); render(); toast(kind === 'flashcards' ? 'ลบชุด Flashcards แล้ว' : 'ลบชุดข้อสอบแล้ว');
+      } else render();
+    } else if (action === 'exam-set-continue') {
+      quizGenCardMenu = null; quizGenExamLaunchId = id; quizGenExamDuration = 30; render();
+    } else if (action === 'exam-launch-close') {
+      quizGenExamLaunchId = ''; render();
+    } else if (action === 'exam-launch-practice') {
+      quizGenExamLaunchId = ''; startExamSet(id, 'practice');
+    } else if (action === 'exam-launch-timed') {
+      quizGenExamDuration = Number($('#quizgenExamDuration')?.value || quizGenExamDuration || 30);
+      quizGenExamLaunchId = ''; startExamSet(id, 'timed', quizGenExamDuration);
     } else if (action === 'study-set-manual') {
       const title = String($('#studySetTitle')?.value || '').trim();
       const subjectId = String($('#studySetSubject')?.value || '');
@@ -1859,8 +1946,9 @@
       const rawText = String(data.get('rawText') || '');
       if (!title) { toast('กรุณาตั้งชื่อชุดข้อสอบ'); return; }
       try {
-        const questions = parseExamImport(rawText);
-        examSetDraft = { title, subjectId, rawText, questions };
+        const previousIds = Array.isArray(examSetDraft?.questions) ? examSetDraft.questions.map((question) => question.id || '') : [];
+        const questions = parseExamImport(rawText).map((question, index) => ({ ...question, id: previousIds[index] || '' }));
+        examSetDraft = { setId: examSetDraft?.setId || '', title, subjectId, rawText, questions };
         render();
         toast('ตรวจพบข้อสอบ ' + questions.length + ' ข้อ · ตรวจตัวอย่างก่อนบันทึก');
       } catch (error) {
@@ -1962,6 +2050,7 @@
 
   $('#pageContent').addEventListener('input', (event) => {
     if (studySetDraft && event.target.id === 'studySetTitle') studySetDraft.title = event.target.value;
+    if (event.target.id === 'quizgenExamDuration') quizGenExamDuration = Number(event.target.value || 30);
     if (event.target.id === 'quizgenSearch') {
       quizGenSearch = event.target.value;
       const needle = quizGenSearch.trim().toLocaleLowerCase();
@@ -2154,7 +2243,7 @@
       clearExamTimer();
       activeExamSession = null;
       examSetDraft = null;
-      quizGenCreateType = ''; quizGenCreateMenuOpen = false; quizGenFilter = 'all'; quizGenSearch = '';
+      quizGenCreateType = ''; quizGenCreateMenuOpen = false; quizGenFilter = 'all'; quizGenSearch = ''; quizGenCardMenu = null; quizGenExamLaunchId = '';
       render();
     }
   };
