@@ -27,6 +27,7 @@
   let calendarSelectedDate = todayISO();
   let serviceWorkerRegistration = null;
   let dueReminderInterval = null;
+  let dueReminderSending = false;
   let quizGenCreateType = '';
   let quizGenCreateMenuOpen = false;
   let quizGenFilter = 'all';
@@ -85,6 +86,8 @@
   }
 
   async function scanDueReminders(force = false) {
+    if (dueReminderSending) return;
+    dueReminderSending = true;
     try {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
       if (localStorage.getItem(REMINDER_ENABLED_KEY) !== '1') return;
@@ -113,6 +116,8 @@
       localStorage.setItem(REMINDER_LAST_SENT_KEY, today);
     } catch (error) {
       console.warn('Due reminder could not be displayed:', error);
+    } finally {
+      dueReminderSending = false;
     }
   }
 
