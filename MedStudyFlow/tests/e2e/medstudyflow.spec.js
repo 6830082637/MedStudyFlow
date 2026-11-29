@@ -127,7 +127,7 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
 test('Study Planner opens its monthly calendar view', async ({ page }) => {
   await preparePage(page);
   await page.goto('/');
-  await expect(page.locator('#pageContent')).toContainText('ภาพรวม');
+  await expect(page.locator('#pageContent .welcome-row')).toBeVisible();
   await page.locator('.nav-item[data-page="planner"]').click();
   await expect(page.locator('#taskForm')).toBeVisible();
   await page.locator('[data-action="planner-view"][data-view="calendar"]').click();
@@ -296,6 +296,7 @@ test('a fresh device loads Flashcards and exam history from Cloud after sign-in'
   await page.locator('#cloudPassword').fill('test-password-123');
   await page.locator('#cloudLogin').click();
   await expect(page.locator('#cloudStatusLine')).toContainText('อ่านข้อมูลได้');
+  await page.locator('#cloudClose').click();
   await openQuizGen(page);
   await expect(page.locator('.quizgen-flashcard-card')).toContainText('Cloud Flashcards');
   await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
