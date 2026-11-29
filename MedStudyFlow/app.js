@@ -1256,7 +1256,7 @@
       review;
   }
 
-    function renderExamSession() {
+  function renderExamSession() {
     const session = activeExamSession;
     if (!session) return '';
     if (session.finished) return renderExamSessionResult();
