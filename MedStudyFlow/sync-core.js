@@ -6,8 +6,8 @@
   if (root) root.MedStudyFlowSyncCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function createSyncCore() {
   'use strict';
-  const TABLES = ['subjects', 'tasks', 'questions', 'attempts'];
-  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [] };
+  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'];
+  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] };
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -112,6 +112,9 @@
       if (table === 'attempts') {
         return { ...base, title: String(item.title || 'แบบทดสอบ'), subject: String(item.subject || 'ทุกวิชา'), score: Number(item.score || 0), total: Number(item.total || 0), percent: Number(item.percent || 0), details: Array.isArray(item.details) ? item.details : [] };
       }
+      if (table === 'bookmarks') {
+        return { ...base, is_bookmarked: Boolean(item.isBookmarked), marked_for_review: Boolean(item.markedForReview), updated_at: dateToIso(item.updatedAt || item.createdAt) };
+      }
       throw new Error('Unknown MedStudyFlow table: ' + table);
     });
   }
@@ -134,6 +137,7 @@
       if (table === 'tasks') return { ...base, title: row.title, subjectId: row.subject_id || '', due: row.due || '', kind: row.kind || 'อื่น ๆ', notes: row.notes || '', done: Boolean(row.done) };
       if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic || '', prompt: row.prompt || '', options: parseJsonArray(row.options), answer: Number(row.answer || 0), explanation: row.explanation || '' };
       if (table === 'attempts') return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: parseJsonArray(row.details) };
+      if (table === 'bookmarks') return { ...base, isBookmarked: Boolean(row.is_bookmarked), markedForReview: Boolean(row.marked_for_review), updatedAt: Date.parse(row.updated_at) || base.createdAt };
       throw new Error('Unknown MedStudyFlow table: ' + table);
     });
   }

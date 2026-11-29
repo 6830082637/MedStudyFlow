@@ -15,7 +15,7 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const formatDate = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : 'ไม่กำหนด';
-  const defaultState = { subjects: [], tasks: [], questions: [], attempts: [] };
+  const defaultState = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] };
   let state = loadState();
   let currentPage = 'dashboard';
   let activeQuiz = null;
@@ -27,6 +27,7 @@
   let attemptReviewVisible = false;
   let analyticsRangeDays = 90;
   let quizGenView = 'library';
+  let savedQuestionFilter = 'all';
   let plannerView = 'list';
   let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let calendarSelectedDate = todayISO();
@@ -57,7 +58,8 @@
         subjects: Array.isArray(saved.subjects) ? saved.subjects : [],
         tasks: Array.isArray(saved.tasks) ? saved.tasks : [],
         questions: Array.isArray(saved.questions) ? saved.questions : [],
-        attempts: Array.isArray(saved.attempts) ? saved.attempts : []
+        attempts: Array.isArray(saved.attempts) ? saved.attempts : [],
+        bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : []
       };
     } catch (error) {
       console.warn('Could not load saved data:', error);
@@ -66,6 +68,9 @@
   }
   function saveState() {
     try {
+      const questionIds = new Set(state.questions.map((question) => String(question.id)));
+      state.bookmarks = (Array.isArray(state.bookmarks) ? state.bookmarks : [])
+        .filter((bookmark) => questionIds.has(String(bookmark.id)) && (bookmark.isBookmarked || bookmark.markedForReview));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       if (typeof window.MedStudyFlowBridge?.onLocalStateChanged === 'function') {
         try { window.MedStudyFlowBridge.onLocalStateChanged(structuredClone(state)); }
@@ -1027,12 +1032,102 @@
       spacedStats: SpacedRepetition.getStats(set.cards, now)
     }));
   }
+
+  function getQuestionBookmark(questionId) {
+    return (state.bookmarks || []).find((bookmark) => String(bookmark.id) === String(questionId)) || null;
+  }
+
+  function updateQuestionBookmark(questionId, flag, value) {
+    const question = state.questions.find((item) => String(item.id) === String(questionId));
+    if (!question) { toast('ไม่พบคำถามที่ต้องการบันทึก'); return; }
+    const existing = getQuestionBookmark(questionId);
+    const next = {
+      id: question.id,
+      isBookmarked: Boolean(existing?.isBookmarked),
+      markedForReview: Boolean(existing?.markedForReview),
+      createdAt: existing?.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    next[flag] = Boolean(value);
+    if (!next.isBookmarked && !next.markedForReview) {
+      state.bookmarks = (state.bookmarks || []).filter((item) => String(item.id) !== String(questionId));
+    } else {
+      const index = (state.bookmarks || []).findIndex((item) => String(item.id) === String(questionId));
+      if (index >= 0) state.bookmarks[index] = next;
+      else state.bookmarks = [...(state.bookmarks || []), next];
+    }
+    saveState();
+    render();
+    toast(flag === 'isBookmarked'
+      ? (next.isBookmarked ? 'บันทึกคำถามไว้แล้ว' : 'นำออกจากรายการ Bookmark แล้ว')
+      : (next.markedForReview ? 'ทำเครื่องหมายว่าต้องทบทวนแล้ว' : 'ยกเลิกเครื่องหมายทบทวนแล้ว'));
+  }
+
+  function renderSavedQuestions() {
+    const questionsById = new Map(state.questions.map((question) => [String(question.id), question]));
+    const savedItems = (state.bookmarks || []).map((bookmark) => {
+      const question = questionsById.get(String(bookmark.id));
+      if (!question) return null;
+      const flashcardMeta = getStudySetMeta(question);
+      const examMeta = getExamQuestionMeta(question);
+      return { bookmark, question, kind: flashcardMeta ? 'flashcards' : examMeta ? 'exams' : 'other', meta: flashcardMeta || examMeta };
+    }).filter(Boolean).sort((a, b) => Number(b.bookmark.updatedAt || b.bookmark.createdAt || 0) -
+      Number(a.bookmark.updatedAt || a.bookmark.createdAt || 0));
+    const filterOptions = [
+      ['all', 'ทั้งหมด'], ['bookmarked', 'Bookmark'], ['review', 'ต้องทบทวน'],
+      ['flashcards', 'Flashcards'], ['exams', 'ข้อสอบ']
+    ];
+    const visible = savedItems.filter((item) => {
+      if (savedQuestionFilter === 'bookmarked') return item.bookmark.isBookmarked;
+      if (savedQuestionFilter === 'review') return item.bookmark.markedForReview;
+      if (savedQuestionFilter === 'flashcards') return item.kind === 'flashcards';
+      if (savedQuestionFilter === 'exams') return item.kind === 'exams';
+      return true;
+    });
+    const filters = filterOptions.map(([value, label]) =>
+      '<button type="button" class="quizgen-filter-button ' + (savedQuestionFilter === value ? 'is-active' : '') +
+      '" data-action="saved-question-filter" data-filter="' + value + '">' + label + '</button>'
+    ).join('');
+    const rows = visible.map(({ bookmark, question, kind, meta }) => {
+      const title = meta?.title || 'รายการที่บันทึกไว้';
+      const subject = question.subjectId ? subjectName(question.subjectId) : 'ไม่ระบุรายวิชา';
+      const flags = [
+        bookmark.isBookmarked ? '<span class="saved-question-tag is-bookmarked">★ Bookmark</span>' : '',
+        bookmark.markedForReview ? '<span class="saved-question-tag is-review">↻ ต้องทบทวน</span>' : ''
+      ].filter(Boolean).join('');
+      return '<article class="saved-question-card"><div class="saved-question-copy">' +
+        '<div class="saved-question-meta"><span>' + (kind === 'flashcards' ? 'FLASHCARD' : 'EXAM QUESTION') + '</span><span>' + escapeHTML(subject) + '</span></div>' +
+        '<h3>' + escapeHTML(question.prompt || 'ไม่มีข้อความคำถาม') + '</h3>' +
+        '<p>' + escapeHTML(title) + '</p><div class="saved-question-tags">' + flags + '</div></div>' +
+        '<div class="saved-question-actions"><button type="button" class="btn btn-primary btn-small" data-action="saved-question-open" data-id="' +
+        escapeHTML(question.id) + '" data-kind="' + kind + '" data-set-id="' + escapeHTML(meta?.id || '') + '">' +
+        (kind === 'flashcards' ? 'เปิดบัตรนี้' : 'เปิดข้อนี้') + ' →</button>' +
+        (bookmark.isBookmarked ? '<button type="button" class="btn btn-outline btn-small" data-action="saved-question-unbookmark" data-id="' + escapeHTML(question.id) + '">เลิก Bookmark</button>' : '') +
+        (bookmark.markedForReview ? '<button type="button" class="btn btn-outline btn-small" data-action="saved-question-unreview" data-id="' + escapeHTML(question.id) + '">ยกเลิกทบทวน</button>' : '') +
+        '</div></article>';
+    }).join('');
+    const empty = '<div class="quizgen-empty saved-question-empty"><div class="quizgen-empty-icon">☆</div>' +
+      '<h3>' + (savedItems.length ? 'ไม่พบรายการในตัวกรองนี้' : 'ยังไม่มีรายการที่บันทึกไว้') + '</h3>' +
+      '<p>ระหว่างเรียน Flashcards หรือทำข้อสอบ กด Bookmark หรือ “ต้องทบทวน” เพื่อรวบรวมรายการไว้ที่นี่</p>' +
+      '<button type="button" class="btn btn-outline" data-action="quizgen-view" data-view="library">กลับไปคลังการเรียน</button></div>';
+    return '<main class="quizgen-library saved-questions-page">' + renderQuizGenTabs('saved') +
+      '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR SAVED STUDY ITEMS</span>' +
+      '<h1>รายการที่บันทึกไว้</h1><p>รวม Flashcards และข้อสอบที่ต้องการกลับมาทบทวน</p>' +
+      '<div class="quizgen-library-stats"><span><b>' + savedItems.length + '</b> รายการ</span><i></i>' +
+      '<span><b>' + savedItems.filter((item) => item.bookmark.isBookmarked).length + '</b> Bookmark</span><i></i>' +
+      '<span><b>' + savedItems.filter((item) => item.bookmark.markedForReview).length + '</b> ต้องทบทวน</span></div></div></header>' +
+      '<section class="quizgen-library-toolbar saved-question-toolbar"><div class="quizgen-filters">' + filters + '</div></section>' +
+      (rows ? '<section class="saved-question-list">' + rows + '</section>' : empty) + '</main>';
+  }
+
   function renderQuizGenTabs(activeView = 'library') {
     const dueCount = getSpacedReviewSets().reduce((sum, set) => sum + set.spacedStats.due, 0);
+    const savedCount = (state.bookmarks || []).filter((item) => item.isBookmarked || item.markedForReview).length;
     return '<nav class="quizgen-section-tabs" aria-label="ส่วนของ QuizGen">' +
       '<button type="button" class="' + (activeView === 'library' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="library">คลังการเรียน</button>' +
       '<button type="button" class="' + (activeView === 'review' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="review">ระบบทบทวน <span>' + dueCount + '</span></button>' +
       '<button type="button" class="' + (activeView === 'history' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="history">ประวัติการสอบ <span>' + state.attempts.length + '</span></button>' +
+      '<button type="button" class="' + (activeView === 'saved' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="saved">บันทึกไว้ <span>' + savedCount + '</span></button>' +
       '</nav>';
   }
   function renderSpacedReviewDashboard() {
@@ -1222,7 +1317,9 @@
       } else {
         activeStudySession = {
           setId, title: set.title, subjectId: set.subjectId, mode,
-          cards: reviewCards, index: 0, flipped: false, knownIds: [],
+          cards: reviewCards,
+          index: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
+          flipped: false, knownIds: [],
           reviewedCount: 0, includeAll, dueAtStart: stats.due
         };
       }
@@ -1311,9 +1408,14 @@
         '<button type="button" class="spaced-rating-button rating-' + rating + '" data-action="study-card-rate" data-rating="' + rating + '" ' +
         (!session.flipped ? 'disabled' : '') + '><b>' + label + '</b><small>' + description + '</small></button>'
       ).join('');
+      const cardBookmark = getQuestionBookmark(card.id);
+      const bookmarkButton = '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' +
+        (cardBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(card.id) +
+        '" aria-pressed="' + Boolean(cardBookmark?.isBookmarked) + '">' + (cardBookmark?.isBookmarked ? '★ บันทึกแล้ว' : '☆ Bookmark') + '</button>';
       return '<div class="page-heading"><div><div class="eyebrow">SPACED FLASHCARDS</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">พลิกบัตร แล้วให้คะแนนความมั่นใจเพื่อกำหนดเวลาทบทวนครั้งถัดไป</p></div>' + goBack + '</div>' +
         '<div class="study-session-progress"><span>บัตร ' + (session.index + 1) + ' / ' + session.cards.length + '</span><span>จำได้ดี ' + knownCount + ' ใบ</span></div>' +
         '<div class="spaced-current-state">' + escapeHTML(stateLabel) + '</div>' +
+        '<div class="study-card-bookmark-row">' + bookmarkButton + '</div>' +
         '<div class="study-flashcard-wrap"><button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip"><span class="study-card-side">' + (session.flipped ? 'คำตอบ' : 'คำถาม / คำศัพท์') + '</span><strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong><small>คลิกเพื่อพลิกบัตร</small></button></div>' +
         '<div class="study-session-controls spaced-study-controls"><button type="button" class="btn btn-outline" data-action="study-card-prev" ' + (session.index === 0 ? 'disabled' : '') + '>← ก่อนหน้า</button>' +
         '<div class="spaced-rating-actions"><p>' + (session.flipped ? 'คุณรู้สึกว่าจำบัตรนี้ได้ระดับไหน?' : 'พลิกบัตรเพื่อเลือกคะแนนความมั่นใจ') + '</p>' + ratingButtons + '</div></div>';
@@ -1502,7 +1604,7 @@
     }
   }
 
-  function startExamSet(setId, mode = 'practice', durationMinutes = 30) {
+  function startExamSet(setId, mode = 'practice', durationMinutes = 30, options = {}) {
     quizGenView = 'library';
     viewingAttemptId = '';
     attemptReviewVisible = false;
@@ -1511,9 +1613,12 @@
     clearExamTimer();
     const isTimed = mode === 'timed';
     const minutes = Math.max(1, Math.min(180, Number(durationMinutes) || 30));
+    const orderedQuestions = shuffleStudyItems(set.questions);
+    const requestedQuestionIndex = options.startQuestionId
+      ? orderedQuestions.findIndex((question) => String(question.id) === String(options.startQuestionId)) : 0;
     activeExamSession = {
       setId: set.id, title: set.title, subjectId: set.subjectId,
-      questions: shuffleStudyItems(set.questions), index: 0,
+      questions: orderedQuestions, index: requestedQuestionIndex >= 0 ? requestedQuestionIndex : 0,
       startedAt: Date.now(), finishedAt: null, elapsedSeconds: 0, reviewVisible: false,
       answers: Array(set.questions.length).fill(null),
       answerStatus: Array(set.questions.length).fill(false),
@@ -1762,6 +1867,12 @@
     const headerActions = isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
       : '';
+    const questionBookmark = getQuestionBookmark(question.id);
+    const questionFlags = '<div class="exam-question-flags">' +
+      '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' + (questionBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.isBookmarked) + '">' +
+      (questionBookmark?.isBookmarked ? '★ Bookmark แล้ว' : '☆ Bookmark ข้อนี้') + '</button>' +
+      '<button type="button" class="btn btn-outline btn-small question-review-button ' + (questionBookmark?.markedForReview ? 'is-active' : '') + '" data-action="exam-question-review-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.markedForReview) + '">' +
+      (questionBookmark?.markedForReview ? '↻ ทำเครื่องหมายแล้ว' : '↻ ทำเครื่องหมายทบทวน') + '</button></div>';
     const navigation = '<div class="exam-question-controls">' +
       '<button type="button" class="btn btn-outline" data-action="exam-question-prev"' + (session.index === 0 ? ' disabled' : '') + '>← ย้อนกลับ</button>' +
       (session.index < session.questions.length - 1
@@ -1779,7 +1890,7 @@
       renderExamProgress(session) +
       '<section class="panel exam-single-question"><div class="exam-single-question-top"><span>ข้อ ' + (session.index + 1) +
       ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' + meta.type.toLowerCase() + '">' +
-      escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2></section>' +
+      escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2>' + questionFlags + '</section>' +
       answerForm + feedback + navigation;
   }
 
@@ -1907,6 +2018,7 @@
     const buttons = session.questions.map((question, index) => {
       const classes = [
         'exam-question-jump',
+        getQuestionBookmark(question.id)?.markedForReview ? 'is-marked-for-review' : '',
         index === session.index ? 'is-current' : '',
         session.answerStatus[index] ? 'is-answered' : '',
         session.answers[index] !== null && session.answers[index] !== undefined && session.answers[index] !== '' ? 'is-started' : '',
@@ -1924,7 +2036,7 @@
       '<div class="exam-question-navigation-head"><b>เลือกข้อสอบ</b><span>กดหมายเลขเพื่อข้ามไปยังข้อที่ต้องการ</span></div>' +
       '<div class="exam-question-grid">' + buttons + '</div>' +
       '<div class="exam-navigation-legend"><span><i class="legend-current"></i> ข้อปัจจุบัน</span>' +
-      '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>';
+      '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>';
   }
 
   function captureCurrentExamQuestionDraft() {
@@ -2488,7 +2600,8 @@
     } else if (action === 'enable-due-reminders') {
       enableDueReminders();
     } else if (action === 'quizgen-view') {
-      quizGenView = ['history', 'review'].includes(actionButton.dataset.view) ? actionButton.dataset.view : 'library';
+      quizGenView = ['history', 'review', 'saved'].includes(actionButton.dataset.view) ? actionButton.dataset.view : 'library';
+      if (quizGenView === 'saved') savedQuestionFilter = 'all';
       viewingAttemptId = '';
       attemptReviewVisible = false;
       render();
@@ -2511,6 +2624,24 @@
       if (attemptReviewVisible) window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (action === 'exam-session-resume') {
       resumeSavedExam();
+    } else if (action === 'question-bookmark-toggle') {
+      const current = getQuestionBookmark(id);
+      updateQuestionBookmark(id, 'isBookmarked', !current?.isBookmarked);
+    } else if (action === 'exam-question-review-toggle') {
+      const current = getQuestionBookmark(id);
+      updateQuestionBookmark(id, 'markedForReview', !current?.markedForReview);
+    } else if (action === 'saved-question-filter') {
+      savedQuestionFilter = ['all', 'bookmarked', 'review', 'flashcards', 'exams'].includes(actionButton.dataset.filter) ? actionButton.dataset.filter : 'all';
+      render();
+    } else if (action === 'saved-question-open') {
+      const kind = actionButton.dataset.kind;
+      const setId = actionButton.dataset.setId || '';
+      if (kind === 'flashcards') startStudyMode(setId, 'flashcards', { includeAll: true, startCardId: id });
+      else if (kind === 'exams') startExamSet(setId, 'practice', 30, { startQuestionId: id });
+    } else if (action === 'saved-question-unbookmark') {
+      updateQuestionBookmark(id, 'isBookmarked', false);
+    } else if (action === 'saved-question-unreview') {
+      updateQuestionBookmark(id, 'markedForReview', false);
     } else if (action === 'exam-draft-discard') {
       const savedDraft = readSavedExamDraft();
       if (savedDraft && confirm('ต้องการลบร่างข้อสอบ "' + (savedDraft.title || 'ข้อสอบที่ทำค้างไว้') + '" หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้')) {
@@ -3053,7 +3184,7 @@
       try {
         const imported = JSON.parse(String(reader.result));
         if (!imported || typeof imported !== 'object') throw new Error('รูปแบบไฟล์ไม่ถูกต้อง');
-        ['subjects', 'tasks', 'questions', 'attempts'].forEach((key) => {
+        ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'].forEach((key) => {
           if (Array.isArray(imported[key])) {
             const map = new Map(state[key].map((item) => [item.id, item]));
             imported[key].forEach((item) => { if (item && typeof item.id === 'string') map.set(item.id, item); });
@@ -3100,6 +3231,7 @@
     if (activeQuiz) return renderLegacyQuizGen();
     if (quizGenView === 'history' || viewingAttemptId) return renderExamHistory();
     if (quizGenView === 'review') return renderSpacedReviewDashboard();
+    if (quizGenView === 'saved') return renderSavedQuestions();
     return renderNewQuizGen();
   }
 
@@ -3115,7 +3247,8 @@
         subjects: Array.isArray(clean.subjects) ? clean.subjects : [],
         tasks: Array.isArray(clean.tasks) ? clean.tasks : [],
         questions: Array.isArray(clean.questions) ? clean.questions : [],
-        attempts: Array.isArray(clean.attempts) ? clean.attempts : []
+        attempts: Array.isArray(clean.attempts) ? clean.attempts : [],
+        bookmarks: Array.isArray(clean.bookmarks) ? clean.bookmarks : []
       };
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
