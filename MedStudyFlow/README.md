@@ -112,3 +112,11 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 - This initial version uses last-write-wins if the same record is edited on two devices at almost the same time. Avoid editing the same item simultaneously on multiple devices.
 - Before testing sign-up, set Supabase Authentication > URL Configuration: Site URL to `https://medstudyflow.vercel.app` and add Redirect URLs `https://medstudyflow.vercel.app/**` and `http://localhost:8080/**`. The sign-up flow redirects back to the current site origin.
 - Email confirmation may be required after account creation, depending on Supabase Auth settings.
+
+
+## QuizGen: คลังการเรียนแบบ Library
+- หน้า QuizGen แสดงเฉพาะชุด Flashcards และชุดข้อสอบที่สร้างไว้เป็นการ์ดแยกประเภท
+- ใช้ช่องค้นหาเพื่อค้นหาชื่อชุด รายวิชา หรือข้อความในเนื้อหา และใช้ตัวกรองทั้งหมด / Flashcards / ข้อสอบ
+- กดปุ่ม + สร้าง เพื่อเลือกสร้าง Flashcards หรือชุดข้อสอบ หน้าต่างสร้างจะเปิดเป็น popup โดยเก็บตัวนำเข้าและตัวตรวจสอบตัวอย่างเดิมไว้
+- การ์ด Flashcards เปิดทบทวนหรือแก้ไขได้ ส่วนการ์ดข้อสอบเริ่มโหมดฝึกหรือเลือกเวลาสำหรับโหมดสอบจับเวลาได้
+- ขณะทำข้อสอบ Sidebar, topbar และ footer จะถูกซ่อนเพื่อให้มีพื้นที่ทำข้อสอบมากขึ้น มีปุ่มเต็มหน้าจอในหน้าโจทย์และหน้าผลสอบ
