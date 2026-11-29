@@ -1079,9 +1079,40 @@
       '</main>';
   }
 
+
+  function renderExamDraftCenter() {
+    const draft = getResumeExamDraft();
+    if (!draft || draft.finished || !Array.isArray(draft.questions) || !draft.questions.length) return '';
+    const total = draft.questions.length;
+    const answered = draft.answerStatus.filter(Boolean).length;
+    const progress = Math.round((answered / total) * 100);
+    const savedAt = Number(draft.savedAt || draft.startedAt) || 0;
+    const savedLabel = savedAt
+      ? new Date(savedAt).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : 'ยังไม่มีข้อมูลเวลาบันทึก';
+    const modeLabel = draft.mode === 'timed' ? 'สอบจับเวลา' : 'โหมดฝึก';
+    const timeLabel = draft.mode === 'timed'
+      ? (draft.deadlineAt <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((draft.deadlineAt - Date.now()) / 1000))))
+      : 'ข้อปัจจุบัน ' + (draft.index + 1) + ' / ' + total;
+    return '<section class="panel exam-draft-center" aria-labelledby="examDraftCenterTitle">' +
+      '<div class="exam-draft-center-heading"><div><span class="eyebrow">EXAM DRAFT CENTER</span>' +
+      '<h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2><p>กลับไปทำข้อสอบต่อจากความคืบหน้าที่บันทึกไว้</p></div>' +
+      '<span class="exam-draft-local-pill">บันทึกในอุปกรณ์นี้</span></div>' +
+      '<div class="exam-draft-center-content"><div class="exam-draft-center-copy">' +
+      '<h3>' + escapeHTML(draft.title || 'ข้อสอบที่ทำค้างไว้') + '</h3>' +
+      '<div class="exam-draft-center-meta"><span>' + escapeHTML(modeLabel) + '</span><span>' + answered + ' / ' + total + ' ข้อที่ตอบแล้ว</span><span>' + escapeHTML(timeLabel) + '</span></div>' +
+      '<div class="exam-draft-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
+      '<span style="width:' + progress + '%"></span></div>' +
+      '<small>บันทึกล่าสุด ' + escapeHTML(savedLabel) + '</small></div>' +
+      '<div class="exam-draft-center-actions"><button type="button" class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button>' +
+      '<button type="button" class="btn btn-outline exam-draft-discard-button" data-action="exam-draft-discard">ลบร่าง</button></div></div>' +
+      '<p class="exam-draft-center-note">ร่างนี้จัดเก็บในเบราว์เซอร์ของอุปกรณ์นี้ ยังไม่ใช่ข้อมูลที่ซิงก์ขึ้น Cloud</p></section>';
+  }
+
   function renderNewQuizGen() {
     const sets = getStudySets();
     const exams = getExamSets();
+    const draftPanel = renderExamDraftCenter();
     const query = String(quizGenSearch || '').trim().toLocaleLowerCase();
     const visibleSets = sets.filter((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : '';
@@ -1164,7 +1195,7 @@
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">PRACTICE & ASSESS</span><h2>ชุดข้อสอบ</h2><p>ข้อสอบที่กำหนดรูปแบบและเฉลยไว้แล้ว</p></div><span class="quizgen-section-count">' + visibleExams.length + ' ชุด</span></div>' +
         (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' : '<div class="quizgen-section-empty"><span>✎</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>'
       : '';
-    return '<main class="quizgen-library">' + renderQuizGenTabs('library') + '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
+    return '<main class="quizgen-library">' + renderQuizGenTabs('library') + draftPanel + '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
       '<div class="quizgen-library-stats"><span><b>' + sets.length + '</b> Flashcards</span><i></i><span><b>' + exams.length + '</b> ชุดข้อสอบ</span><i></i><span><b>' + (sets.reduce((sum,set)=>sum+set.cards.length,0) + exams.reduce((sum,set)=>sum+set.questions.length,0)) + '</b> รายการเรียน</span></div></div>' +
       '<div class="quizgen-create-wrap"><button type="button" class="quizgen-create-button" data-action="quizgen-create-toggle"><span>＋</span> สร้าง</button>' + createMenu + '</div></header>' +
       '<section class="quizgen-library-toolbar"><label class="quizgen-search"><span>⌕</span><input type="search" id="quizgenSearch" value="' + escapeHTML(quizGenSearch) + '" placeholder="ค้นหาชื่อชุด วิชา หรือเนื้อหา..." autocomplete="off"></label><div class="quizgen-filters">' +
@@ -2480,6 +2511,15 @@
       if (attemptReviewVisible) window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (action === 'exam-session-resume') {
       resumeSavedExam();
+    } else if (action === 'exam-draft-discard') {
+      const savedDraft = readSavedExamDraft();
+      if (savedDraft && confirm('ต้องการลบร่างข้อสอบ "' + (savedDraft.title || 'ข้อสอบที่ทำค้างไว้') + '" หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้')) {
+        clearExamTimer();
+        activeExamSession = null;
+        clearExamDraft();
+        toast('ลบร่างข้อสอบแล้ว');
+        render();
+      }
     } else if (action === 'quizgen-create-toggle') {
       quizGenCreateMenuOpen = !quizGenCreateMenuOpen; render();
     } else if (action === 'quizgen-create-flashcards') {

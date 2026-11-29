@@ -502,3 +502,77 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
 });
+
+
+test('QuizGen Draft Center resumes an unfinished exam directly from the library', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('E2E Draft Center Resume');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
+  );
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+  await page.locator('[data-action="exam-set-save"]').click();
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Draft Center Resume' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await page.locator('[data-action="exam-session-exit"]').click();
+
+  await openQuizGen(page);
+  const draftCenter = page.locator('.exam-draft-center');
+  await expect(draftCenter).toContainText('ข้อสอบที่ทำค้างไว้');
+  await expect(draftCenter).toContainText('E2E Draft Center Resume');
+  await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
+  await expect(draftCenter).toContainText('บันทึกล่าสุด');
+  await expect(draftCenter).toContainText('บันทึกในอุปกรณ์นี้');
+
+  await draftCenter.locator('[data-action="exam-session-resume"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+});
+
+test('QuizGen Draft Center discards a saved exam draft only after confirmation', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('E2E Draft Center Discard');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
+  );
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+  await page.locator('[data-action="exam-set-save"]').click();
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Draft Center Discard' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await openQuizGen(page);
+
+  const draftCenter = page.locator('.exam-draft-center');
+  await expect(draftCenter).toContainText('E2E Draft Center Discard');
+  await page.evaluate(() => {
+    const responses = [false, true];
+    window.confirm = () => responses.shift() ?? false;
+  });
+  await draftCenter.locator('[data-action="exam-draft-discard"]').click();
+  await expect(page.locator('.exam-draft-center')).toBeVisible();
+  const preservedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
+  expect(preservedDraft).toBeTruthy();
+
+  await draftCenter.locator('[data-action="exam-draft-discard"]').click();
+  await expect(page.locator('.exam-draft-center')).toHaveCount(0);
+  const savedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
+  expect(savedDraft).toBeNull();
+  await expect(page.locator('.quizgen-library')).toBeVisible();
+  await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Draft Center Discard');
+});
