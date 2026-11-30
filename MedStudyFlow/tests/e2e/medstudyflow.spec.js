@@ -26,7 +26,7 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     }
 
     const ownerId = '20000000-0000-4000-8000-000000000002';
-    const tables = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'];
+    const tables = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks', 'exam_drafts'];
     const database = Object.fromEntries(tables.map((table) => [
       table,
       Array.isArray(initialRemote?.[table]) ? initialRemote[table].map((row) => ({ ...row })) : []
@@ -507,9 +507,9 @@ test('Cloud Realtime refreshes remote changes and retries offline edits without 
 
   const filters = await page.evaluate(() => window.__MSF_E2E_REALTIME__.channels
     .flatMap((channel) => channel.handlers.map((handler) => handler.filter)));
-  expect(filters).toHaveLength(10);
+  expect(filters).toHaveLength(12);
   expect(filters.every((filter) => filter.schema === 'public' && ['INSERT', 'UPDATE'].includes(filter.event))).toBeTruthy();
-  expect(new Set(filters.map((filter) => filter.table + ':' + filter.event)).size).toBe(10);
+  expect(new Set(filters.map((filter) => filter.table + ':' + filter.event)).size).toBe(12);
   expect(filters.every((filter) => filter.filter === 'user_id=eq.20000000-0000-4000-8000-000000000002')).toBeTruthy();
 
   const localTask = {
