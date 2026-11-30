@@ -503,12 +503,13 @@ test('Cloud Realtime refreshes remote changes and retries offline edits without 
   await page.locator('#cloudEmail').fill('e2e@example.com');
   await page.locator('#cloudPassword').fill('test-password-123');
   await page.locator('#cloudLogin').click();
-  await expect(page.locator('#cloudStatusLine')).toContainText('รับการเปลี่ยนแปลงจากอุปกรณ์อื่น');
+  await expect(page.locator('#cloudStatusLine')).toContainText('รับการเพิ่ม/แก้ไข และตรวจรายการลบทุก 30 วินาที');
 
   const filters = await page.evaluate(() => window.__MSF_E2E_REALTIME__.channels
     .flatMap((channel) => channel.handlers.map((handler) => handler.filter)));
-  expect(filters).toHaveLength(5);
-  expect(filters.every((filter) => filter.schema === 'public' && filter.event === '*')).toBeTruthy();
+  expect(filters).toHaveLength(10);
+  expect(filters.every((filter) => filter.schema === 'public' && ['INSERT', 'UPDATE'].includes(filter.event))).toBeTruthy();
+  expect(new Set(filters.map((filter) => filter.table + ':' + filter.event)).size).toBe(10);
   expect(filters.every((filter) => filter.filter === 'user_id=eq.20000000-0000-4000-8000-000000000002')).toBeTruthy();
 
   const localTask = {
