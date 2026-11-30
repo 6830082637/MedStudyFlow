@@ -544,6 +544,15 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
   await expect(draftCenter).toContainText('บันทึกล่าสุด');
   await expect(draftCenter).toContainText('บันทึกในอุปกรณ์นี้');
+  await expect(draftCenter).toHaveCSS('position', 'fixed');
+  const draftBody = draftCenter.locator('.exam-draft-floating-body');
+  const draftToggle = draftCenter.locator('[data-action="exam-draft-toggle"]');
+  await expect(draftBody).toBeVisible();
+  await draftToggle.click();
+  await expect(draftBody).toBeHidden();
+  await expect(draftToggle).toHaveAttribute('aria-expanded', 'false');
+  await draftToggle.click();
+  await expect(draftBody).toBeVisible();
 
   await draftCenter.locator('[data-action="exam-session-resume"]').click();
   await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
@@ -665,6 +674,71 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await expect(page.locator('.exam-single-question')).toContainText('Which cell produces antibodies?');
 });
 
+
+
+test('QuizGen hides Flashcard prompt previews and paginates exam question numbers by 15', async ({ page }) => {
+  const examQuestions = Array.from({ length: 32 }, (_, index) => ({
+    id: 'e2e-nav-question-' + (index + 1),
+    subjectId: '',
+    topic: '__MSF_EXAM__|e2e-nav-exam|Navigation%20Exam|MCQ',
+    prompt: 'Navigation question ' + (index + 1),
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Navigation test explanation.',
+    createdAt: 1000 + index
+  }));
+  const flashcard = {
+    id: 'e2e-nav-flashcard',
+    subjectId: '',
+    topic: '__MSF_SET__|e2e-nav-flashcards|Navigation%20Flashcards',
+    prompt: 'This flashcard prompt must not appear in the library card',
+    options: [],
+    answer: 0,
+    explanation: 'Flashcard answer.',
+    createdAt: 10
+  };
+  await preparePage(page);
+  await page.addInitScript((questions) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions, attempts: [], bookmarks: []
+    }));
+  }, [flashcard, ...examQuestions]);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const flashcardCard = page.locator('.quizgen-flashcard-card');
+  await expect(flashcardCard).toContainText('1 cards');
+  await expect(flashcardCard.locator('.quizgen-card-preview')).toHaveCount(0);
+  await expect(flashcardCard.locator('.spaced-card-due-meta')).toHaveCount(0);
+  await expect(flashcardCard).not.toContainText('This flashcard prompt must not appear in the library card');
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Navigation Exam' });
+  await expect(examCard).toContainText('32 questions');
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
+  await expect(page.locator('.exam-question-navigation-head')).toContainText('ข้อ 1–15 จาก 32');
+  const initialAnswer = page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]');
+  await initialAnswer.check();
+  await page.locator('[data-action="exam-question-page-next"]').click();
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
+  await expect(page.locator('.exam-question-navigation-head')).toContainText('ข้อ 16–30 จาก 32');
+  await page.locator('[data-action="exam-question-page-prev"]').click();
+  await expect(page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
+  await page.locator('[data-action="exam-question-page-next"]').click();
+
+  await page.locator('.exam-question-grid [data-index="15"]').click();
+  await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 16 / 32');
+  await page.locator('[data-action="exam-question-picker-open"]').click();
+  const picker = page.locator('.exam-question-picker-modal');
+  await expect(picker).toBeVisible();
+  await expect(picker.locator('.exam-question-picker-grid .exam-question-jump')).toHaveCount(32);
+  await picker.locator('[data-action="exam-question-jump"][data-index="31"]').click();
+  await expect(page.locator('.exam-question-picker-modal')).toHaveCount(0);
+  await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 32 / 32');
+  await expect(page.locator('.exam-question-navigation-head')).toContainText('ข้อ 31–32 จาก 32');
+});
 
 test('JSON backup import restores Bookmark and Mark for Review records', async ({ page }) => {
   await preparePage(page);
