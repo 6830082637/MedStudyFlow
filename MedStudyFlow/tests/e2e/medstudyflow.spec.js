@@ -1096,9 +1096,9 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
   await expect(planRows).toHaveCount(3);
   await expect(page.locator('.planner-list .planner-task')).toHaveCount(1);
   await expect(page.locator('.intelligent-study-plan')).toContainText('สร้างแผนแล้ว');
-  await expect(planRows).toContainText('ทำงาน: Submit RBC morphology report');
-  await expect(planRows).toContainText('ทบทวนหัวข้อ: RBC Morphology');
-  await expect(planRows).toContainText('ทบทวน Flashcards: RBC Morphology');
+  await expect(page.locator('.intelligent-study-plan')).toContainText('ทำงาน: Submit RBC morphology report');
+  await expect(page.locator('.intelligent-study-plan')).toContainText('ทบทวนหัวข้อ: RBC Morphology');
+  await expect(page.locator('.intelligent-study-plan')).toContainText('ทบทวน Flashcards: RBC Morphology');
 
   const firstPlanId = await planRows.first().getAttribute('data-plan-task-id');
   const generatedDate = await planRows.first().locator('[data-study-plan-date]').inputValue();
