@@ -1129,7 +1129,7 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
 
 .quizgen-card-meta .quizgen-card-count {
   color: #6f8ca8;
-  font-weight: 700;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 

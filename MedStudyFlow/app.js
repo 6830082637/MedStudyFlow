@@ -1192,10 +1192,14 @@
     const timeLabel = draft.mode === 'timed'
       ? (draft.deadlineAt <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((draft.deadlineAt - Date.now()) / 1000))))
       : 'ข้อปัจจุบัน ' + (draft.index + 1) + ' / ' + total;
+    const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
+    const draftDisplayName = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา'
+      ? draftSubject + ' - ' + (draft.title || 'ข้อสอบที่ทำค้างไว้')
+      : (draft.title || 'ข้อสอบที่ทำค้างไว้');
     return '<aside class="panel exam-draft-center exam-draft-floating' + (examDraftCenterCollapsed ? ' is-collapsed' : '') + '" aria-label="Exam Draft Center">' +
       '<div class="exam-draft-center-heading exam-draft-floating-heading"><div>' +
       '<span class="eyebrow">EXAM DRAFT CENTER</span><h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2>' +
-      '<p class="exam-draft-floating-subtitle">' + escapeHTML(draft.title || 'ข้อสอบที่ทำค้างไว้') + ' · ' + answered + ' / ' + total + ' ข้อ</p></div>' +
+      '<p class="exam-draft-floating-subtitle">' + escapeHTML(draftDisplayName) + '</p></div>' +
       '<span class="exam-draft-local-pill">บันทึกในอุปกรณ์นี้</span>' +
       '<button type="button" class="exam-draft-floating-toggle" data-action="exam-draft-toggle" aria-controls="examDraftFloatingBody" aria-expanded="' + (!examDraftCenterCollapsed) + '" aria-label="' + (examDraftCenterCollapsed ? 'ขยาย Exam Draft Center' : 'ย่อ Exam Draft Center') + '">' +
       (examDraftCenterCollapsed ? '⌃' : '⌄') + '</button></div>' +
