@@ -1094,6 +1094,7 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
 
   const planRows = page.locator('.study-plan-task');
   await expect(planRows).toHaveCount(3);
+  await expect(page.locator('.planner-list .planner-task')).toHaveCount(1);
   await expect(page.locator('.intelligent-study-plan')).toContainText('สร้างแผนแล้ว');
   await expect(planRows).toContainText('ทำงาน: Submit RBC morphology report');
   await expect(planRows).toContainText('ทบทวนหัวข้อ: RBC Morphology');

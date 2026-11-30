@@ -902,7 +902,7 @@
 
   function renderPlanner() {
     const filter = $('#taskFilter')?.value || 'all';
-    const tasks = [...state.tasks].filter((task) => filter === 'all' || (filter === 'done' ? task.done : !task.done))
+    const tasks = [...state.tasks].filter((task) => task.kind !== PLAN_TASK_KIND && (filter === 'all' || (filter === 'done' ? task.done : !task.done)))
       .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
     const dueToday = state.tasks.filter((task) => !task.done && task.due === todayISO()).length;
     const overdueCount = state.tasks.filter((task) => !task.done && task.due && task.due < todayISO()).length;
@@ -919,7 +919,7 @@
     const plannerContent = plannerView === 'calendar'
       ? renderStudyCalendar()
       : '<div class="section-grid form-layout"><section class="panel"><div class="panel-heading"><div><h3>เพิ่มรายการใหม่</h3><p>กำหนดสิ่งที่ต้องทำและวันครบกำหนด</p></div><span class="panel-icon">＋</span></div><form id="taskForm" class="stack-form"><label>ชื่องาน / หัวข้อที่ต้องอ่าน <input name="title" required maxlength="100" placeholder="เช่น อ่านบท RBC Morphology" /></label><label>รายวิชา <select name="subjectId">' + subjectOptions() + '</select></label><div class="form-two"><label>กำหนดวันที่ <input type="date" name="due" /></label><label>ประเภท<select name="kind"><option value="อ่านหนังสือ">อ่านหนังสือ</option><option value="งานที่ได้รับมอบหมาย">งานที่ได้รับมอบหมาย</option><option value="สอบ / Quiz">สอบ / Quiz</option><option value="อื่น ๆ">อื่น ๆ</option></select></label></div><label>หมายเหตุ <textarea name="notes" rows="3" maxlength="300" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"></textarea></label><button class="btn btn-primary" type="submit">＋ บันทึกรายการ</button></form></section>' +
-        '<section class="panel"><div class="panel-heading"><div><h3>รายการที่ต้องจัดการ</h3><p>' + state.tasks.filter((task) => !task.done).length +
+        '<section class="panel"><div class="panel-heading"><div><h3>รายการที่ต้องจัดการ</h3><p>' + state.tasks.filter((task) => task.kind !== PLAN_TASK_KIND && !task.done).length +
         ' รายการที่ยังไม่เสร็จ</p></div><select class="filter-select" id="taskFilter" aria-label="กรองรายการ"><option value="all"' + (filter === 'all' ? ' selected' : '') +
         '>ทั้งหมด</option><option value="open"' + (filter === 'open' ? ' selected' : '') + '>ยังไม่เสร็จ</option><option value="done"' + (filter === 'done' ? ' selected' : '') +
         '>เสร็จแล้ว</option></select></div>' + (tasks.length ? '<div class="planner-list">' + tasks.map((task) =>
