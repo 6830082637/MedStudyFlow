@@ -719,9 +719,14 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
 
   await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
   await expect(page.locator('.exam-question-navigation-head')).toContainText('ข้อ 1–15 จาก 32');
+  const initialAnswer = page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]');
+  await initialAnswer.check();
   await page.locator('[data-action="exam-question-page-next"]').click();
   await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
   await expect(page.locator('.exam-question-navigation-head')).toContainText('ข้อ 16–30 จาก 32');
+  await page.locator('[data-action="exam-question-page-prev"]').click();
+  await expect(page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
+  await page.locator('[data-action="exam-question-page-next"]').click();
 
   await page.locator('.exam-question-grid [data-index="15"]').click();
   await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 16 / 32');
