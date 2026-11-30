@@ -908,7 +908,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     await secondDevice.locator('#examQuestionAnswerForm button[type="submit"]').click();
     await expect(secondDevice.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
     await secondDevice.locator('[data-action="exam-session-submit"]').click();
-    await expect(secondDevice.locator('.exam-result-panel')).toBeVisible();
+    await expect(secondDevice.locator('.study-result-panel')).toBeVisible();
     await expect.poll(() => secondDevice.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.length)).toBe(0);
     await expect.poll(() => secondDevice.evaluate(() => window.__MSF_E2E_CLOUD__.attempts.length)).toBe(1);
   } finally {
