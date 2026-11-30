@@ -16,8 +16,8 @@
   const client = window.supabase.createClient(config.url, config.publishableKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
-  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'];
-  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] };
+  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks', 'exam_drafts'];
+  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [], exam_drafts: [] };
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   let session = null;
   let loadedUserId = null;
@@ -137,7 +137,7 @@
       : 'เข้าสู่ระบบเพื่อซิงก์ข้อมูล';
   }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
-  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ', bookmarks: 'รายการบันทึก' };
+  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ', bookmarks: 'รายการบันทึก', exam_drafts: 'ร่างข้อสอบ' };
   function readSafetyBackup(userId) {
     try {
       const record = JSON.parse(localStorage.getItem('medstudyflow-cloud-safety-backup-' + userId) || 'null');
@@ -478,6 +478,15 @@
       return bookmark;
     }).filter((bookmark) => validQuestionIds.has(String(bookmark.id)) &&
       (bookmark.isBookmarked || bookmark.markedForReview));
+    next.exam_drafts = (Array.isArray(next.exam_drafts) ? next.exam_drafts : [])
+      .filter((item) => item && item.draft && typeof item.draft === 'object' &&
+        !Array.isArray(item.draft) && item.draft.finished !== true &&
+        Array.isArray(item.draft.questions) && item.draft.questions.length > 0)
+      .slice(0, 1);
+    if (next.exam_drafts.length && session?.user?.id) {
+      // One unfinished exam draft per account; a stable owner ID prevents duplicate rows across devices.
+      next.exam_drafts[0].id = session.user.id;
+    }
     return next;
   }
   const mergeStates = SyncCore.mergeStates;
@@ -677,7 +686,7 @@
         if (error) throw new Error('บันทึก ' + table + ' ไม่สำเร็จ: ' + error.message);
       }
     }
-    for (const table of ['attempts', 'bookmarks', 'questions', 'tasks', 'subjects']) {
+    for (const table of ['attempts', 'bookmarks', 'exam_drafts', 'questions', 'tasks', 'subjects']) {
       const present = new Set(current[table].map((item) => item.id));
       const deleted = (previous[table] || []).filter((item) => !present.has(item.id)).map((item) => item.id);
       if (deleted.length) {
