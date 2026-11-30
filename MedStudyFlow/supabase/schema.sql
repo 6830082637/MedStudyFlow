@@ -30,7 +30,15 @@ create table if not exists public.questions (
   user_id uuid not null references auth.users(id) on delete cascade,
   created_at timestamptz not null default now(),
   subject_id uuid references public.subjects(id) on delete set null,
-  topic text not null default '',
+  topic text not null constraint questions_topic_check check (
+    char_length(btrim(topic)) between 1 and
+    case
+      when left(topic, char_length('__MSF_SET__|')) = '__MSF_SET__|'
+        or left(topic, char_length('__MSF_EXAM__|')) = '__MSF_EXAM__|'
+      then 1024
+      else 80
+    end
+  ),
   prompt text not null default '',
   options jsonb not null default '[]'::jsonb check (jsonb_typeof(options) = 'array'),
   answer integer not null default 0,
