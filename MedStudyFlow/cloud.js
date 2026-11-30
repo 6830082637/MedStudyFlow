@@ -479,9 +479,7 @@
     }).filter((bookmark) => validQuestionIds.has(String(bookmark.id)) &&
       (bookmark.isBookmarked || bookmark.markedForReview));
     next.exam_drafts = (Array.isArray(next.exam_drafts) ? next.exam_drafts : [])
-      .filter((item) => item && item.draft && typeof item.draft === 'object' &&
-        !Array.isArray(item.draft) && item.draft.finished !== true &&
-        Array.isArray(item.draft.questions) && item.draft.questions.length > 0)
+      .filter((item) => item && item.draft && typeof item.draft === 'object' && !Array.isArray(item.draft))
       .slice(0, 1);
     if (next.exam_drafts.length && session?.user?.id) {
       // One unfinished exam draft per account; a stable owner ID prevents duplicate rows across devices.
