@@ -242,7 +242,7 @@
       (scheduledByDay.get(session.scheduledDate) || 0) + session.minutes
     ));
     const totalMinutes = sessions.reduce((sum, session) => sum + session.minutes, 0);
-    const capacityMinutes = daySlots.reduce((sum, slot) => sum + (normalized.dailyMinutes - slot.remaining), 0);
+    const capacityMinutes = daySlots.reduce((sum, slot) => sum + (available.has(slot.weekday) ? normalized.dailyMinutes : 0), 0);
     return {
       startDate: toDateKey(start),
       endDate: toDateKey(end),
