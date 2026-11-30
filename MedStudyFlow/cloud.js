@@ -28,6 +28,15 @@
   let syncing = false;
   let queued = false;
   let syncTimer = null;
+  let retryTimer = null;
+  let retryAttempt = 0;
+  let realtimeChannel = null;
+  let realtimeUserId = null;
+  let realtimeStatusText = 'ยังไม่ได้เชื่อมต่อ';
+  let realtimeRetryTimer = null;
+  let realtimeRetryAttempt = 0;
+  let remoteRefreshTimer = null;
+  let remoteRefreshInterval = null;
   let pendingConflictResolution = null;
 
   const accountButton = document.createElement('button');
@@ -110,11 +119,22 @@
     conflictPanel.hidden = !signedIn || !pendingConflictResolution;
     if (signedIn) {
       $('#cloudUserEmail').textContent = session.user.email || 'เข้าสู่ระบบแล้ว';
-      statusLine.textContent = syncing ? 'สถานะ: กำลังซิงก์ข้อมูล...' : lastStatusText;
+      const lines = [
+        syncing ? 'สถานะ: กำลังซิงก์ข้อมูล...' : lastStatusText,
+        'เครือข่าย: ' + (navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'),
+        'อัปเดตจาก Cloud: ' + realtimeStatusText
+      ];
+      if (hasPendingSync(session.user.id)) lines.push('มีข้อมูลรอซิงก์ · ระบบจะลองใหม่เมื่อเชื่อมต่อได้');
+      if (pendingConflictResolution) lines.push('ต้องเลือกข้อมูลที่ต้องการเก็บก่อนซิงก์ต่อ');
+      statusLine.textContent = lines.join('\n');
+    } else {
+      statusLine.textContent = 'เข้าสู่ระบบเพื่อเชื่อมต่อและซิงก์ข้อมูลระหว่างอุปกรณ์';
     }
     accountButton.textContent = signedIn ? '☁ Cloud Sync' : '☁ เข้าสู่ระบบ';
     accountButton.classList.toggle('is-connected', signedIn);
-    accountButton.title = signedIn ? 'บัญชี ' + (session.user.email || '') : 'เข้าสู่ระบบเพื่อซิงก์ข้อมูล';
+    accountButton.title = signedIn
+      ? 'บัญชี ' + (session.user.email || '') + ' · ' + (navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์')
+      : 'เข้าสู่ระบบเพื่อซิงก์ข้อมูล';
   }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ', bookmarks: 'รายการบันทึก' };
@@ -273,6 +293,151 @@
       hour: '2-digit', minute: '2-digit', second: '2-digit'
     });
     return 'ซิงก์ล่าสุด ' + time + ' · ' + formatCounts(record.counts || {});
+  }
+
+  function pendingSyncKey(userId = session?.user?.id) {
+    return userId ? 'medstudyflow-cloud-sync-pending-' + userId : '';
+  }
+  function hasPendingSync(userId = session?.user?.id) {
+    if (!userId) return false;
+    try { return localStorage.getItem(pendingSyncKey(userId)) === '1'; }
+    catch (error) { console.warn('Could not read the pending sync marker:', error); return false; }
+  }
+  function setPendingSync(pending, userId = session?.user?.id) {
+    if (!userId) return;
+    try {
+      if (pending) localStorage.setItem(pendingSyncKey(userId), '1');
+      else localStorage.removeItem(pendingSyncKey(userId));
+    } catch (error) {
+      console.warn('Could not update the pending sync marker:', error);
+    }
+    refreshModal();
+  }
+  function isTransientNetworkError(error) {
+    if (!navigator.onLine) return true;
+    const message = String(error?.message || error || '').toLowerCase();
+    return error instanceof TypeError ||
+      /failed to fetch|fetch failed|network|connection|timed out|timeout|load failed|err_network|websocket/i.test(message);
+  }
+  function cancelSyncRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    retryAttempt = 0;
+  }
+  function scheduleSyncRetry(delayOverride = null) {
+    if (!session || syncPaused || pendingConflictResolution || !hasPendingSync() || !navigator.onLine) return;
+    clearTimeout(retryTimer);
+    const delay = delayOverride === null
+      ? Math.min(60000, 2000 * (2 ** Math.min(retryAttempt, 5)))
+      : Math.max(250, delayOverride);
+    retryAttempt = Math.min(retryAttempt + 1, 6);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (session && !syncPaused && !pendingConflictResolution && hasPendingSync() && navigator.onLine) {
+        syncNow(true);
+      }
+    }, delay);
+    lastStatusText = 'การเชื่อมต่อขัดข้อง · จะลองซิงก์ใหม่อัตโนมัติ';
+    refreshModal();
+  }
+  function clearRealtimeSubscription() {
+    clearTimeout(realtimeRetryTimer);
+    clearTimeout(remoteRefreshTimer);
+    clearInterval(remoteRefreshInterval);
+    realtimeRetryTimer = null;
+    remoteRefreshTimer = null;
+    remoteRefreshInterval = null;
+    const channel = realtimeChannel;
+    realtimeChannel = null;
+    realtimeUserId = null;
+    if (channel) {
+      try {
+        const removal = typeof client.removeChannel === 'function'
+          ? client.removeChannel(channel)
+          : channel.unsubscribe?.();
+        if (removal && typeof removal.catch === 'function') removal.catch((error) => console.warn('Could not close Realtime channel:', error));
+      } catch (error) {
+        console.warn('Could not close Realtime channel:', error);
+      }
+    }
+  }
+  function scheduleRealtimeReconnect(userId) {
+    if (!session || session.user.id !== userId || !navigator.onLine || !client.channel) return;
+    clearTimeout(realtimeRetryTimer);
+    const delay = Math.min(60000, 2500 * (2 ** Math.min(realtimeRetryAttempt, 5)));
+    realtimeRetryAttempt = Math.min(realtimeRetryAttempt + 1, 6);
+    realtimeStatusText = 'การเชื่อมต่อขาดหาย · กำลังลองใหม่';
+    refreshModal();
+    realtimeRetryTimer = setTimeout(() => {
+      realtimeRetryTimer = null;
+      if (session?.user?.id === userId && navigator.onLine) subscribeRealtime(userId);
+    }, delay);
+  }
+  function queueRemoteRefresh(userId) {
+    if (!session || session.user.id !== userId) return;
+    clearTimeout(remoteRefreshTimer);
+    remoteRefreshTimer = setTimeout(() => {
+      remoteRefreshTimer = null;
+      if (!session || session.user.id !== userId || !navigator.onLine || syncPaused || pendingConflictResolution) return;
+      if (syncing) { queued = true; return; }
+      lastStatusText = 'พบการเปลี่ยนแปลงจาก Cloud · กำลังตรวจสอบและรวมข้อมูล';
+      refreshModal();
+      syncNow();
+    }, 700);
+  }
+  function startFallbackRefresh(userId) {
+    clearInterval(remoteRefreshInterval);
+    remoteRefreshInterval = setInterval(() => {
+      if (session?.user?.id !== userId || !navigator.onLine || document.hidden || syncPaused || pendingConflictResolution) return;
+      syncNow();
+    }, 30000);
+  }
+  function subscribeRealtime(userId) {
+    if (realtimeChannel && realtimeUserId === userId) return;
+    clearRealtimeSubscription();
+    realtimeUserId = userId;
+    realtimeStatusText = navigator.onLine ? 'กำลังเชื่อมต่อ...' : 'รอเครือข่าย';
+    startFallbackRefresh(userId);
+    if (!client.channel) {
+      realtimeStatusText = 'ใช้การตรวจ Cloud ทุก 30 วินาที';
+      refreshModal();
+      return;
+    }
+    refreshModal();
+    const channel = client.channel('medstudyflow-user-' + userId);
+    realtimeChannel = channel;
+    TABLES.forEach((table) => {
+      // Supabase documents that RLS is not applied to DELETE events. Subscribe only
+      // to INSERT/UPDATE with an owner filter; the fallback refresh detects deletions safely.
+      ['INSERT', 'UPDATE'].forEach((event) => {
+        channel.on('postgres_changes', {
+          event,
+          schema: 'public',
+          table,
+          filter: 'user_id=eq.' + userId
+        }, () => queueRemoteRefresh(userId));
+      });
+    });
+    channel.subscribe((status, error) => {
+      if (session?.user?.id !== userId || realtimeChannel !== channel) return;
+      if (status === 'SUBSCRIBED') {
+        clearTimeout(realtimeRetryTimer);
+        realtimeRetryTimer = null;
+        realtimeRetryAttempt = 0;
+        realtimeStatusText = 'เชื่อมต่อแล้ว · รับการเพิ่ม/แก้ไข และตรวจรายการลบทุก 30 วินาที';
+        refreshModal();
+        if (hasPendingSync(userId) && !syncPaused && navigator.onLine) scheduleSyncRetry(400);
+        return;
+      }
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        realtimeStatusText = status === 'TIMED_OUT'
+          ? 'การเชื่อมต่อหมดเวลา'
+          : status === 'CLOSED' ? 'ปิดการเชื่อมต่อแล้ว' : 'เชื่อมต่อไม่สำเร็จ';
+        if (error) console.warn('Supabase Realtime connection issue:', error);
+        refreshModal();
+        scheduleRealtimeReconnect(userId);
+      }
+    });
   }
   function hasData(value) { return TABLES.some((table) => Array.isArray(value[table]) && value[table].length > 0); }
   function makeUuid() {
@@ -533,12 +698,20 @@
       showMessage(lastStatusText, true);
       return false;
     }
+    if (!navigator.onLine) {
+      setPendingSync(true);
+      lastStatusText = 'ออฟไลน์ · ข้อมูลยังอยู่ในอุปกรณ์และจะซิงก์เมื่อกลับมาออนไลน์';
+      refreshModal();
+      return false;
+    }
     if (syncPaused && !force) {
-      lastStatusText = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
-      statusLine.textContent = lastStatusText;
+      setPendingSync(true);
+      lastStatusText = 'มีข้อมูลรอซิงก์ · กดซิงก์ข้อมูลตอนนี้เพื่อตรวจสอบและส่งข้อมูลต่อ';
+      refreshModal();
       return false;
     }
     if (syncing) { queued = true; return false; }
+    setPendingSync(true);
     syncPaused = false;
     syncing = true;
     refreshModal();
@@ -599,6 +772,8 @@
       } while (queued);
 
       localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+      setPendingSync(false, session.user.id);
+      cancelSyncRetry();
       const syncRecord = { syncedAt: new Date().toISOString(), counts: getStateCounts(baseline || EMPTY) };
       const verificationCounts = getStateCounts(baseline || EMPTY);
       const submittedCounts = getStateCounts(bridge.getState());
@@ -619,24 +794,33 @@
       showMessage('ซิงก์ข้อมูลสำเร็จแล้ว · ' + formatCounts(syncRecord.counts));
       return true;
     } catch (error) {
-      // A failed sync must survive a page reload. Otherwise initializeSession may
-      // replace an unsynced local workspace with an older/empty Cloud snapshot.
-      syncPaused = true;
+      // Keep the local workspace and a durable pending marker. Retry transient network
+      // failures automatically; pause non-network errors so RLS/conflict issues need review.
+      const transientFailure = isTransientNetworkError(error);
+      syncPaused = !transientFailure;
       if (session) {
         try {
-          localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
+          setPendingSync(true, session.user.id);
+          if (transientFailure) {
+            localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+          } else {
+            localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
+          }
           localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(bridge.getState()));
         } catch (backupError) {
-          console.warn('Could not persist the paused-sync backup:', backupError);
+          console.warn('Could not persist the pending sync backup:', backupError);
         }
       }
       console.error(error);
-      lastStatusText = 'ซิงก์ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด');
+      lastStatusText = transientFailure
+        ? 'เชื่อมต่อ Cloud ไม่ได้ชั่วคราว · เก็บข้อมูลในเครื่องและจะลองซิงก์ใหม่อัตโนมัติ'
+        : 'ซิงก์ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด') + ' · เก็บข้อมูลในเครื่องไว้และหยุดซิงก์อัตโนมัติเพื่อป้องกันข้อมูลสูญหาย';
       statusLine.textContent = lastStatusText;
       showMessage(
         (error.message || 'เกิดข้อผิดพลาดในการซิงก์') + ' ข้อมูลในเครื่องยังคงเก็บไว้ ไม่ได้ถูกแทนที่ด้วยข้อมูล Cloud ที่ไม่ครบ',
         true
       );
+      if (transientFailure) scheduleSyncRetry();
       return false;
     } finally {
       syncing = false;
@@ -644,13 +828,29 @@
     }
   }
   function scheduleSync() {
-    if (!session || baseline === null || syncPaused) return;
+    if (!session || baseline === null) return;
+    setPendingSync(true);
+    if (syncPaused) {
+      lastStatusText = 'มีข้อมูลใหม่ในอุปกรณ์ · การซิงก์หยุดไว้จนกว่าจะตรวจสอบหรือกดซิงก์เอง';
+      refreshModal();
+      return;
+    }
+    if (!navigator.onLine) {
+      lastStatusText = 'ออฟไลน์ · ข้อมูลใหม่ถูกเก็บไว้ในอุปกรณ์และจะซิงก์เมื่อกลับมาออนไลน์';
+      refreshModal();
+      return;
+    }
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => syncNow(), 650);
   }
   async function initializeSession(nextSession) {
     session = nextSession;
     if (!session) {
+      clearRealtimeSubscription();
+      cancelSyncRetry();
+      clearTimeout(syncTimer);
+      syncTimer = null;
+      realtimeStatusText = 'ยังไม่ได้เชื่อมต่อ';
       pendingConflictResolution = null;
       conflictPanel.hidden = true;
       const previousUserId = loadedUserId;
@@ -671,6 +871,9 @@
     const userId = session.user.id;
     if (loadedUserId === userId && baseline !== null) { refreshModal(); return; }
     if (initializingUserId === userId) return;
+    clearRealtimeSubscription();
+    cancelSyncRetry();
+    realtimeStatusText = 'กำลังเชื่อมต่อ...';
     // Each newly selected account starts with its own sync state.
     pendingConflictResolution = null;
     conflictPanel.hidden = true;
@@ -812,6 +1015,8 @@
       statusLine.textContent = lastStatusText;
       renderCloudDiagnostics(bridge.getState(), cloudState, 'ตรวจสอบล่าสุด ' + new Date().toLocaleString('th-TH'));
       refreshModal();
+      subscribeRealtime(userId);
+      if (hasPendingSync(userId) && !syncPaused && navigator.onLine) scheduleSyncRetry(500);
     } catch (error) {
       console.error(error);
       lastStatusText = 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด');
@@ -895,8 +1100,22 @@
     initializeSession(data.session);
   }).catch((error) => showMessage('ตรวจสอบสถานะบัญชีไม่สำเร็จ: ' + error.message, true));
 
-  window.addEventListener('focus', () => { if (session) syncNow(); });
+  window.addEventListener('offline', () => {
+    if (!session) return;
+    realtimeStatusText = 'รอเครือข่าย';
+    if (hasPendingSync()) lastStatusText = 'ออฟไลน์ · ข้อมูลรอซิงก์และยังเก็บอยู่ในอุปกรณ์';
+    refreshModal();
+  });
+  window.addEventListener('online', () => {
+    if (!session || baseline === null) return;
+    realtimeStatusText = 'กำลังเชื่อมต่อ...';
+    refreshModal();
+    if (!realtimeChannel || realtimeUserId !== session.user.id) subscribeRealtime(session.user.id);
+    if (hasPendingSync() && !syncPaused) scheduleSyncRetry(500);
+    else syncNow();
+  });
+  window.addEventListener('focus', () => { if (session && navigator.onLine) syncNow(); });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && session) syncNow();
+    if (!document.hidden && session && navigator.onLine) syncNow();
   });
 })();

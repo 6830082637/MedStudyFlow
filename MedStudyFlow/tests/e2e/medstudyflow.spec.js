@@ -33,6 +33,7 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     ]));
     let currentSession = null;
     let authListener = null;
+    const realtimeChannels = [];
 
     function matches(row, filters) {
       return filters.every((filter) => {
@@ -91,10 +92,48 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     }
 
     window.__MSF_E2E_CLOUD__ = database;
+    window.__MSF_E2E_REALTIME__ = {
+      channels: realtimeChannels,
+      emit(table, event = 'INSERT') {
+        realtimeChannels.forEach((record) => {
+          record.handlers
+            .filter((handler) => handler.event === 'postgres_changes' && handler.filter.table === table && handler.filter.event === event)
+            .forEach((handler) => handler.callback({
+              eventType: event,
+              schema: 'public',
+              table,
+              new: { user_id: ownerId },
+              old: {}
+            }));
+        });
+      }
+    };
     window.supabase = {
       createClient() {
         return {
           from(table) { return createQuery(table); },
+          channel(name) {
+            const record = { name, handlers: [], statusListener: null };
+            realtimeChannels.push(record);
+            const channel = {
+              on(event, filter, callback) {
+                record.handlers.push({ event, filter, callback });
+                return channel;
+              },
+              subscribe(callback) {
+                record.statusListener = callback;
+                if (callback) callback('SUBSCRIBED');
+                return channel;
+              },
+              unsubscribe() {
+                if (record.statusListener) record.statusListener('CLOSED');
+                return Promise.resolve('ok');
+              }
+            };
+            record.channel = channel;
+            return channel;
+          },
+          removeChannel(channel) { return channel.unsubscribe(); },
           auth: {
             async getSession() { return { data: { session: currentSession }, error: null }; },
             onAuthStateChange(callback) {
@@ -455,6 +494,89 @@ test('Cloud autosync preserves an active Flashcard review and syncs its schedule
   const cloudCard = records.cloud.find((item) => item.prompt === 'What does a target cell look like?');
   expect(localCard.options.some((item) => item && item.__msfSpacedRepetitionV1 === 1)).toBeTruthy();
   expect(cloudCard.options.some((item) => item && item.__msfSpacedRepetitionV1 === 1)).toBeTruthy();
+});
+
+test('Cloud Realtime refreshes remote changes and retries offline edits without overwriting either device', async ({ page }) => {
+  await installMockSupabase(page, { localState: { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] } });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('รับการเพิ่ม/แก้ไข และตรวจรายการลบทุก 30 วินาที');
+
+  const filters = await page.evaluate(() => window.__MSF_E2E_REALTIME__.channels
+    .flatMap((channel) => channel.handlers.map((handler) => handler.filter)));
+  expect(filters).toHaveLength(10);
+  expect(filters.every((filter) => filter.schema === 'public' && ['INSERT', 'UPDATE'].includes(filter.event))).toBeTruthy();
+  expect(new Set(filters.map((filter) => filter.table + ':' + filter.event)).size).toBe(10);
+  expect(filters.every((filter) => filter.filter === 'user_id=eq.20000000-0000-4000-8000-000000000002')).toBeTruthy();
+
+  const localTask = {
+    id: '30000000-0000-4000-8000-000000000001',
+    subjectId: '',
+    title: 'Offline task from this device',
+    due: '2026-12-05',
+    kind: 'อ่านหนังสือ',
+    notes: 'Must be kept while offline.',
+    done: false,
+    createdAt: Date.now()
+  };
+  const remoteTask = {
+    id: '30000000-0000-4000-8000-000000000002',
+    user_id: '20000000-0000-4000-8000-000000000002',
+    subject_id: null,
+    title: 'Remote task from another device',
+    due: '2026-12-06',
+    kind: 'งานที่ได้รับมอบหมาย',
+    notes: 'Arrived via Realtime signal.',
+    done: false,
+    created_at: new Date().toISOString()
+  };
+
+  await page.evaluate((task) => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    window.dispatchEvent(new Event('offline'));
+    const bridge = window.MedStudyFlowBridge;
+    const state = bridge.getState();
+    state.tasks.push(task);
+    bridge.replaceState(state);
+    bridge.onLocalStateChanged();
+  }, localTask);
+  await expect.poll(() => page.evaluate(() =>
+    localStorage.getItem('medstudyflow-cloud-sync-pending-20000000-0000-4000-8000-000000000002')
+  )).toBe('1');
+
+  await page.evaluate((task) => {
+    window.__MSF_E2E_CLOUD__.tasks.push(task);
+    window.__MSF_E2E_REALTIME__.emit('tasks');
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    window.dispatchEvent(new Event('online'));
+  }, remoteTask);
+
+  await expect.poll(async () => page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}');
+    return (state.tasks || []).map((task) => task.title).sort();
+  })).toEqual(['Offline task from this device', 'Remote task from another device']);
+
+  await expect.poll(() => page.evaluate(() =>
+    localStorage.getItem('medstudyflow-cloud-sync-pending-20000000-0000-4000-8000-000000000002')
+  )).toBe(null);
+
+  const cloudTitles = await page.evaluate(() => window.__MSF_E2E_CLOUD__.tasks.map((task) => task.title).sort());
+  expect(cloudTitles).toEqual(['Offline task from this device', 'Remote task from another device']);
+
+  // DELETE notifications are intentionally not subscribed to: focus refresh must detect
+  // removals without relying on an event for which Supabase does not apply RLS.
+  await page.evaluate(() => {
+    window.__MSF_E2E_CLOUD__.tasks = window.__MSF_E2E_CLOUD__.tasks
+      .filter((task) => task.title !== 'Remote task from another device');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect.poll(async () => page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}');
+    return (state.tasks || []).map((task) => task.title);
+  })).toEqual(['Offline task from this device']);
 });
 
 test('Cloud Sync uploads existing local Flashcards and exam history with matching account ownership', async ({ page }) => {

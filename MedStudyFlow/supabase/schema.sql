@@ -113,4 +113,10 @@ create policy medstudyflow_bookmarks_owner_delete on public.bookmarks
 
 grant select, insert, update, delete on public.subjects, public.tasks, public.questions, public.attempts, public.bookmarks to authenticated;
 
+-- Enable owner-scoped Realtime notifications for app data tables.
+-- The client subscribes only to INSERT/UPDATE; deletes are detected by safe refreshes
+-- because Supabase does not apply RLS policies to Realtime DELETE events.
+alter publication supabase_realtime
+  add table public.subjects, public.tasks, public.questions, public.attempts, public.bookmarks;
+
 commit;
