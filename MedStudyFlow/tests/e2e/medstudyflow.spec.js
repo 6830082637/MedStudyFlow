@@ -973,8 +973,8 @@ test('first login requires an explicit choice when local and Cloud exam drafts d
   const conflictPanel = page.locator('#cloudConflictPanel');
   await expect(conflictPanel).toBeVisible();
   await expect(conflictPanel).toContainText('ร่างข้อสอบ');
-  await expect(conflictPanel).toContainText('0/1');
-  await expect(conflictPanel).toContainText('1/1');
+  await expect(conflictPanel).toContainText('ตัวเลือก 1');
+  await expect(conflictPanel).toContainText('ตัวเลือก 2');
 
   await conflictPanel.locator('select[data-conflict-index="0"]').selectOption('cloud');
   await conflictPanel.locator('#cloudResolveConflicts').click();
