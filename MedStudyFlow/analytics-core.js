@@ -292,7 +292,7 @@
 
   function normalizeRecommendationText(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
-      .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   }
 
   function buildFlashcardRecommendations({
