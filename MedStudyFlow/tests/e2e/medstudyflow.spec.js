@@ -184,9 +184,11 @@ test('Advanced Learning Analytics filters periods and combines topic, weekly, mo
   await page.locator('[data-action="analytics-range"][data-days="30"]').click();
   await expect(page.locator('.analytics-range-switch [data-days="30"]')).toHaveClass(/is-active/);
   await expect(page.locator('.heading-stat strong')).toHaveText('2');
+  await expect(page.locator('.analytics-exam-count')).toHaveText('2 ครั้ง');
   await page.locator('[data-action="analytics-range"][data-days="0"]').click();
   await expect(page.locator('.analytics-range-switch [data-days="0"]')).toHaveClass(/is-active/);
   await expect(page.locator('.heading-stat strong')).toHaveText('3');
+  await expect(page.locator('.analytics-exam-count')).toHaveText('3 ครั้ง');
 });
 
 
