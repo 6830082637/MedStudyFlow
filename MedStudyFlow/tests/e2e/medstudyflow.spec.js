@@ -94,12 +94,12 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     window.__MSF_E2E_CLOUD__ = database;
     window.__MSF_E2E_REALTIME__ = {
       channels: realtimeChannels,
-      emit(table) {
+      emit(table, event = 'INSERT') {
         realtimeChannels.forEach((record) => {
           record.handlers
-            .filter((handler) => handler.event === 'postgres_changes' && handler.filter.table === table)
+            .filter((handler) => handler.event === 'postgres_changes' && handler.filter.table === table && handler.filter.event === event)
             .forEach((handler) => handler.callback({
-              eventType: 'INSERT',
+              eventType: event,
               schema: 'public',
               table,
               new: { user_id: ownerId },
@@ -565,6 +565,18 @@ test('Cloud Realtime refreshes remote changes and retries offline edits without 
 
   const cloudTitles = await page.evaluate(() => window.__MSF_E2E_CLOUD__.tasks.map((task) => task.title).sort());
   expect(cloudTitles).toEqual(['Offline task from this device', 'Remote task from another device']);
+
+  // DELETE notifications are intentionally not subscribed to: focus refresh must detect
+  // removals without relying on an event for which Supabase does not apply RLS.
+  await page.evaluate(() => {
+    window.__MSF_E2E_CLOUD__.tasks = window.__MSF_E2E_CLOUD__.tasks
+      .filter((task) => task.title !== 'Remote task from another device');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect.poll(async () => page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}');
+    return (state.tasks || []).map((task) => task.title);
+  })).toEqual(['Offline task from this device']);
 });
 
 test('Cloud Sync uploads existing local Flashcards and exam history with matching account ownership', async ({ page }) => {
