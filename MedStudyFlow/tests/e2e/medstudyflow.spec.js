@@ -592,6 +592,7 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
 
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('E2E Draft Center Discard');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('E2E Draft Center Discard');
   await page.evaluate(() => {
     const responses = [false, true];
     window.confirm = () => responses.shift() ?? false;
