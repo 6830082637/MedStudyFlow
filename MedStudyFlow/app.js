@@ -2062,15 +2062,13 @@
       '<div class="exam-progress-track" role="progressbar" aria-label="ความคืบหน้าการตอบข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '">' +
       '<span id="examProgressFill" style="width:' + percent + '%"></span></div>' +
       '<div class="exam-progress-meta"><span>กำลังทำข้อ ' + (session.index + 1) + ' จาก ' + total + ' ข้อ</span><b id="examProgressPercent">' + percent + '%</b></div>' +
-      '<div class="exam-question-navigation-head"><div class="exam-question-navigation-copy"><b>เลือกข้อสอบ</b>' +
-      '<span>ชุดที่ ' + (page + 1) + ' / ' + pageCount + ' · ข้อ ' + (firstIndex + 1) + '–' + lastIndex + ' จาก ' + total + '</span></div>' +
-      '<div class="exam-question-page-controls">' +
+      '<div class="exam-question-number-row">' +
       '<button type="button" class="exam-question-page-button" data-action="exam-question-page-prev" aria-label="ชุดก่อนหน้า"' + (page === 0 ? ' disabled' : '') + '>‹</button>' +
-      '<span class="exam-question-page-indicator">' + (page + 1) + ' / ' + pageCount + '</span>' +
-      '<button type="button" class="exam-question-page-button" data-action="exam-question-page-next" aria-label="ชุดถัดไป"' + (page >= pageCount - 1 ? ' disabled' : '') + '>›</button>' +
-      '<button type="button" class="exam-question-picker-button" data-action="exam-question-picker-open">ดูทั้งหมด</button>' +
-      '</div></div>' +
       '<div class="exam-question-grid">' + buttons + '</div>' +
+      '<button type="button" class="exam-question-page-button" data-action="exam-question-page-next" aria-label="ชุดถัดไป"' + (page >= pageCount - 1 ? ' disabled' : '') + '>›</button>' +
+      '<span class="exam-question-page-indicator" aria-live="polite">' + (page + 1) + ' / ' + pageCount + '</span>' +
+      '<button type="button" class="exam-question-picker-button" data-action="exam-question-picker-open">ดูทั้งหมด</button>' +
+      '</div>' +
       '<div class="exam-navigation-legend"><span><i class="legend-current"></i> ข้อปัจจุบัน</span>' +
       '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>' +
       picker;
