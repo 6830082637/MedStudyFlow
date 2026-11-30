@@ -828,6 +828,87 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
 });
 
 
+test('unfinished exam drafts sync to a second device without creating an exam attempt', async ({ page, browser }) => {
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [{
+      id: '10000000-0000-4000-8000-000000000021',
+      subjectId: '',
+      topic: '__MSF_EXAM__|cloud-draft-exam|E2E%20Cloud%20Draft|MCQ',
+      prompt: 'Which cell produces antibodies?',
+      options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+      answer: 1,
+      explanation: 'Plasma cells produce antibodies.',
+      createdAt: 1795000001000
+    }],
+    attempts: [],
+    bookmarks: []
+  };
+  await installMockSupabase(page, { localState });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  await page.locator('#cloudClose').click();
+
+  await openQuizGen(page);
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Cloud Draft' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.answerStatus?.[0]
+  )).toBe(true);
+
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.length)).toBe(1);
+  const cloudState = await page.evaluate(() => ({
+    drafts: window.__MSF_E2E_CLOUD__.exam_drafts.map((row) => ({ ...row })),
+    attemptCount: window.__MSF_E2E_CLOUD__.attempts.length
+  }));
+  expect(cloudState.drafts[0].user_id).toBe('20000000-0000-4000-8000-000000000002');
+  expect(cloudState.drafts[0].draft.finished).toBe(false);
+  expect(cloudState.drafts[0].draft.answerStatus[0]).toBe(true);
+  expect(cloudState.drafts[0].draft.answers[0]).toBe(1);
+  expect(cloudState.attemptCount).toBe(0);
+
+  const secondDeviceContext = await browser.newContext();
+  try {
+    const secondDevice = await secondDeviceContext.newPage();
+    await installMockSupabase(secondDevice, { remoteRows: { exam_drafts: cloudState.drafts } });
+    await secondDevice.goto('/');
+    await secondDevice.locator('#cloudAccountButton').click();
+    await secondDevice.locator('#cloudEmail').fill('e2e@example.com');
+    await secondDevice.locator('#cloudPassword').fill('test-password-123');
+    await secondDevice.locator('#cloudLogin').click();
+    await expect(secondDevice.locator('#cloudStatusLine')).toContainText('อ่านข้อมูลได้');
+    await secondDevice.locator('#cloudClose').click();
+
+    await openQuizGen(secondDevice);
+    const draftCenter = secondDevice.locator('.exam-draft-center');
+    await expect(draftCenter).toContainText('E2E Cloud Draft');
+    await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
+    const restoredDraft = await secondDevice.evaluate(() =>
+      JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+    );
+    expect(restoredDraft.answerStatus[0]).toBe(true);
+    expect(restoredDraft.answers[0]).toBe(1);
+    const attempts = await secondDevice.evaluate(() =>
+      JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts || []
+    );
+    expect(attempts).toHaveLength(0);
+
+    await draftCenter.locator('[data-action="exam-session-resume"]').click();
+    await expect(secondDevice.locator('.exam-page-heading')).toContainText('E2E Cloud Draft');
+    await expect(secondDevice.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
+  } finally {
+    await secondDeviceContext.close();
+  }
+});
+
 test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({ page }) => {
   const localState = {
     subjects: [],
