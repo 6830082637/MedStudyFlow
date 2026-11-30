@@ -1249,7 +1249,7 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .exam-draft-floating-heading .exam-draft-local-pill { display: none; }
   .exam-draft-floating .exam-draft-center-actions { justify-content: stretch; }
   .exam-draft-floating .exam-draft-center-actions .btn { flex: 1 1 auto; }
-  .exam-question-number-row { grid-template-columns: 28px minmax(0, 1fr) 28px; gap: 5px; }
+  .exam-question-number-row { grid-template-columns: 28px minmax(0, 1fr) 54px; gap: 5px; }
   .exam-question-number-row .exam-question-grid { gap: 3px; }
   .exam-question-number-row .exam-question-jump { height: 32px; font-size: 8px; }
   .exam-question-number-row .exam-question-page-indicator,
