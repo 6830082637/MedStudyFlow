@@ -331,7 +331,7 @@ test('Smart Flashcard Recommendations combine due dates, Again lapses, weak exam
   });
 
   const crossSubject = result.items.find((item) => item.cardId === 'fc-rbc-other-subject');
-  if (crossSubject) assert.fail('Unexpected cross-subject recommendation: ' + JSON.stringify(crossSubject));
+  assert.equal(Boolean(crossSubject), false, 'A card assigned to another subject must not inherit this subject weakness.');
   assert.deepEqual(result.items.map((item) => item.cardId).sort(), ['fc-rbc-second', 'fc-rbc-target', 'fc-wbc-new']);
   assert.equal(result.examSignals, 2);
   assert.equal(result.lapses, 1);
