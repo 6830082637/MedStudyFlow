@@ -305,6 +305,16 @@
     }];
   }
 
+  function stableExamDraftValue(value) {
+    if (Array.isArray(value)) return '[' + value.map(stableExamDraftValue).join(',') + ']';
+    if (value && typeof value === 'object') {
+      return '{' + Object.keys(value).sort().map((key) =>
+        JSON.stringify(key) + ':' + stableExamDraftValue(value[key])
+      ).join(',') + '}';
+    }
+    return JSON.stringify(value);
+  }
+
   function applyExamDraftFromCloud(records) {
     const record = Array.isArray(records) ? records[0] : null;
     const incoming = record?.draft && typeof record.draft === 'object' &&
@@ -313,7 +323,7 @@
       ? JSON.parse(JSON.stringify(record.draft))
       : null;
     const current = readRawExamDraftForSync();
-    if (JSON.stringify(current) === JSON.stringify(incoming)) return;
+    if (stableExamDraftValue(current) === stableExamDraftValue(incoming)) return;
 
     const wasActive = Boolean(activeExamSession && !activeExamSession.finished);
     if (wasActive) clearExamTimer();
