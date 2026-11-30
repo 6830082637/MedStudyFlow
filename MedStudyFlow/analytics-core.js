@@ -290,6 +290,132 @@
     };
   }
 
+  function normalizeRecommendationText(value) {
+    return String(value || '').normalize('NFKC').toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  }
+
+  function buildFlashcardRecommendations({
+    attempts = [],
+    questions = [],
+    subjects = [],
+    now = Date.now(),
+    scheduler = null,
+    limit = 50
+  } = {}) {
+    const exam = buildExamAnalytics({ attempts, questions });
+    const subjectNames = new Map((subjects || []).map((subject) => [
+      String(subject.id), String(subject.name || '').trim()
+    ]));
+    const subjectCompatible = (cardSubject, examSubject) => {
+      const left = normalizeRecommendationText(cardSubject);
+      const right = normalizeRecommendationText(examSubject);
+      return !left || !right || left === right;
+    };
+    const weakTopics = exam.topics.filter((item) => item.answered >= 3 &&
+      item.accuracy !== null && item.accuracy < 70);
+    const frequentMisses = exam.frequentMisses;
+    const nextWeekAt = now + 7 * DAY_MS;
+    const recommendationsById = new Map();
+
+    (questions || []).forEach((card) => {
+      const marker = String(card?.topic || '');
+      if (!marker.startsWith('__MSF_SET__|')) return;
+      const parts = marker.split('|');
+      if (parts.length < 3) return;
+      const setId = decode(parts[1] || '');
+      const setTitle = decode(parts.slice(2).join('|'));
+      const cardId = String(card.id || '');
+      if (!cardId || recommendationsById.has(cardId)) return;
+
+      const subjectId = String(card.subjectId || '');
+      const cardSubject = subjectNames.get(subjectId) || '';
+      const reviewState = scheduler?.getState
+        ? scheduler.getState(card.options, now)
+        : { isNew: true, dueAt: now, reviewCount: 0, lapses: 0, repetitions: 0, intervalDays: 0 };
+      const dueAt = Number(reviewState.dueAt) || now;
+      const isDueNow = dueAt <= now;
+      const isDueSoon = !isDueNow && dueAt <= nextWeekAt;
+      const matchedWeakTopics = weakTopics.filter((item) =>
+        normalizeRecommendationText(item.topic) === normalizeRecommendationText(setTitle) &&
+        subjectCompatible(cardSubject, item.subject)
+      );
+      const normalizedPrompt = normalizeRecommendationText(card.prompt);
+      const matchedMisses = normalizedPrompt
+        ? frequentMisses.filter((item) =>
+            normalizeRecommendationText(item.prompt) === normalizedPrompt &&
+            subjectCompatible(cardSubject, item.subject)
+          )
+        : [];
+      const lapses = Math.max(0, Number(reviewState.lapses) || 0);
+      const signals = {
+        dueNow: isDueNow,
+        dueSoon: isDueSoon,
+        lapses: lapses > 0,
+        weakTopic: matchedWeakTopics.length > 0,
+        frequentMiss: matchedMisses.length > 0,
+        isNew: Boolean(reviewState.isNew)
+      };
+      if (!Object.values(signals).some(Boolean)) return;
+
+      const reasons = [];
+      let priorityScore = 0;
+      if (isDueNow) {
+        priorityScore += 40 + (dueAt < now ? Math.min(20, Math.ceil((now - dueAt) / DAY_MS)) : 0);
+        reasons.push(reviewState.isNew ? 'บัตรใหม่ที่ยังไม่เคยทบทวน' : 'ถึงรอบทบทวนแล้ว');
+      } else if (isDueSoon) {
+        priorityScore += 18;
+        reasons.push('ถึงรอบทบทวนภายใน 7 วัน');
+      }
+      if (lapses > 0) {
+        priorityScore += Math.min(55, 25 + lapses * 10);
+        reasons.push('เคยกด Again ' + lapses + ' ครั้ง');
+      }
+      matchedWeakTopics.forEach((item) => {
+        priorityScore += 70;
+        reasons.push('ผลสอบหัวข้อ ' + item.topic + ' มีความแม่นยำ ' + item.accuracy +
+          '% จาก ' + item.answered + ' คำตอบ' + (item.subject ? ' · ' + item.subject : ''));
+      });
+      matchedMisses.forEach((item) => {
+        priorityScore += 90;
+        reasons.push('โจทย์ที่ตรงกับบัตรนี้ตอบผิด ' + item.wrong + ' จาก ' + item.answered + ' ครั้ง');
+      });
+
+      recommendationsById.set(cardId, {
+        cardId,
+        setId,
+        setTitle,
+        subject: cardSubject,
+        prompt: String(card.prompt || ''),
+        dueAt,
+        isNew: Boolean(reviewState.isNew),
+        lapses,
+        reviewCount: Math.max(0, Number(reviewState.reviewCount) || 0),
+        repetitions: Math.max(0, Number(reviewState.repetitions) || 0),
+        priorityScore,
+        priority: priorityScore >= 100 ? 'สูง' : priorityScore >= 60 ? 'ปานกลาง' : 'ทั่วไป',
+        reasons: [...new Set(reasons)],
+        signals
+      });
+    });
+
+    const items = [...recommendationsById.values()].sort((a, b) =>
+      b.priorityScore - a.priorityScore ||
+      Number(a.dueAt || 0) - Number(b.dueAt || 0) ||
+      a.setTitle.localeCompare(b.setTitle, 'th') ||
+      a.prompt.localeCompare(b.prompt, 'th')
+    );
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(Number(limit) || 50)));
+    return {
+      total: items.length,
+      dueNow: items.filter((item) => item.signals.dueNow).length,
+      dueSoon: items.filter((item) => item.signals.dueSoon).length,
+      examSignals: items.filter((item) => item.signals.weakTopic || item.signals.frequentMiss).length,
+      lapses: items.filter((item) => item.signals.lapses).length,
+      items: items.slice(0, safeLimit)
+    };
+  }
+
   function buildLearningAnalytics({
     attempts = [],
     questions = [],
@@ -487,7 +613,7 @@
   }
 
   return Object.freeze({
-    DAY_MS, WEEK_MS, buildLearningAnalytics, buildExamAnalytics,
+    DAY_MS, WEEK_MS, buildLearningAnalytics, buildExamAnalytics, buildFlashcardRecommendations,
     getQuestionTopic, getExamQuestionType, getMode, getSessionMeta
   });
 });

@@ -27,6 +27,7 @@
   let attemptReviewVisible = false;
   let analyticsRangeDays = 90;
   let quizGenView = 'library';
+  let flashcardRecommendationFilter = 'all';
   let savedQuestionFilter = 'all';
   let plannerView = 'list';
   let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -1222,6 +1223,73 @@
           escapeHTML(formatSpacedDueDate(set.spacedStats.nextDueAt)) + '</small></div>'
         ).join('') + '</div>'
       : '<div class="inline-empty">ยังไม่มีบัตรที่ถูกกำหนดรอบทบทวนในอนาคต</div>';
+
+    const recommendationModel = AdvancedAnalytics.buildFlashcardRecommendations({
+      attempts: state.attempts,
+      questions: state.questions,
+      subjects: state.subjects,
+      now,
+      scheduler: SpacedRepetition,
+      limit: 50
+    });
+    const recommendations = recommendationModel.items;
+    const filters = [
+      { id: 'all', label: 'ทั้งหมด', count: recommendations.length },
+      { id: 'due', label: 'ถึงกำหนด / ใกล้ถึง', count: recommendations.filter((item) => item.signals.dueNow || item.signals.dueSoon).length },
+      { id: 'exam', label: 'ผลสอบชี้จุดอ่อน', count: recommendations.filter((item) => item.signals.weakTopic || item.signals.frequentMiss).length },
+      { id: 'lapses', label: 'เคยกด Again', count: recommendations.filter((item) => item.signals.lapses).length }
+    ];
+    const allowedFilters = new Set(filters.map((item) => item.id));
+    if (!allowedFilters.has(flashcardRecommendationFilter)) flashcardRecommendationFilter = 'all';
+    const filterMatches = (item) => flashcardRecommendationFilter === 'all' ||
+      (flashcardRecommendationFilter === 'due' && (item.signals.dueNow || item.signals.dueSoon)) ||
+      (flashcardRecommendationFilter === 'exam' && (item.signals.weakTopic || item.signals.frequentMiss)) ||
+      (flashcardRecommendationFilter === 'lapses' && item.signals.lapses);
+    const filteredRecommendations = recommendations.filter(filterMatches);
+    const recommendationFilters = filters.map((filter) =>
+      '<button type="button" class="' + (flashcardRecommendationFilter === filter.id ? 'is-active' : '') +
+      '" data-action="flashcard-recommendation-filter" data-filter="' + filter.id + '" aria-pressed="' +
+      (flashcardRecommendationFilter === filter.id) + '">' + filter.label + ' <span>' + filter.count + '</span></button>'
+    ).join('');
+    const recommendationBadges = (item) => [
+      item.signals.dueNow ? '<span class="recommendation-reason is-due">' + (item.isNew ? 'บัตรใหม่' : 'ถึงกำหนดแล้ว') + '</span>' : '',
+      item.signals.dueSoon ? '<span class="recommendation-reason is-upcoming">ถึงกำหนดใน 7 วัน</span>' : '',
+      item.signals.weakTopic ? '<span class="recommendation-reason is-exam">หัวข้อคะแนนต่ำ</span>' : '',
+      item.signals.frequentMiss ? '<span class="recommendation-reason is-missed">โจทย์ตอบผิดซ้ำ</span>' : '',
+      item.signals.lapses ? '<span class="recommendation-reason is-lapse">เคยกด Again</span>' : ''
+    ].filter(Boolean).join('');
+    const recommendationRows = filteredRecommendations.slice(0, 12).map((item) =>
+      '<article class="flashcard-recommendation-row" data-card-id="' + escapeHTML(item.cardId) + '">' +
+      '<div class="flashcard-recommendation-main"><div class="flashcard-recommendation-meta"><span>' +
+      escapeHTML(item.subject || 'ไม่ระบุรายวิชา') + ' · ' + escapeHTML(item.setTitle) + '</span>' +
+      '<span class="recommendation-priority priority-' + (item.priority === 'สูง' ? 'high' : item.priority === 'ปานกลาง' ? 'medium' : 'normal') +
+      '">' + item.priority + '</span></div><h4>' + escapeHTML(item.prompt || 'Flashcard') + '</h4>' +
+      '<div class="flashcard-recommendation-reasons">' + recommendationBadges(item) + '</div>' +
+      '<ul class="flashcard-recommendation-evidence">' + item.reasons.map((reason) =>
+        '<li>' + escapeHTML(reason) + '</li>'
+      ).join('') + '</ul><small class="flashcard-recommendation-due">' +
+      (item.signals.dueNow ? 'ถึงกำหนดแล้ว' : 'รอบทบทวน ' + escapeHTML(formatSpacedDueDate(item.dueAt))) +
+      (item.reviewCount ? ' · ทบทวนแล้ว ' + item.reviewCount + ' ครั้ง' : '') + '</small></div>' +
+      '<button type="button" class="btn btn-primary btn-small flashcard-recommendation-start" data-action="flashcard-recommendation-start" data-id="' +
+      escapeHTML(item.cardId) + '" data-set-id="' + escapeHTML(item.setId) + '">ทบทวนบัตรนี้ →</button></article>'
+    ).join('');
+    const recommendationsMarkup = '<section class="panel flashcard-recommendation-panel">' +
+      '<div class="panel-heading"><div><span class="eyebrow">SMART FLASHCARD RECOMMENDATION</span>' +
+      '<h3>คำแนะนำการทบทวนอัจฉริยะ</h3><p>จัดลำดับจากกำหนดทบทวน ประวัติ Again และหลักฐานจากผลสอบ</p></div>' +
+      '<span class="count-pill">' + recommendationModel.total + ' ใบ</span></div>' +
+      '<div class="flashcard-recommendation-filters" role="group" aria-label="กรองคำแนะนำ">' + recommendationFilters + '</div>' +
+      (filteredRecommendations.length
+        ? '<div class="flashcard-recommendation-list">' + recommendationRows + '</div>' +
+          (filteredRecommendations.length > 12 ? '<p class="analytics-footnote">แสดง 12 รายการแรกจาก ' + filteredRecommendations.length + ' รายการ เรียงตามความสำคัญ</p>' : '')
+        : '<div class="flashcard-recommendation-empty"><b>' +
+          (recommendationModel.total ? 'ไม่มีคำแนะนำในตัวกรองนี้' : 'ยังไม่มีบัตรที่เข้าเกณฑ์แนะนำ') +
+          '</b><p>' + (recommendationModel.total
+            ? 'เปลี่ยนตัวกรองเพื่อดูคำแนะนำกลุ่มอื่น'
+            : 'ระบบจะแนะนำเมื่อบัตรถึงกำหนด ใกล้ถึงกำหนด เคยกด Again หรือมีผลสอบที่เชื่อมโยงกับหัวข้อ/คำถามของบัตร') +
+          '</p></div>') +
+      '<p class="analytics-footnote">การเชื่อมผลสอบใช้ชื่อหัวข้อกับชื่อชุด Flashcards ที่ตรงกัน และข้อความโจทย์ที่ตรงกับหน้าบัตรเท่านั้น · ไม่สร้างเนื้อหาบัตรใหม่</p>' +
+      '</section>';
+
     return '<main class="quizgen-library quizgen-spaced-review">' + renderQuizGenTabs('review') +
       '<div class="page-heading"><div><div class="eyebrow">SPACED REPETITION</div><h1>ระบบทบทวนตามกำหนด</h1>' +
       '<p class="muted">จัดช่วงเวลาทบทวนแต่ละบัตรตามระดับความมั่นใจที่คุณเลือก และบันทึกรอบถัดไปให้อัตโนมัติ</p></div></div>' +
@@ -1230,7 +1298,7 @@
       '<div class="spaced-summary-card"><span>บัตรใหม่</span><strong>' + summary.newCards + '</strong><small>ยังไม่เคยทบทวน</small></div>' +
       '<div class="spaced-summary-card"><span>กำหนดไว้ภายหลัง</span><strong>' + summary.scheduled + '</strong><small>รอถึงเวลา</small></div>' +
       '<div class="spaced-summary-card"><span>จำได้ต่อเนื่อง</span><strong>' + summary.mature + '</strong><small>ผ่านการทบทวนอย่างน้อย 3 รอบ</small></div>' +
-      '</div>' +
+      '</div>' + recommendationsMarkup +
       '<section class="panel spaced-due-panel"><div class="panel-heading"><div><h3>พร้อมทบทวนวันนี้</h3><p>บัตรใหม่และบัตรที่ถึงกำหนดจะอยู่ในรายการนี้</p></div><span class="count-pill">' + summary.due + ' ใบ</span></div>' +
       (sets.length ? dueMarkup : '<div class="spaced-empty"><b>ยังไม่มีชุด Flashcards</b><p>สร้างชุดบัตรในคลังการเรียนเพื่อเริ่มใช้ระบบทบทวน</p><button type="button" class="btn btn-primary btn-small" data-action="quizgen-view" data-view="library">ไปที่คลังการเรียน</button></div>') +
       '</section>' +
@@ -1370,10 +1438,15 @@
     function startStudyMode(setId, mode, options = {}) {
     const set = getStudySets().find((item) => item.id === setId);
     if (!set || !set.cards.length) { toast('ไม่พบชุดการเรียนนี้'); return; }
-    const cards = [...set.cards];
+    const allSetCards = [...set.cards];
+    const selectedCardIds = Array.isArray(options.cardIds) ? new Set(options.cardIds.map(String)) : null;
+    const cards = selectedCardIds
+      ? allSetCards.filter((card) => selectedCardIds.has(String(card.id)))
+      : allSetCards;
+    if (!cards.length) { toast('ไม่พบบัตรที่เลือกในชุดนี้'); return; }
     if (mode === 'flashcards') {
       const now = Date.now();
-      const stats = SpacedRepetition.getStats(cards, now);
+      const stats = SpacedRepetition.getStats(allSetCards, now);
       const includeAll = Boolean(options.includeAll);
       const reviewCards = includeAll
         ? SpacedRepetition.sortCards(cards, now)
@@ -1388,6 +1461,7 @@
         activeStudySession = {
           setId, title: set.title, subjectId: set.subjectId, mode,
           cards: reviewCards,
+          cardIds: selectedCardIds ? [...selectedCardIds] : null,
           index: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
           flipped: false, knownIds: [],
           reviewedCount: 0, includeAll, dueAtStart: stats.due
@@ -2708,6 +2782,16 @@
       render();
     } else if (action === 'enable-due-reminders') {
       enableDueReminders();
+    } else if (action === 'flashcard-recommendation-filter') {
+      flashcardRecommendationFilter = ['all', 'due', 'exam', 'lapses'].includes(actionButton.dataset.filter)
+        ? actionButton.dataset.filter : 'all';
+      render();
+    } else if (action === 'flashcard-recommendation-start') {
+      startStudyMode(actionButton.dataset.setId || '', 'flashcards', {
+        includeAll: true,
+        startCardId: id,
+        cardIds: id ? [id] : []
+      });
     } else if (action === 'quizgen-view') {
       quizGenView = ['history', 'review', 'saved'].includes(actionButton.dataset.view) ? actionButton.dataset.view : 'library';
       if (quizGenView === 'saved') savedQuestionFilter = 'all';
@@ -2904,7 +2988,11 @@
     } else if (action === 'study-session-exit') {
       activeStudySession = null; render();
     } else if (action === 'study-session-restart') {
-      if (activeStudySession) startStudyMode(activeStudySession.setId, 'flashcards', { includeAll: Boolean(activeStudySession.includeAll) });
+      if (activeStudySession) startStudyMode(activeStudySession.setId, 'flashcards', {
+        includeAll: Boolean(activeStudySession.includeAll),
+        cardIds: activeStudySession.cardIds || undefined,
+        startCardId: activeStudySession.cardIds?.[0] || undefined
+      });
     } else if (action === 'exam-set-remove-draft') {
       const index = Number(id);
       if (examSetDraft && Number.isInteger(index) && index >= 0 && index < examSetDraft.questions.length) {
