@@ -297,8 +297,9 @@
     const draft = readRawExamDraftForSync();
     if (!draft) return [];
     const createdAt = Number(draft.startedAt) || Number(draft.savedAt) || Date.now();
+    const ownerId = localStorage.getItem('medstudyflow-cloud-active-user') || '';
     return [{
-      id: '',
+      id: ownerId,
       createdAt,
       updatedAt: Number(draft.savedAt) || createdAt,
       draft
