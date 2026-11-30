@@ -1,0 +1,1119 @@
+const { test, expect } = require('@playwright/test');
+
+async function preparePage(page) {
+  await page.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '/* Supabase is mocked per test. */' })
+  );
+  await page.route('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '/* PDF.js is not used in these tests. */' })
+  );
+  await page.addInitScript(() => {
+    window.confirm = () => true;
+    window.scrollTo = () => {};
+  });
+}
+
+async function openQuizGen(page) {
+  await page.locator('.nav-item[data-page="quizgen"]').click();
+  await expect(page.locator('.quizgen-library')).toBeVisible();
+}
+
+async function installMockSupabase(page, { localState = null, remoteRows = null } = {}) {
+  await preparePage(page);
+  await page.addInitScript(({ localState: initialLocal, remoteRows: initialRemote }) => {
+    if (initialLocal) {
+      localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(initialLocal));
+    }
+
+    const ownerId = '20000000-0000-4000-8000-000000000002';
+    const tables = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'];
+    const database = Object.fromEntries(tables.map((table) => [
+      table,
+      Array.isArray(initialRemote?.[table]) ? initialRemote[table].map((row) => ({ ...row })) : []
+    ]));
+    let currentSession = null;
+    let authListener = null;
+
+    function matches(row, filters) {
+      return filters.every((filter) => {
+        if (filter.kind === 'eq') return row[filter.column] === filter.value;
+        if (filter.kind === 'in') return filter.values.includes(row[filter.column]);
+        return true;
+      });
+    }
+
+    function createQuery(table) {
+      let operation = 'select';
+      let payload = [];
+      let filters = [];
+      let sortOrders = [];
+      let offset = 0;
+      let end = 499;
+
+      function execute() {
+        if (!database[table]) return { data: null, count: null, error: { message: 'unknown table ' + table } };
+        if (operation === 'upsert') {
+          payload.forEach((record) => {
+            const index = database[table].findIndex((item) => item.id === record.id);
+            if (index >= 0) database[table][index] = { ...record };
+            else database[table].push({ ...record });
+          });
+          return { data: null, error: null };
+        }
+        if (operation === 'delete') {
+          database[table] = database[table].filter((row) => !matches(row, filters));
+          return { data: null, error: null };
+        }
+        let rows = database[table].filter((row) => matches(row, filters));
+        for (const order of [...sortOrders].reverse()) {
+          rows = [...rows].sort((a, b) => {
+            const compared = String(a[order.column] ?? '').localeCompare(String(b[order.column] ?? ''));
+            return order.ascending ? compared : -compared;
+          });
+        }
+        return { data: rows.slice(offset, end + 1).map((row) => ({ ...row })), count: rows.length, error: null };
+      }
+
+      const query = {
+        select() { operation = 'select'; return query; },
+        eq(column, value) { filters.push({ kind: 'eq', column, value }); return query; },
+        in(column, values) {
+          filters.push({ kind: 'in', column, values: Array.from(values || []) });
+          return Promise.resolve(execute());
+        },
+        order(column, options = {}) { sortOrders.push({ column, ascending: options.ascending !== false }); return query; },
+        range(first, last) { offset = first; end = last; return Promise.resolve(execute()); },
+        upsert(records) { operation = 'upsert'; payload = Array.isArray(records) ? records : [records]; return Promise.resolve(execute()); },
+        delete() { operation = 'delete'; return query; },
+        then(resolve, reject) { return Promise.resolve(execute()).then(resolve, reject); }
+      };
+      return query;
+    }
+
+    window.__MSF_E2E_CLOUD__ = database;
+    window.supabase = {
+      createClient() {
+        return {
+          from(table) { return createQuery(table); },
+          auth: {
+            async getSession() { return { data: { session: currentSession }, error: null }; },
+            onAuthStateChange(callback) {
+              authListener = callback;
+              return { data: { subscription: { unsubscribe() { authListener = null; } } } };
+            },
+            async signInWithPassword({ email }) {
+              currentSession = {
+                access_token: 'e2e-token',
+                refresh_token: 'e2e-refresh',
+                token_type: 'bearer',
+                expires_in: 3600,
+                user: { id: ownerId, email }
+              };
+              if (authListener) authListener('SIGNED_IN', currentSession);
+              return { data: { session: currentSession }, error: null };
+            },
+            async signOut() {
+              currentSession = null;
+              if (authListener) authListener('SIGNED_OUT', null);
+              return { error: null };
+            }
+          }
+        };
+      }
+    };
+  }, { localState, remoteRows });
+}
+
+test('Advanced Learning Analytics filters periods and combines topic, weekly, mode, and spaced review metrics', async ({ page }) => {
+  const now = Date.now();
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      { id: '10000000-0000-4000-8000-000000000101', subjectId: '', topic: '__MSF_SET__|analytics-set|Analytics%20Flashcards', prompt: 'Target cell', options: [], answer: 0, explanation: 'Bullseye RBC', createdAt: now - 1000 },
+      { id: '10000000-0000-4000-8000-000000000102', subjectId: '', topic: '__MSF_EXAM__|analytics-exam|RBC%20Morphology|MCQ', prompt: 'Which RBC is target cell?', options: ['A','B','C','D'], answer: 1, explanation: '', createdAt: now - 2000 }
+    ],
+    attempts: [
+      {
+        id: '10000000-0000-4000-8000-000000000111',
+        title: 'Old Hematology Exam · สอบจับเวลา',
+        subject: 'Hematology', score: 4, total: 5, percent: 80,
+        createdAt: now - 45 * 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: true, answered: true, sessionMeta: { mode: 'timed', elapsedSeconds: 600 } },
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: false, answered: true }
+        ]
+      },
+      {
+        id: '10000000-0000-4000-8000-000000000112',
+        title: 'Recent Hematology Practice · โหมดฝึก',
+        subject: 'Hematology', score: 4, total: 5, percent: 80,
+        createdAt: now - 5 * 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: true, answered: true, sessionMeta: { mode: 'practice', elapsedSeconds: 300 } },
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: true, answered: true },
+          { questionId: '10000000-0000-4000-8000-000000000102', topic: 'RBC Morphology', correct: false, answered: false }
+        ]
+      },
+      {
+        id: '10000000-0000-4000-8000-000000000113',
+        title: 'Clinical Chemistry Quiz',
+        subject: 'Clinical Chemistry', score: 5, total: 5, percent: 100,
+        createdAt: now - 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: 'q-enzyme-1', topic: 'Enzymes', correct: true, answered: true },
+          { questionId: 'q-enzyme-2', topic: 'Enzymes', correct: true, answered: true }
+        ]
+      }
+    ]
+  };
+  await preparePage(page);
+  await page.addInitScript((state) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  }, localState);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="analytics"]').click();
+  await expect(page.locator('.analytics-range-toolbar')).toBeVisible();
+  await expect(page.locator('.analytics-comparison-panel')).toBeVisible();
+  await expect(page.locator('.analytics-weekly-chart')).toBeVisible();
+  await expect(page.locator('.analytics-mastery-list')).toContainText('RBC Morphology');
+  await expect(page.locator('.analytics-mode-list')).toContainText('สอบจับเวลา');
+  await expect(page.locator('.analytics-mode-list')).toContainText('โหมดฝึก');
+  await expect(page.locator('.analytics-spaced-metrics')).toContainText('ถึงกำหนดแล้ว');
+
+  await page.locator('[data-action="analytics-range"][data-days="30"]').click();
+  await expect(page.locator('.analytics-range-switch [data-days="30"]')).toHaveClass(/is-active/);
+  await expect(page.locator('.heading-stat strong')).toHaveText('2');
+  await expect(page.locator('.analytics-exam-count')).toHaveText('2 ครั้ง');
+  await page.locator('[data-action="analytics-range"][data-days="0"]').click();
+  await expect(page.locator('.analytics-range-switch [data-days="0"]')).toHaveClass(/is-active/);
+  await expect(page.locator('.heading-stat strong')).toHaveText('3');
+  await expect(page.locator('.analytics-exam-count')).toHaveText('3 ครั้ง');
+});
+
+
+test('Advanced Exam Analytics separates wrong and unanswered outcomes and surfaces recurring missed questions', async ({ page }) => {
+  const now = Date.now();
+  const snapshot = (id, topic, prompt) => ({
+    id,
+    topic,
+    prompt,
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Saved exam explanation.'
+  });
+  const q1 = snapshot('analytics-exam-q1', '__MSF_EXAM__|exam-analytics-1|RBC%20Morphology|MCQ', 'Which RBC has a target appearance?');
+  const q2 = snapshot('analytics-exam-q2', '__MSF_EXAM__|exam-analytics-1|RBC%20Morphology|TRUE_FALSE', 'A mature RBC has a nucleus.');
+  const q3 = snapshot('analytics-exam-q3', '__MSF_EXAM__|exam-analytics-2|Enzymes|SHORT_ANSWER', 'Which enzyme converts starch to maltose?');
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [],
+    bookmarks: [],
+    attempts: [
+      {
+        id: 'analytics-exam-attempt-1',
+        title: 'Hematology · สอบจับเวลา',
+        subject: 'Hematology',
+        score: 0, total: 2, percent: 0,
+        createdAt: now - 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: q1.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot: q1, sessionMeta: { mode: 'timed', elapsedSeconds: 600 } },
+          { questionId: q2.id, topic: 'RBC Morphology', correct: false, answered: false, questionSnapshot: q2 }
+        ]
+      },
+      {
+        id: 'analytics-exam-attempt-2',
+        title: 'Hematology · โหมดฝึก',
+        subject: 'Hematology',
+        score: 1, total: 2, percent: 50,
+        createdAt: now - 2 * 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: q1.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot: q1, sessionMeta: { mode: 'practice', elapsedSeconds: 300 } },
+          { questionId: q2.id, topic: 'RBC Morphology', correct: true, answered: true, questionSnapshot: q2 }
+        ]
+      },
+      {
+        id: 'analytics-exam-attempt-3',
+        title: 'Clinical Chemistry · โหมดฝึก',
+        subject: 'Clinical Chemistry',
+        score: 1, total: 1, percent: 100,
+        createdAt: now - 3 * 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: q3.id, topic: 'Enzymes', correct: true, answered: true, questionSnapshot: q3, sessionMeta: { mode: 'practice', elapsedSeconds: 240 } }
+        ]
+      },
+      {
+        id: 'analytics-exam-attempt-legacy',
+        title: 'Legacy quiz',
+        subject: 'Hematology',
+        score: 8, total: 10, percent: 80,
+        createdAt: now - 4 * 24 * 60 * 60 * 1000
+      }
+    ]
+  };
+  await preparePage(page);
+  await page.addInitScript((state) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  }, localState);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="analytics"]').click();
+
+  const panel = page.locator('.analytics-exam-panel');
+  await expect(panel).toContainText('ADVANCED EXAM ANALYTICS');
+  await expect(panel.locator('.analytics-exam-count')).toHaveText('4 ครั้ง');
+  await expect(panel.locator('.analytics-exam-summary')).toContainText('50%');
+  await expect(panel.locator('.analytics-exam-summary')).toContainText('ตอบผิด');
+  await expect(panel.locator('.analytics-exam-summary')).toContainText('ไม่ได้ตอบ');
+  await expect(panel.locator('.analytics-exam-summary')).toContainText('6.3 นาที');
+
+  const breakdowns = panel.locator('.analytics-exam-grid');
+  await expect(breakdowns.nth(0)).toContainText('ปรนัย');
+  await expect(breakdowns.nth(0)).toContainText('ถูก / ผิด');
+  await expect(breakdowns.nth(0)).toContainText('สอบจับเวลา');
+  await expect(breakdowns.nth(0)).toContainText('โหมดฝึก');
+  await expect(breakdowns.nth(1)).toContainText('Hematology');
+  await expect(breakdowns.nth(1)).toContainText('RBC Morphology');
+
+  await expect(panel.locator('.analytics-frequent-miss-row')).toHaveCount(1);
+  await expect(panel.locator('.analytics-frequent-miss-row').first()).toContainText('Which RBC has a target appearance?');
+  await expect(panel.locator('.analytics-frequent-miss-row').first()).toContainText('ผิด 2 / 2 ครั้ง');
+  await expect(panel).toContainText('มีอีก 1 ครั้งที่บันทึกเฉพาะคะแนน');
+});
+
+test('Study Planner opens its monthly calendar view', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await expect(page.locator('#pageContent .welcome-row')).toBeVisible();
+  await page.locator('.nav-item[data-page="planner"]').click();
+  await expect(page.locator('#taskForm')).toBeVisible();
+  await page.locator('[data-action="planner-view"][data-view="calendar"]').click();
+  await expect(page.locator('.study-calendar-panel')).toBeVisible();
+  await expect(page.locator('.study-calendar-days')).toBeVisible();
+});
+
+test('Flashcards can be created, reviewed, and are retained after reload', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('E2E RBC Flashcards');
+  await page.locator('#studySetRawText').fill('Spherocyte\tRound RBC without central pallor');
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  await expect(page.locator('.study-draft-panel')).toContainText('1 บัตร');
+  await page.locator('[data-action="study-set-save"]').click();
+
+  const flashcard = page.locator('.quizgen-flashcard-card').filter({ hasText: 'E2E RBC Flashcards' });
+  await expect(flashcard).toBeVisible();
+  await flashcard.locator('[data-action="study-set-start"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText('Spherocyte');
+  await page.locator('[data-action="study-card-flip"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText('Round RBC without central pallor');
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+  await page.locator('[data-action="study-session-exit"]').click();
+
+  await page.reload();
+  await openQuizGen(page);
+  await expect(page.locator('.quizgen-flashcard-card')).toContainText('E2E RBC Flashcards');
+});
+
+
+test('Spaced Repetition schedules reviewed cards and persists the next due date', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('E2E Spaced Review');
+  await page.locator('#studySetImportForm select[name="delimiter"]').selectOption('pipe');
+  await page.locator('#studySetRawText').fill('Target cell|RBC with a central bullseye appearance');
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  await expect(page.locator('.study-draft-panel')).toContainText('1 บัตร');
+  await page.locator('[data-action="study-set-save"]').click();
+
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('1');
+  const dueSet = page.locator('.spaced-review-row').filter({ hasText: 'E2E Spaced Review' });
+  await dueSet.locator('[data-action="study-set-start"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText('Target cell');
+
+  await page.locator('[data-action="study-card-flip"]').click();
+  await expect(page.locator('[data-action="study-card-rate"][data-rating="good"]')).toBeEnabled();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toContainText('ทบทวนแล้ว 1 ใบ');
+  await page.locator('[data-action="study-session-exit"]').click();
+
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
+  await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
+
+  await page.reload();
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
+  await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
+
+  await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="library"]').click();
+  const savedSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'E2E Spaced Review' });
+  await savedSet.locator('[data-action="quizgen-card-menu"]').click();
+  await savedSet.locator('[data-action="quizgen-card-edit"]').click();
+  await page.locator('[data-action="study-set-save"]').click();
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
+  await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
+});
+
+test('typed exam submission is saved and reviewable from Exam History after reload', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('E2E WBC Exam');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
+  );
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+  await expect(page.locator('.exam-draft-panel')).toContainText('1 ข้อ');
+  await page.locator('[data-action="exam-set-save"]').click();
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E WBC Exam' });
+  await expect(examCard).toBeVisible();
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+  await page.locator('[data-action="exam-session-submit"]').click();
+  await expect(page.locator('.exam-result-summary')).toBeVisible();
+  await expect(page.locator('.study-result-panel')).toContainText('100%');
+  await page.locator('[data-action="exam-session-review-toggle"]').click();
+  await expect(page.locator('.exam-result-review')).toContainText('Which cell produces antibodies?');
+  await page.locator('[data-action="exam-session-exit"]').click();
+
+  await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
+  await expect(page.locator('.exam-history-row')).toContainText('E2E WBC Exam');
+  await page.locator('.exam-history-row').click();
+  await expect(page.locator('.study-result-panel')).toContainText('100%');
+  await page.locator('[data-action="exam-history-review-toggle"]').click();
+  await expect(page.locator('.exam-result-review')).toContainText('Plasma cells produce antibodies.');
+
+  await page.reload();
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
+  await expect(page.locator('.exam-history-row')).toContainText('E2E WBC Exam');
+});
+
+
+test('Cloud autosync preserves an active Flashcard review and syncs its schedule', async ({ page }) => {
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [{
+      id: '10000000-0000-4000-8000-000000000021',
+      subjectId: '',
+      topic: '__MSF_SET__|spaced-cloud-set|Spaced%20Cloud%20Review',
+      prompt: 'What does a target cell look like?',
+      options: [],
+      answer: 0,
+      explanation: 'A red cell with a central bullseye appearance.',
+      createdAt: 1795000000000
+    }],
+    attempts: []
+  };
+  await installMockSupabase(page, { localState });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  await page.locator('#cloudClose').click();
+
+  await openQuizGen(page);
+  const card = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Spaced Cloud Review' });
+  await card.locator('[data-action="study-set-start"]').click();
+  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+
+  await page.waitForTimeout(1400);
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+  const records = await page.evaluate(() => ({
+    local: JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').questions || [],
+    cloud: window.__MSF_E2E_CLOUD__.questions
+  }));
+  const localCard = records.local.find((item) => item.prompt === 'What does a target cell look like?');
+  const cloudCard = records.cloud.find((item) => item.prompt === 'What does a target cell look like?');
+  expect(localCard.options.some((item) => item && item.__msfSpacedRepetitionV1 === 1)).toBeTruthy();
+  expect(cloudCard.options.some((item) => item && item.__msfSpacedRepetitionV1 === 1)).toBeTruthy();
+});
+
+test('Cloud Sync uploads existing local Flashcards and exam history with matching account ownership', async ({ page }) => {
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      {
+        id: '10000000-0000-4000-8000-000000000001',
+        subjectId: '',
+        topic: '__MSF_SET__|e2e-set|E2E%20Flashcards',
+        prompt: 'What is a reticulocyte?',
+        options: [],
+        answer: 0,
+        explanation: 'An immature red cell.',
+        createdAt: 1795000000000
+      },
+      {
+        id: '10000000-0000-4000-8000-000000000003',
+        subjectId: '',
+        topic: '__MSF_EXAM__|e2e-exam|E2E%20Exam|MCQ',
+        prompt: 'Which cell produces antibodies?',
+        options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+        answer: 1,
+        explanation: 'Plasma cells produce antibodies.',
+        createdAt: 1795000000001
+      }
+    ],
+    attempts: [{
+      id: '10000000-0000-4000-8000-000000000002',
+      title: 'E2E Exam History',
+      subject: 'Hematology',
+      score: 1,
+      total: 1,
+      percent: 100,
+      createdAt: 1795000000002,
+      details: [{ questionSnapshot: { prompt: 'Which cell produces antibodies?' }, selected: 1, correct: true, answered: true, sessionMeta: { mode: 'timed', elapsedSeconds: 30 } }]
+    }]
+  };
+  await installMockSupabase(page, { localState });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudDiagnostics')).toBeVisible();
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  await page.locator('#cloudInspectData').click();
+
+  const questionRow = page.locator('.cloud-diagnostics-table tbody tr').filter({ hasText: 'บัตร/ข้อสอบ' });
+  const attemptRow = page.locator('.cloud-diagnostics-table tbody tr').filter({ hasText: 'ผลสอบ' });
+  await expect(questionRow).toContainText('2');
+  await expect(attemptRow).toContainText('1');
+  const cloudRows = await page.evaluate(() => window.__MSF_E2E_CLOUD__);
+  expect(cloudRows.questions).toHaveLength(2);
+  expect(cloudRows.attempts).toHaveLength(1);
+  expect(cloudRows.questions.every((row) => row.user_id === '20000000-0000-4000-8000-000000000002')).toBeTruthy();
+});
+
+test('a fresh device loads Flashcards and exam history from Cloud after sign-in', async ({ page }) => {
+  const remoteRows = {
+    subjects: [],
+    tasks: [],
+    questions: [{
+      id: '10000000-0000-4000-8000-000000000011',
+      user_id: '20000000-0000-4000-8000-000000000002',
+      created_at: '2026-11-29T06:00:00.000Z',
+      subject_id: null,
+      topic: '__MSF_SET__|remote-set|Cloud%20Flashcards',
+      prompt: 'Target cell',
+      options: [],
+      answer: 0,
+      explanation: 'A cell with a bullseye appearance.'
+    }],
+    attempts: [{
+      id: '10000000-0000-4000-8000-000000000012',
+      user_id: '20000000-0000-4000-8000-000000000002',
+      created_at: '2026-11-29T06:05:00.000Z',
+      title: 'Cloud exam history',
+      subject: 'Hematology',
+      score: 1,
+      total: 1,
+      percent: 100,
+      details: JSON.stringify([{ questionSnapshot: { prompt: 'Cloud question' }, selected: 0, correct: true, answered: true, sessionMeta: { mode: 'practice', elapsedSeconds: 12 } }])
+    }],
+    bookmarks: [{
+      id: '10000000-0000-4000-8000-000000000011',
+      user_id: '20000000-0000-4000-8000-000000000002',
+      created_at: '2026-11-29T06:10:00.000Z',
+      updated_at: '2026-11-29T06:10:00.000Z',
+      is_bookmarked: true,
+      marked_for_review: true
+    }]
+  };
+  await installMockSupabase(page, { remoteRows });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('อ่านข้อมูลได้');
+  await page.locator('#cloudClose').click();
+  await openQuizGen(page);
+  await expect(page.locator('.quizgen-flashcard-card')).toContainText('Cloud Flashcards');
+  await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
+  await expect(page.locator('.exam-history-row')).toContainText('Cloud exam history');
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+  const cloudSavedItem = page.locator('.saved-question-card').filter({ hasText: 'Target cell' });
+  await expect(cloudSavedItem).toContainText('Bookmark');
+  await expect(cloudSavedItem).toContainText('ต้องทบทวน');
+});
+
+test('exiting an unfinished Practice Exam returns to QuizGen library and keeps the draft resumable', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('E2E Practice Exit');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
+  );
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+  await expect(page.locator('.exam-draft-panel')).toContainText('1 ข้อ');
+  await page.locator('[data-action="exam-set-save"]').click();
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Practice Exit' });
+  await expect(examCard).toBeVisible();
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await expect(page.locator('#examQuestionAnswerForm')).toBeVisible();
+
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await expect(page.locator('.welcome-row')).toBeVisible();
+
+  const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
+  expect(savedDraft).toBeTruthy();
+  expect(savedDraft.finished).toBe(false);
+  expect(savedDraft.answerStatus).toEqual([true]);
+
+  await openQuizGen(page);
+  await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Practice Exit');
+  await expect(page.locator('#examQuestionAnswerForm')).toHaveCount(0);
+
+  await page.locator('.nav-item[data-page="dashboard"]').click();
+  await page.locator('[data-action="exam-session-resume"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+});
+
+
+test('QuizGen Draft Center resumes an unfinished exam directly from the library', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [{ id: 'clin-hema-subject', name: 'CLIN HEMA' }],
+      tasks: [],
+      questions: [],
+      attempts: [],
+      bookmarks: []
+    }));
+  });
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('E2E Draft Center Resume');
+  await page.locator('#examSetImportForm select[name="subjectId"]').selectOption('clin-hema-subject');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
+  );
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+  await page.locator('[data-action="exam-set-save"]').click();
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Draft Center Resume' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await page.locator('[data-action="exam-session-exit"]').click();
+
+  await openQuizGen(page);
+  const draftCenter = page.locator('.exam-draft-center');
+  await expect(draftCenter).toContainText('ข้อสอบที่ทำค้างไว้');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('CLIN HEMA - E2E Draft Center Resume');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).not.toContainText('1 / 1');
+  await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
+  await expect(draftCenter).toContainText('บันทึกล่าสุด');
+  await expect(draftCenter).toContainText('บันทึกในอุปกรณ์นี้');
+  await expect(draftCenter).toHaveCSS('position', 'fixed');
+  const draftBody = draftCenter.locator('.exam-draft-floating-body');
+  const draftToggle = draftCenter.locator('[data-action="exam-draft-toggle"]');
+  await expect(draftBody).toBeVisible();
+  await draftToggle.click();
+  await expect(draftBody).toBeHidden();
+  await expect(draftToggle).toHaveAttribute('aria-expanded', 'false');
+  await draftToggle.click();
+  await expect(draftBody).toBeVisible();
+
+  await draftCenter.locator('[data-action="exam-session-resume"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+});
+
+test('QuizGen Draft Center discards a saved exam draft only after confirmation', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('E2E Draft Center Discard');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
+    '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
+  );
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+  await page.locator('[data-action="exam-set-save"]').click();
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Draft Center Discard' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await openQuizGen(page);
+
+  const draftCenter = page.locator('.exam-draft-center');
+  await expect(draftCenter).toContainText('E2E Draft Center Discard');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('E2E Draft Center Discard');
+  await page.evaluate(() => {
+    const responses = [false, true];
+    window.confirm = () => responses.shift() ?? false;
+  });
+  await draftCenter.locator('[data-action="exam-draft-discard"]').click();
+  await expect(page.locator('.exam-draft-center')).toBeVisible();
+  const preservedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
+  expect(preservedDraft).toBeTruthy();
+
+  await draftCenter.locator('[data-action="exam-draft-discard"]').click();
+  await expect(page.locator('.exam-draft-center')).toHaveCount(0);
+  const savedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
+  expect(savedDraft).toBeNull();
+  await expect(page.locator('.quizgen-library')).toBeVisible();
+  await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Draft Center Discard');
+});
+
+
+test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({ page }) => {
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      {
+        id: '10000000-0000-4000-8000-000000000031',
+        subjectId: '',
+        topic: '__MSF_SET__|bookmark-set|Saved%20RBC%20Cards',
+        prompt: 'What is a target cell?',
+        options: [],
+        answer: 0,
+        explanation: 'A red cell with a central bullseye appearance.',
+        createdAt: 1795000000000
+      },
+      {
+        id: '10000000-0000-4000-8000-000000000032',
+        subjectId: '',
+        topic: '__MSF_EXAM__|bookmark-exam|RBC%20Exam|MCQ',
+        prompt: 'Which cell produces antibodies?',
+        options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+        answer: 1,
+        explanation: 'Plasma cells produce antibodies.',
+        createdAt: 1795000000001
+      }
+    ],
+    attempts: [],
+    bookmarks: []
+  };
+  await installMockSupabase(page, { localState });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  await page.locator('#cloudClose').click();
+
+  await openQuizGen(page);
+  const flashcardSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Saved RBC Cards' });
+  await flashcardSet.locator('[data-action="study-set-start"]').click();
+  await expect(page.locator('.study-flashcard-wrap')).toBeVisible();
+  await page.locator('[data-action="question-bookmark-toggle"]').click();
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toContainText('บันทึกแล้ว');
+  await page.locator('[data-action="study-session-exit"]').click();
+
+  const examSet = page.locator('.quizgen-exam-card').filter({ hasText: 'RBC Exam' });
+  await examSet.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await expect(page.locator('.exam-single-question')).toContainText('Which cell produces antibodies?');
+  await page.locator('[data-action="exam-question-review-toggle"]').click();
+  await expect(page.locator('.exam-question-jump.is-marked-for-review')).toBeVisible();
+  await page.locator('[data-action="question-bookmark-toggle"]').click();
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toContainText('Bookmark แล้ว');
+
+  await page.waitForTimeout(1600);
+  const cloudBookmarks = await page.evaluate(() => window.__MSF_E2E_CLOUD__.bookmarks);
+  expect(cloudBookmarks).toHaveLength(2);
+  expect(cloudBookmarks.every((row) => row.user_id === '20000000-0000-4000-8000-000000000002')).toBeTruthy();
+  const examBookmark = cloudBookmarks.find((row) => row.id === '10000000-0000-4000-8000-000000000032');
+  expect(examBookmark.is_bookmarked).toBeTruthy();
+  expect(examBookmark.marked_for_review).toBeTruthy();
+
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+  await expect(page.locator('.saved-question-card')).toHaveCount(2);
+  const savedExam = page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' });
+  await expect(savedExam).toContainText('Bookmark');
+  await expect(savedExam).toContainText('ต้องทบทวน');
+  await savedExam.locator('[data-action="saved-question-open"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
+  await expect(page.locator('.exam-single-question')).toContainText('Which cell produces antibodies?');
+});
+
+
+
+test('QuizGen hides Flashcard prompt previews and paginates exam question numbers by 15', async ({ page }) => {
+  const examQuestions = Array.from({ length: 32 }, (_, index) => ({
+    id: 'e2e-nav-question-' + (index + 1),
+    subjectId: '',
+    topic: '__MSF_EXAM__|e2e-nav-exam|Navigation%20Exam|MCQ',
+    prompt: 'Navigation question ' + (index + 1),
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Navigation test explanation.',
+    createdAt: 1000 + index
+  }));
+  const flashcard = {
+    id: 'e2e-nav-flashcard',
+    subjectId: '',
+    topic: '__MSF_SET__|e2e-nav-flashcards|Navigation%20Flashcards',
+    prompt: 'This flashcard prompt must not appear in the library card',
+    options: [],
+    answer: 0,
+    explanation: 'Flashcard answer.',
+    createdAt: 10
+  };
+  await preparePage(page);
+  await page.addInitScript((questions) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions, attempts: [], bookmarks: []
+    }));
+  }, [flashcard, ...examQuestions]);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const flashcardCard = page.locator('.quizgen-flashcard-card');
+  await expect(flashcardCard).toContainText('1 cards');
+  const flashcardCount = flashcardCard.locator('.quizgen-card-count');
+  const examCount = page.locator('.quizgen-exam-card .quizgen-card-meta span').nth(1);
+  await expect(flashcardCount).toHaveCSS('font-weight', '400');
+  await expect(flashcardCount).toHaveCSS('font-weight', await examCount.evaluate((element) => getComputedStyle(element).fontWeight));
+  await expect(flashcardCard.locator('.quizgen-card-preview')).toHaveCount(0);
+  await expect(flashcardCard.locator('.spaced-card-due-meta')).toHaveCount(0);
+  await expect(flashcardCard).not.toContainText('This flashcard prompt must not appear in the library card');
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Navigation Exam' });
+  await expect(examCard).toContainText('32 questions');
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
+  await expect(page.locator('.exam-question-navigation-head')).toHaveCount(0);
+  const numberRow = page.locator('.exam-question-number-row');
+  await expect(numberRow.locator('[data-action="exam-question-page-prev"]')).toBeVisible();
+  await expect(numberRow.locator('[data-action="exam-question-page-next"]')).toBeVisible();
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('1 / 3');
+  const rowBounds = await numberRow.boundingBox();
+  const progressBounds = await page.locator('.exam-progress-track').boundingBox();
+  expect(Math.abs(rowBounds.width - progressBounds.width)).toBeLessThan(2);
+  const initialAnswer = page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]');
+  await initialAnswer.check();
+  await page.locator('[data-action="exam-question-page-next"]').click();
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('2 / 3');
+  await page.locator('[data-action="exam-question-page-prev"]').click();
+  await expect(page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
+  await page.locator('[data-action="exam-question-page-next"]').click();
+
+  await page.locator('.exam-question-grid [data-index="15"]').click();
+  await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 16 / 32');
+  await page.locator('[data-action="exam-question-picker-open"]').click();
+  const picker = page.locator('.exam-question-picker-modal');
+  await expect(picker).toBeVisible();
+  await expect(picker.locator('.exam-question-picker-grid .exam-question-jump')).toHaveCount(32);
+  await picker.locator('[data-action="exam-question-jump"][data-index="31"]').click();
+  await expect(page.locator('.exam-question-picker-modal')).toHaveCount(0);
+  await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 32 / 32');
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('3 / 3');
+});
+
+test('JSON backup import restores Bookmark and Mark for Review records', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [],
+      tasks: [],
+      questions: [{
+        id: '10000000-0000-4000-8000-000000000041',
+        subjectId: '',
+        topic: '__MSF_EXAM__|backup-exam|Backup%20Exam|MCQ',
+        prompt: 'Which RBC has a bullseye appearance?',
+        options: ['Target cell', 'Spherocyte', 'Schistocyte', 'Sickle cell'],
+        answer: 0,
+        explanation: 'Target cells have a bullseye appearance.',
+        createdAt: 1795000000000
+      }],
+      attempts: [],
+      bookmarks: []
+    }));
+  });
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await page.locator('#importFile').setInputFiles({
+    name: 'medstudyflow-backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      app: 'MedStudyFlow',
+      version: 1,
+      bookmarks: [{
+        id: '10000000-0000-4000-8000-000000000041',
+        isBookmarked: true,
+        markedForReview: true,
+        createdAt: 1795000001000,
+        updatedAt: 1795000002000
+      }]
+    }))
+  });
+  await expect(page.locator('#toast')).toContainText('นำเข้าข้อมูลสำเร็จ');
+  await page.locator('.nav-item[data-page="quizgen"]').click();
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+  const savedItem = page.locator('.saved-question-card').filter({ hasText: 'Which RBC has a bullseye appearance?' });
+  await expect(savedItem).toContainText('Bookmark');
+  await expect(savedItem).toContainText('ต้องทบทวน');
+});
+
+
+test('Smart Flashcard Recommendations rank by exam weaknesses, Again lapses, and due dates', async ({ page }) => {
+  const now = Date.now();
+  const meta = (overrides = {}) => ({
+    __msfSpacedRepetitionV1: 1,
+    repetitions: 1,
+    intervalDays: 3,
+    easeFactor: 2.5,
+    dueAt: now + 2 * 24 * 60 * 60 * 1000,
+    lastReviewedAt: now - 24 * 60 * 60 * 1000,
+    reviewCount: 3,
+    lapses: 2,
+    lastRating: 'again',
+    ...overrides
+  });
+  const repeatedPrompt = 'Which RBC has a target appearance?';
+  const q1 = {
+    id: 'smart-exam-q1',
+    topic: '__MSF_EXAM__|smart-exam|RBC%20Morphology|MCQ',
+    prompt: repeatedPrompt,
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Saved exam explanation.'
+  };
+  const q2 = {
+    id: 'smart-exam-q2',
+    topic: '__MSF_EXAM__|smart-exam|RBC%20Morphology|MCQ',
+    prompt: 'Which RBC has central pallor?',
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Saved exam explanation.'
+  };
+  const localState = {
+    subjects: [{ id: 'smart-hema', name: 'Hematology' }],
+    tasks: [],
+    bookmarks: [],
+    questions: [
+      {
+        id: 'smart-card-target',
+        subjectId: 'smart-hema',
+        topic: '__MSF_SET__|smart-rbc|RBC%20Morphology',
+        prompt: repeatedPrompt,
+        options: [meta()],
+        answer: 0,
+        explanation: 'A red blood cell with a bullseye-like central appearance.'
+      },
+      {
+        id: 'smart-card-second',
+        subjectId: 'smart-hema',
+        topic: '__MSF_SET__|smart-rbc|RBC%20Morphology',
+        prompt: 'Target cells have a central bullseye appearance.',
+        options: [meta({ lapses: 0, dueAt: now + 10 * 24 * 60 * 60 * 1000 })],
+        answer: 0,
+        explanation: 'A bullseye-like appearance.'
+      },
+      {
+        id: 'smart-card-unrelated',
+        subjectId: 'smart-hema',
+        topic: '__MSF_SET__|smart-wbc|WBC%20Function',
+        prompt: 'Describe neutrophil granules.',
+        options: [meta({ lapses: 0, dueAt: now + 10 * 24 * 60 * 60 * 1000 })],
+        answer: 0,
+        explanation: 'Granules contain enzymes and antimicrobial substances.'
+      }
+    ],
+    attempts: [
+      {
+        id: 'smart-attempt-1', title: 'Hematology Exam', subject: 'Hematology',
+        score: 0, total: 1, percent: 0, createdAt: now - 24 * 60 * 60 * 1000,
+        details: [{ questionId: q1.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot: q1 }]
+      },
+      {
+        id: 'smart-attempt-2', title: 'Hematology Exam', subject: 'Hematology',
+        score: 0, total: 1, percent: 0, createdAt: now - 2 * 24 * 60 * 60 * 1000,
+        details: [{ questionId: q1.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot: q1 }]
+      },
+      {
+        id: 'smart-attempt-3', title: 'Hematology Exam', subject: 'Hematology',
+        score: 1, total: 1, percent: 100, createdAt: now - 3 * 24 * 60 * 60 * 1000,
+        details: [{ questionId: q2.id, topic: 'RBC Morphology', correct: true, answered: true, questionSnapshot: q2 }]
+      }
+    ]
+  };
+  await preparePage(page);
+  await page.addInitScript((state) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  }, localState);
+  await page.goto('/');
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+
+  const panel = page.locator('.flashcard-recommendation-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.flashcard-recommendation-row')).toHaveCount(2);
+  const target = panel.locator('[data-card-id="smart-card-target"]');
+  await expect(target).toContainText('เคยกด Again 2 ครั้ง');
+  await expect(target).toContainText('ความแม่นยำ 33% จาก 3 คำตอบ');
+  await expect(target).toContainText('ตอบผิด 2 จาก 2 ครั้ง');
+  await expect(panel).not.toContainText('Describe neutrophil granules.');
+
+  await panel.locator('[data-action="flashcard-recommendation-filter"][data-filter="exam"]').click();
+  await expect(panel.locator('.flashcard-recommendation-row')).toHaveCount(2);
+  await expect(panel.locator('[data-filter="exam"]')).toHaveClass(/is-active/);
+
+  await target.locator('[data-action="flashcard-recommendation-start"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText(repeatedPrompt);
+  await expect(page.locator('.study-flashcard')).not.toContainText('Target cells have a central bullseye appearance.');
+  await page.locator('[data-action="study-card-flip"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText('A red blood cell with a bullseye-like central appearance.');
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toContainText('ทบทวนแล้ว 1 ใบ');
+});
+
+
+test('Intelligent Study Planner creates evidence-based sessions and keeps source task deadlines unchanged', async ({ page }) => {
+  const dateKey = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return year + '-' + month + '-' + day;
+  };
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const sourceDue = dateKey(tomorrow);
+  const current = Date.now();
+  const examQuestion = {
+    id: 'planner-exam-q1',
+    subjectId: 'planner-hema',
+    topic: '__MSF_EXAM__|planner-exam|RBC%20Morphology|MCQ',
+    prompt: 'Which RBC has a target appearance?',
+    options: ['A', 'B', 'C', 'D'],
+    answer: 0,
+    explanation: ''
+  };
+  const localState = {
+    subjects: [{ id: 'planner-hema', name: 'Hematology', code: 'HEMA', description: '' }],
+    tasks: [{
+      id: 'planner-source-task',
+      title: 'Submit RBC morphology report',
+      subjectId: 'planner-hema',
+      due: sourceDue,
+      kind: 'งานที่ได้รับมอบหมาย',
+      notes: 'Original deadline must not move.',
+      done: false,
+      createdAt: current - 1000
+    }],
+    questions: [
+      {
+        id: 'planner-flashcard-1',
+        subjectId: 'planner-hema',
+        topic: '__MSF_SET__|planner-rbc-set|RBC%20Morphology',
+        prompt: 'What is a spherocyte?',
+        options: [],
+        answer: 0,
+        explanation: 'A round red blood cell without central pallor.',
+        createdAt: current - 2000
+      },
+      examQuestion
+    ],
+    attempts: [1, 2, 3].map((number) => ({
+      id: 'planner-attempt-' + number,
+      title: 'Hematology Practice',
+      subject: 'Hematology',
+      score: 0,
+      total: 1,
+      percent: 0,
+      createdAt: current - number * 24 * 60 * 60 * 1000,
+      details: [{
+        questionId: examQuestion.id,
+        topic: 'RBC Morphology',
+        correct: false,
+        answered: true,
+        questionSnapshot: examQuestion
+      }]
+    })),
+    bookmarks: []
+  };
+  await preparePage(page);
+  await page.addInitScript((state) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  }, localState);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="planner"]').click();
+
+  await expect(page.locator('#studyPlanSettingsForm')).toBeVisible();
+  await page.locator('#studyPlanSettingsForm select[name="dailyMinutes"]').selectOption('60');
+  await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="1"]').check();
+  await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="2"]').check();
+  await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="3"]').check();
+  await page.locator('#studyPlanSettingsForm button[type="submit"]').click();
+
+  const planRows = page.locator('.study-plan-task');
+  await expect(planRows).toHaveCount(3);
+  await expect(page.locator('.intelligent-study-plan')).toContainText('สร้างแผนแล้ว');
+  await expect(planRows).toContainText('ทำงาน: Submit RBC morphology report');
+  await expect(planRows).toContainText('ทบทวนหัวข้อ: RBC Morphology');
+  await expect(planRows).toContainText('ทบทวน Flashcards: RBC Morphology');
+
+  const generatedDate = await planRows.first().locator('[data-study-plan-date]').inputValue();
+  expect(['1', '2', '3']).toContain(String(new Date(generatedDate + 'T00:00:00').getDay()));
+
+  const movedDate = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 5));
+  await planRows.first().locator('[data-study-plan-date]').fill(movedDate);
+  await expect(page.locator('.study-plan-task').first().locator('[data-study-plan-date]')).toHaveValue(movedDate);
+
+  await planRows.first().locator('[data-action="toggle-task"]').click();
+  await expect(page.locator('.intelligent-study-plan')).toContainText('1 เสร็จแล้ว');
+  await page.locator('#exportData').count().catch(() => 0);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1')));
+  expect(stored.tasks.find((task) => task.id === 'planner-source-task').due).toBe(sourceDue);
+  expect(stored.tasks.filter((task) => task.kind === 'แผนอ่านหนังสือ').some((task) => task.done)).toBe(true);
+
+  await page.reload();
+  await page.locator('.nav-item[data-page="planner"]').click();
+  await expect(page.locator('.study-plan-task')).toHaveCount(2);
+  await expect(page.locator('.study-plan-generated')).toContainText('รายการตามแผน');
+});
