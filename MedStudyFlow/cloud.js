@@ -513,6 +513,7 @@
     const primary = table === 'subjects' ? item.name
       : table === 'tasks' ? item.title
       : table === 'questions' ? item.prompt
+      : table === 'exam_drafts' ? (item.draft?.title || 'ร่างข้อสอบที่ทำค้างไว้')
       : item.title;
     const secondary = table === 'subjects' ? item.code
       : table === 'tasks' ? item.kind
@@ -530,7 +531,9 @@
         ? [['งาน', item.title], ['กำหนดส่ง', item.due], ['ประเภท', item.kind], ['หมายเหตุ', item.notes], ['สถานะ', item.done ? 'เสร็จแล้ว' : 'ยังไม่เสร็จ']]
         : table === 'questions'
           ? [['โจทย์/บัตร', item.prompt], ['หัวข้อ', item.topic], ['เฉลย', Array.isArray(item.options) ? item.options.join(' / ') : item.answer], ['คำอธิบาย', item.explanation]]
-          : [['ผลสอบ', item.title], ['รายวิชา', item.subject], ['คะแนน', String(item.score || 0) + '/' + String(item.total || 0)], ['เปอร์เซ็นต์', String(item.percent || 0) + '%']];
+          : table === 'exam_drafts'
+            ? [['ชุดข้อสอบ', item.draft?.title], ['โหมด', item.draft?.mode], ['ตอบแล้ว', (item.draft?.answerStatus || []).filter(Boolean).length + '/' + (item.draft?.questions || []).length], ['บันทึกล่าสุด', item.draft?.savedAt ? new Date(item.draft.savedAt).toLocaleString('th-TH') : 'ไม่ระบุ']]
+            : [['ผลสอบ', item.title], ['รายวิชา', item.subject], ['คะแนน', String(item.score || 0) + '/' + String(item.total || 0)], ['เปอร์เซ็นต์', String(item.percent || 0) + '%']];
     return fields.filter(([, value]) => value !== undefined && value !== null && String(value) !== '')
       .map(([label, value]) => label + ': ' + String(value).slice(0, 70)).join(' · ').slice(0, 260) || conflictRecordLabel(table, item);
   }
@@ -541,7 +544,7 @@
       conflictPanel.innerHTML = '';
       return;
     }
-    const tableLabels = { subjects: 'รายวิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ประวัติการสอบ' };
+    const tableLabels = { subjects: 'รายวิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ประวัติการสอบ', exam_drafts: 'ร่างข้อสอบ' };
     const entries = pendingConflictResolution.conflicts.map((conflict, index) => {
       const label = tableLabels[conflict.table] || conflict.table;
       return '<article class="cloud-conflict-item"><div class="cloud-conflict-item-head"><b>' +
@@ -966,6 +969,24 @@
         saveFingerprint(userId, cloudState);
       } else if (hasData(local)) {
         if (hasData(cloudState)) {
+          const initialConflicts = findSyncConflicts(clone(EMPTY), local, cloudState);
+          if (initialConflicts.length) {
+            saveSafetyBackup(userId, local, 'ข้อมูลในเครื่องก่อนเลือกเวอร์ชัน Cloud ครั้งแรก');
+            pendingConflictResolution = {
+              base: clone(EMPTY),
+              local: clone(local),
+              remote: clone(cloudState),
+              conflicts: initialConflicts
+            };
+            syncPaused = true;
+            bridge.replaceState(local);
+            localStorage.setItem(markerKey, '1');
+            localStorage.setItem(pausedKey, '1');
+            lastStatusText = 'พบข้อมูล ID ซ้ำที่มีเนื้อหาแตกต่างกัน · กรุณาเลือกฉบับที่ต้องการเก็บ';
+            renderConflictPanel();
+            refreshModal();
+            return;
+          }
           const shouldMerge = window.confirm('พบข้อมูลทั้งในเครื่องนี้และ Cloud ต้องการรวมข้อมูลในเครื่องเข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากเครื่องนี้)\nกด Cancel เพื่อใช้ข้อมูลจาก Cloud อย่างเดียว');
           if (shouldMerge) {
             bridge.replaceState(mergeStates(cloudState, local));
