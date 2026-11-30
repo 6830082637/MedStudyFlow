@@ -532,7 +532,7 @@
         : table === 'questions'
           ? [['โจทย์/บัตร', item.prompt], ['หัวข้อ', item.topic], ['เฉลย', Array.isArray(item.options) ? item.options.join(' / ') : item.answer], ['คำอธิบาย', item.explanation]]
           : table === 'exam_drafts'
-            ? [['ชุดข้อสอบ', item.draft?.title], ['โหมด', item.draft?.mode], ['ตอบแล้ว', (item.draft?.answerStatus || []).filter(Boolean).length + '/' + (item.draft?.questions || []).length], ['บันทึกล่าสุด', item.draft?.savedAt ? new Date(item.draft.savedAt).toLocaleString('th-TH') : 'ไม่ระบุ']]
+            ? [['ชุดข้อสอบ', item.draft?.title], ['โหมด', item.draft?.mode], ['ตอบแล้ว', (item.draft?.answerStatus || []).filter(Boolean).length + '/' + (item.draft?.questions || []).length], ['คำตอบที่บันทึก', (item.draft?.answers || []).map((answer, index) => item.draft?.answerStatus?.[index] ? 'ข้อ ' + (index + 1) + ': ตัวเลือก ' + (Number(answer) + 1) : null).filter(Boolean).join(' / ')], ['บันทึกล่าสุด', item.draft?.savedAt ? new Date(item.draft.savedAt).toLocaleString('th-TH') : 'ไม่ระบุ']]
             : [['ผลสอบ', item.title], ['รายวิชา', item.subject], ['คะแนน', String(item.score || 0) + '/' + String(item.total || 0)], ['เปอร์เซ็นต์', String(item.percent || 0) + '%']];
     return fields.filter(([, value]) => value !== undefined && value !== null && String(value) !== '')
       .map(([label, value]) => label + ': ' + String(value).slice(0, 70)).join(' · ').slice(0, 260) || conflictRecordLabel(table, item);
