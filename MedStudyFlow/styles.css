@@ -1428,3 +1428,129 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .analytics-frequent-miss-row { flex-direction: column; }
   .analytics-frequent-miss-stats { justify-items: start; text-align: left; }
 }
+
+
+/* Level D — Smart Flashcard Recommendations */
+.flashcard-recommendation-panel { margin-top: 16px; }
+.flashcard-recommendation-panel > .panel-heading { align-items: flex-start; }
+.flashcard-recommendation-panel > .panel-heading h3 { margin: 0 0 4px; }
+.flashcard-recommendation-panel > .panel-heading p { max-width: 620px; }
+.flashcard-recommendation-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 4px;
+}
+.flashcard-recommendation-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--border, #e5eaf2);
+  border-radius: 9px;
+  background: var(--surface, #fff);
+  color: var(--muted, #748198);
+  font: inherit;
+  font-size: .74rem;
+  cursor: pointer;
+}
+.flashcard-recommendation-filters button.is-active {
+  border-color: #9fc2df;
+  background: #eff7fd;
+  color: #2e638d;
+  font-weight: 700;
+}
+.flashcard-recommendation-filters button span {
+  color: inherit;
+  font-size: .68rem;
+  font-variant-numeric: tabular-nums;
+}
+.flashcard-recommendation-list { display: grid; margin-top: 8px; }
+.flashcard-recommendation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--border, #e5eaf2);
+}
+.flashcard-recommendation-row:last-child { border-bottom: 0; }
+.flashcard-recommendation-main { min-width: 0; }
+.flashcard-recommendation-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px;
+  color: var(--muted, #748198);
+  font-size: .7rem;
+}
+.flashcard-recommendation-meta > span:first-child { overflow-wrap: anywhere; }
+.recommendation-priority {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: #f1f4f8;
+  color: #61758b;
+  font-size: .67rem;
+  font-weight: 700;
+}
+.recommendation-priority.priority-high { background: #fff0e9; color: #a75332; }
+.recommendation-priority.priority-medium { background: #fff7e5; color: #8a651c; }
+.flashcard-recommendation-main h4 {
+  margin: 6px 0 8px;
+  color: var(--text, #183153);
+  font-size: .9rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.flashcard-recommendation-reasons { display: flex; flex-wrap: wrap; gap: 5px; }
+.recommendation-reason {
+  display: inline-flex;
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: #f1f4f8;
+  color: #62778d;
+  font-size: .65rem;
+  font-weight: 600;
+}
+.recommendation-reason.is-due { background: #eaf4ff; color: #2868a3; }
+.recommendation-reason.is-upcoming { background: #eef4fa; color: #56718d; }
+.recommendation-reason.is-exam { background: #fff3e5; color: #94601a; }
+.recommendation-reason.is-missed { background: #fff0ed; color: #a84d40; }
+.recommendation-reason.is-lapse { background: #f4edff; color: #7052a2; }
+.flashcard-recommendation-evidence {
+  display: grid;
+  gap: 3px;
+  margin: 8px 0 5px;
+  padding-left: 16px;
+  color: var(--muted, #748198);
+  font-size: .72rem;
+  line-height: 1.55;
+}
+.flashcard-recommendation-due {
+  color: var(--muted, #748198);
+  font-size: .68rem;
+}
+.flashcard-recommendation-start { white-space: nowrap; }
+.flashcard-recommendation-empty {
+  display: grid;
+  gap: 5px;
+  padding: 22px 12px;
+  text-align: center;
+}
+.flashcard-recommendation-empty b { color: var(--text, #183153); font-size: .86rem; }
+.flashcard-recommendation-empty p {
+  margin: 0;
+  color: var(--muted, #748198);
+  font-size: .75rem;
+  line-height: 1.65;
+}
+
+@media (max-width: 620px) {
+  .flashcard-recommendation-row { grid-template-columns: 1fr; gap: 10px; }
+  .flashcard-recommendation-start { justify-self: start; }
+  .flashcard-recommendation-filters { gap: 5px; }
+  .flashcard-recommendation-filters button { font-size: .69rem; padding: 6px 8px; }
+}
