@@ -1,4 +1,4 @@
-const CACHE_NAME = 'medstudyflow-v27';
+const CACHE_NAME = 'medstudyflow-v28';
 const APP_FILES = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const APP_FILES = [
   './app.js',
   './spaced-repetition.js',
   './analytics-core.js',
+  './study-planner-core.js',
   './manifest.json',
   './supabase-config.js',
   './cloud.js',
