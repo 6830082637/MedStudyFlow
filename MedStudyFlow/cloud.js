@@ -36,6 +36,7 @@
   let realtimeRetryTimer = null;
   let realtimeRetryAttempt = 0;
   let remoteRefreshTimer = null;
+  let remoteRefreshInterval = null;
   let pendingConflictResolution = null;
 
   const accountButton = document.createElement('button');
@@ -342,8 +343,10 @@
   function clearRealtimeSubscription() {
     clearTimeout(realtimeRetryTimer);
     clearTimeout(remoteRefreshTimer);
+    clearInterval(remoteRefreshInterval);
     realtimeRetryTimer = null;
     remoteRefreshTimer = null;
+    remoteRefreshInterval = null;
     const channel = realtimeChannel;
     realtimeChannel = null;
     realtimeUserId = null;
@@ -382,26 +385,38 @@
       syncNow();
     }, 700);
   }
+  function startFallbackRefresh(userId) {
+    clearInterval(remoteRefreshInterval);
+    remoteRefreshInterval = setInterval(() => {
+      if (session?.user?.id !== userId || !navigator.onLine || document.hidden || syncPaused || pendingConflictResolution) return;
+      syncNow();
+    }, 30000);
+  }
   function subscribeRealtime(userId) {
-    if (!client.channel) {
-      realtimeStatusText = 'Supabase Realtime ไม่พร้อมใช้งาน';
-      refreshModal();
-      return;
-    }
     if (realtimeChannel && realtimeUserId === userId) return;
     clearRealtimeSubscription();
     realtimeUserId = userId;
     realtimeStatusText = navigator.onLine ? 'กำลังเชื่อมต่อ...' : 'รอเครือข่าย';
+    startFallbackRefresh(userId);
+    if (!client.channel) {
+      realtimeStatusText = 'ใช้การตรวจ Cloud ทุก 30 วินาที';
+      refreshModal();
+      return;
+    }
     refreshModal();
     const channel = client.channel('medstudyflow-user-' + userId);
     realtimeChannel = channel;
     TABLES.forEach((table) => {
-      channel.on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table,
-        filter: 'user_id=eq.' + userId
-      }, () => queueRemoteRefresh(userId));
+      // Supabase documents that RLS is not applied to DELETE events. Subscribe only
+      // to INSERT/UPDATE with an owner filter; the fallback refresh detects deletions safely.
+      ['INSERT', 'UPDATE'].forEach((event) => {
+        channel.on('postgres_changes', {
+          event,
+          schema: 'public',
+          table,
+          filter: 'user_id=eq.' + userId
+        }, () => queueRemoteRefresh(userId));
+      });
     });
     channel.subscribe((status, error) => {
       if (session?.user?.id !== userId || realtimeChannel !== channel) return;
@@ -409,7 +424,7 @@
         clearTimeout(realtimeRetryTimer);
         realtimeRetryTimer = null;
         realtimeRetryAttempt = 0;
-        realtimeStatusText = 'เชื่อมต่อแล้ว · รับการเปลี่ยนแปลงจากอุปกรณ์อื่น';
+        realtimeStatusText = 'เชื่อมต่อแล้ว · รับการเพิ่ม/แก้ไข และตรวจรายการลบทุก 30 วินาที';
         refreshModal();
         if (hasPendingSync(userId) && !syncPaused && navigator.onLine) scheduleSyncRetry(400);
         return;
