@@ -718,12 +718,19 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await page.locator('[data-action="exam-launch-practice"]').click();
 
   await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
-  await expect(page.locator('.exam-question-navigation-head')).toContainText('ข้อ 1–15 จาก 32');
+  await expect(page.locator('.exam-question-navigation-head')).toHaveCount(0);
+  const numberRow = page.locator('.exam-question-number-row');
+  await expect(numberRow.locator('[data-action="exam-question-page-prev"]')).toBeVisible();
+  await expect(numberRow.locator('[data-action="exam-question-page-next"]')).toBeVisible();
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('1 / 3');
+  const rowBounds = await numberRow.boundingBox();
+  const progressBounds = await page.locator('.exam-progress-track').boundingBox();
+  expect(Math.abs(rowBounds.width - progressBounds.width)).toBeLessThan(2);
   const initialAnswer = page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]');
   await initialAnswer.check();
   await page.locator('[data-action="exam-question-page-next"]').click();
   await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
-  await expect(page.locator('.exam-question-navigation-head')).toContainText('ข้อ 16–30 จาก 32');
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('2 / 3');
   await page.locator('[data-action="exam-question-page-prev"]').click();
   await expect(page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
   await page.locator('[data-action="exam-question-page-next"]').click();
@@ -737,7 +744,7 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await picker.locator('[data-action="exam-question-jump"][data-index="31"]').click();
   await expect(page.locator('.exam-question-picker-modal')).toHaveCount(0);
   await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 32 / 32');
-  await expect(page.locator('.exam-question-navigation-head')).toContainText('ข้อ 31–32 จาก 32');
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('3 / 3');
 });
 
 test('JSON backup import restores Bookmark and Mark for Review records', async ({ page }) => {
