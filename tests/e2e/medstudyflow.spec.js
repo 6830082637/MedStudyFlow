@@ -1025,6 +1025,7 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const sourceDue = dateKey(tomorrow);
   const current = Date.now();
+  const plannerWeekdays = [0, 1, 2, 3, 4, 5, 6];
   const examQuestion = {
     id: 'planner-exam-q1',
     subjectId: 'planner-hema',
@@ -1086,9 +1087,9 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
 
   await expect(page.locator('#studyPlanSettingsForm')).toBeVisible();
   await page.locator('#studyPlanSettingsForm select[name="dailyMinutes"]').selectOption('60');
-  await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="1"]').check();
-  await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="2"]').check();
-  await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="3"]').check();
+  for (const day of [0, 1, 2, 3, 4, 5, 6]) {
+    await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="' + day + '"]').check();
+  }
   await page.locator('#studyPlanSettingsForm button[type="submit"]').click();
 
   const planRows = page.locator('.study-plan-task');
@@ -1098,16 +1099,17 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
   await expect(planRows).toContainText('ทบทวนหัวข้อ: RBC Morphology');
   await expect(planRows).toContainText('ทบทวน Flashcards: RBC Morphology');
 
+  const firstPlanId = await planRows.first().getAttribute('data-plan-task-id');
   const generatedDate = await planRows.first().locator('[data-study-plan-date]').inputValue();
-  expect(['1', '2', '3']).toContain(String(new Date(generatedDate + 'T00:00:00').getDay()));
+  expect(plannerWeekdays).toContain(String(new Date(generatedDate + 'T00:00:00').getDay()));
 
   const movedDate = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 5));
-  await planRows.first().locator('[data-study-plan-date]').fill(movedDate);
-  await expect(page.locator('.study-plan-task').first().locator('[data-study-plan-date]')).toHaveValue(movedDate);
+  await page.locator('[data-plan-task-id="' + firstPlanId + '"] [data-study-plan-date]').fill(movedDate);
+  const movedRow = page.locator('[data-plan-task-id="' + firstPlanId + '"]');
+  await expect(movedRow.locator('[data-study-plan-date]')).toHaveValue(movedDate);
 
-  await planRows.first().locator('[data-action="toggle-task"]').click();
+  await movedRow.locator('[data-action="toggle-task"]').click();
   await expect(page.locator('.intelligent-study-plan')).toContainText('1 เสร็จแล้ว');
-  await page.locator('#exportData').count().catch(() => 0);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1')));
   expect(stored.tasks.find((task) => task.id === 'planner-source-task').due).toBe(sourceDue);
   expect(stored.tasks.filter((task) => task.kind === 'แผนอ่านหนังสือ').some((task) => task.done)).toBe(true);
