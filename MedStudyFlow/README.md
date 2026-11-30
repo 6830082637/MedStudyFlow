@@ -239,3 +239,9 @@ The Study Planner can generate a seven-day schedule from unfinished tasks, exam 
 - You can move a generated session, mark it complete, or delete it. Regenerating a plan replaces only unfinished generated sessions; completed sessions and original task due dates remain unchanged.
 
 The planner is deterministic and uses saved data only. It does not invent study content or modify original assignment/exam deadlines. Cloud Sync remains user-triggered/manual; this feature does not add Realtime synchronization.
+
+## Level E roadmap — MyCourseVille Personal Course Sync
+
+Level E is planned for after all Level D acceptance criteria are complete. Its supported baseline is user-authorized iCalendar import from the user's own myCourseVille account, subject to verifying that the account's Calendar URL actually contains assignment details and deadlines. The MVP will preview and import .ics data with duplicate protection, then integrate confirmed assignments with Dashboard, Task Manager, Study Planner, and existing reminders.
+
+Automatic Calendar URL polling (default target: every 30 minutes) is conditional on a secure server-side fetch being technically reliable and permitted. The feed URL is treated as a private secret. The application will not request or store a myCourseVille password, scrape authenticated pages, or depend on undocumented internal APIs. If automatic polling cannot meet these conditions, the manual iCalendar import remains the supported approach. See PRODUCT_PLAN.md for the full Level E phases and acceptance criteria.
