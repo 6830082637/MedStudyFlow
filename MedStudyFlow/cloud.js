@@ -870,6 +870,7 @@
         catch (backupError) { console.warn('Could not save account backup during sign-out:', backupError); }
         bridge.replaceState(EMPTY);
       }
+      localStorage.removeItem('medstudyflow-cloud-active-user');
       loadedUserId = null;
       initializingUserId = null;
       baseline = null;
@@ -879,6 +880,8 @@
       return;
     }
     const userId = session.user.id;
+    try { localStorage.setItem('medstudyflow-cloud-active-user', userId); }
+    catch (error) { console.warn('Could not persist the active Cloud account marker:', error); }
     if (loadedUserId === userId && baseline !== null) { refreshModal(); return; }
     if (initializingUserId === userId) return;
     clearRealtimeSubscription();
