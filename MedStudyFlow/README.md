@@ -198,3 +198,16 @@ The dashboard includes:
 - Recent results in the selected period.
 
 Accuracy excludes unanswered questions. Older attempts without per-question detail still contribute to score averages and subject totals where available, but cannot be assigned a reliable topic mastery level. Activity charts only include question-level outcomes where recorded. These distinctions avoid inventing missing history.
+
+
+## Advanced Exam Analytics
+
+The Learning Analytics page includes an exam-focused breakdown for the selected date range:
+- Results grouped by subject, topic, question type (MCQ, True/False, Matching, Short Answer), and exam mode.
+- Overall and grouped accuracy are computed from answered questions only; incorrect and unanswered counts are displayed separately.
+- Average session time is calculated only from submitted attempts with saved elapsed-time metadata.
+- Frequently missed questions appear only after the same question has at least two answered observations and at least two incorrect answers; each row shows its sample count.
+- Older attempts without per-question details remain in overall score history but are excluded from question-level breakdowns and counted as summary-only records.
+- Unfinished Practice Exam drafts are stored separately and are never included as submitted exam results.
+
+This feature analyzes existing attempts and attempts.details records in the browser. It does not require a new Supabase table or schema migration.
