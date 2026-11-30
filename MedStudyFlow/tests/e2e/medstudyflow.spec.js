@@ -1083,7 +1083,10 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
   };
   await preparePage(page);
   await page.addInitScript((state) => {
+    const seededKey = '__medstudyflow-planner-e2e-seeded';
+    if (localStorage.getItem(seededKey) === '1') return;
     localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+    localStorage.setItem(seededKey, '1');
   }, localState);
   await page.goto('/');
   await page.locator('.nav-item[data-page="planner"]').click();
