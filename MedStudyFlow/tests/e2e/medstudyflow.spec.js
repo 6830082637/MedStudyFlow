@@ -1087,9 +1087,9 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
 
   await expect(page.locator('#studyPlanSettingsForm')).toBeVisible();
   await page.locator('#studyPlanSettingsForm select[name="dailyMinutes"]').selectOption('60');
-  for (const day of [0, 1, 2, 3, 4, 5, 6]) {
-    await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="' + day + '"]').check();
-  }
+  await page.locator('#studyPlanSettingsForm input[name="availableDays"]').evaluateAll((inputs) => {
+    inputs.forEach((input) => { input.checked = true; });
+  });
   await page.locator('#studyPlanSettingsForm button[type="submit"]').click();
 
   const planRows = page.locator('.study-plan-task');

@@ -781,7 +781,7 @@
       day.value + '"' + (selectedDays.has(day.value) ? ' checked' : '') +
       '><span>' + day.label + '</span></label>'
     ).join('');
-    const dailyOptions = [30, 45, 60, 90, 120, 150, 180, 240, 300, 360].map((minutes) =>
+    const dailyOptions = Array.from({ length: 24 }, (_, index) => (index + 1) * 15).map((minutes) =>
       '<option value="' + minutes + '"' + (studyPlannerSettings.dailyMinutes === minutes ? ' selected' : '') +
       '>' + minutes + ' นาที / วัน</option>'
     ).join('');
