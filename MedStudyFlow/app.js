@@ -41,6 +41,7 @@
   let quizGenExamLaunchId = '';
   let quizGenExamDuration = 30;
   let quizGenExamDurationCustom = false;
+  let examDraftCenterCollapsed = false;
   let quizGenExamCustomMinutes = 90;
   let calculatorTab = 'dilution';
   let editingSubjectId = null;
@@ -248,6 +249,8 @@
     try {
       const snapshot = JSON.parse(JSON.stringify(session));
       delete snapshot.timerId;
+      delete snapshot.questionNavPage;
+      delete snapshot.showAllQuestions;
       snapshot.savedAt = Date.now();
       localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(snapshot));
     } catch (error) {
@@ -1189,19 +1192,22 @@
     const timeLabel = draft.mode === 'timed'
       ? (draft.deadlineAt <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((draft.deadlineAt - Date.now()) / 1000))))
       : 'ข้อปัจจุบัน ' + (draft.index + 1) + ' / ' + total;
-    return '<section class="panel exam-draft-center" aria-labelledby="examDraftCenterTitle">' +
-      '<div class="exam-draft-center-heading"><div><span class="eyebrow">EXAM DRAFT CENTER</span>' +
-      '<h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2><p>กลับไปทำข้อสอบต่อจากความคืบหน้าที่บันทึกไว้</p></div>' +
-      '<span class="exam-draft-local-pill">บันทึกในอุปกรณ์นี้</span></div>' +
+    return '<aside class="panel exam-draft-center exam-draft-floating' + (examDraftCenterCollapsed ? ' is-collapsed' : '') + '" aria-label="Exam Draft Center">' +
+      '<div class="exam-draft-center-heading exam-draft-floating-heading"><div>' +
+      '<span class="eyebrow">EXAM DRAFT CENTER</span><h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2>' +
+      '<p class="exam-draft-floating-subtitle">' + escapeHTML(draft.title || 'ข้อสอบที่ทำค้างไว้') + ' · ' + answered + ' / ' + total + ' ข้อ</p></div>' +
+      '<span class="exam-draft-local-pill">บันทึกในอุปกรณ์นี้</span>' +
+      '<button type="button" class="exam-draft-floating-toggle" data-action="exam-draft-toggle" aria-controls="examDraftFloatingBody" aria-expanded="' + (!examDraftCenterCollapsed) + '" aria-label="' + (examDraftCenterCollapsed ? 'ขยาย Exam Draft Center' : 'ย่อ Exam Draft Center') + '">' +
+      (examDraftCenterCollapsed ? '⌃' : '⌄') + '</button></div>' +
+      '<div class="exam-draft-floating-body" id="examDraftFloatingBody">' +
       '<div class="exam-draft-center-content"><div class="exam-draft-center-copy">' +
-      '<h3>' + escapeHTML(draft.title || 'ข้อสอบที่ทำค้างไว้') + '</h3>' +
       '<div class="exam-draft-center-meta"><span>' + escapeHTML(modeLabel) + '</span><span>' + answered + ' / ' + total + ' ข้อที่ตอบแล้ว</span><span>' + escapeHTML(timeLabel) + '</span></div>' +
       '<div class="exam-draft-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
       '<span style="width:' + progress + '%"></span></div>' +
       '<small>บันทึกล่าสุด ' + escapeHTML(savedLabel) + '</small></div>' +
       '<div class="exam-draft-center-actions"><button type="button" class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button>' +
       '<button type="button" class="btn btn-outline exam-draft-discard-button" data-action="exam-draft-discard">ลบร่าง</button></div></div>' +
-      '<p class="exam-draft-center-note">ร่างนี้จัดเก็บในเบราว์เซอร์ของอุปกรณ์นี้ ยังไม่ใช่ข้อมูลที่ซิงก์ขึ้น Cloud</p></section>';
+      '<p class="exam-draft-center-note">ร่างนี้จัดเก็บในเบราว์เซอร์ของอุปกรณ์นี้ ยังไม่ใช่ข้อมูลที่ซิงก์ขึ้น Cloud</p></div></aside>';
   }
 
   function renderNewQuizGen() {
@@ -1223,15 +1229,13 @@
     const showExams = quizGenFilter === 'all' || quizGenFilter === 'exams';
     const flashcardCards = visibleSets.map((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา';
-      const preview = set.cards.slice(0, 2).map((card) => escapeHTML(card.prompt)).join(' · ');
-      const reviewStats = SpacedRepetition.getStats(set.cards);
       const searchText = [set.title, subject, ...set.cards.map((card) => card.prompt + ' ' + card.explanation)].join(' ').toLocaleLowerCase();
       const menuOpen = quizGenCardMenu?.kind === 'flashcards' && quizGenCardMenu.id === set.id;
       const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุด</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุด</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-flashcard-card" data-kind="flashcards" data-search="' + escapeHTML(searchText) + '">' +
         '<div class="quizgen-card-art quizgen-art-flashcards"><span>▤</span><small>FLASHCARDS</small></div>' +
-        '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.cards.length + ' cards</span><span class="spaced-card-due-meta">' + reviewStats.due + ' ถึงกำหนด</span></div>' +
-        '<h3>' + escapeHTML(set.title) + '</h3><p class="quizgen-card-preview">' + (preview || 'ชุดบัตรคำศัพท์และคำอธิบาย') + '</p>' +
+        '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span class="quizgen-card-count">' + set.cards.length + ' cards</span></div>' +
+        '<h3>' + escapeHTML(set.title) + '</h3>' +
         '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="study-set-start" data-id="' + escapeHTML(set.id) + '" data-mode="flashcards">Continue <span>→</span></button>' +
         '<div class="quizgen-card-menu-wrap"><button type="button" class="icon-button quizgen-more-button" data-action="quizgen-card-menu" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '" aria-label="เพิ่มเติม" aria-expanded="' + (menuOpen ? 'true' : 'false') + '">⋯</button>' + menu + '</div></div></div></article>';
     }).join('');
@@ -1616,9 +1620,10 @@
     const orderedQuestions = shuffleStudyItems(set.questions);
     const requestedQuestionIndex = options.startQuestionId
       ? orderedQuestions.findIndex((question) => String(question.id) === String(options.startQuestionId)) : 0;
+    const startIndex = requestedQuestionIndex >= 0 ? requestedQuestionIndex : 0;
     activeExamSession = {
       setId: set.id, title: set.title, subjectId: set.subjectId,
-      questions: orderedQuestions, index: requestedQuestionIndex >= 0 ? requestedQuestionIndex : 0,
+      questions: orderedQuestions, index: startIndex, questionNavPage: Math.floor(startIndex / 15), showAllQuestions: false,
       startedAt: Date.now(), finishedAt: null, elapsedSeconds: 0, reviewVisible: false,
       answers: Array(set.questions.length).fill(null),
       answerStatus: Array(set.questions.length).fill(false),
@@ -2015,9 +2020,18 @@
     const total = session.questions.length;
     const answeredCount = session.answerStatus.filter(Boolean).length;
     const percent = total ? Math.round(answeredCount / total * 100) : 0;
-    const buttons = session.questions.map((question, index) => {
+    const pageSize = 15;
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const requestedPage = Number(session.questionNavPage);
+    const initialPage = Number.isInteger(requestedPage) ? requestedPage : Math.floor(session.index / pageSize);
+    const page = Math.max(0, Math.min(pageCount - 1, initialPage));
+    session.questionNavPage = page;
+    const firstIndex = page * pageSize;
+    const lastIndex = Math.min(total, firstIndex + pageSize);
+    const renderJumpButton = (question, index, extraClass = '') => {
       const classes = [
         'exam-question-jump',
+        extraClass,
         getQuestionBookmark(question.id)?.markedForReview ? 'is-marked-for-review' : '',
         index === session.index ? 'is-current' : '',
         session.answerStatus[index] ? 'is-answered' : '',
@@ -2027,16 +2041,39 @@
       return '<button type="button" class="' + classes + '" data-action="exam-question-jump" data-index="' + index +
         '" aria-label="ไปข้อที่ ' + (index + 1) + '"' + (index === session.index ? ' aria-current="page"' : '') + '>' +
         (index + 1) + '</button>';
-    }).join('');
+    };
+    const buttons = session.questions.slice(firstIndex, lastIndex)
+      .map((question, offset) => renderJumpButton(question, firstIndex + offset)).join('');
+    const pickerButtons = session.showAllQuestions
+      ? session.questions.map((question, index) => renderJumpButton(question, index, 'exam-question-picker-jump')).join('')
+      : '';
+    const picker = session.showAllQuestions
+      ? '<div class="exam-question-picker-backdrop" data-exam-question-picker-backdrop>' +
+        '<section class="exam-question-picker-modal" role="dialog" aria-modal="true" aria-labelledby="examQuestionPickerTitle">' +
+        '<div class="exam-question-picker-head"><div><h2 id="examQuestionPickerTitle">เลือกหมายเลขข้อสอบ</h2><p>ทั้งหมด ' + total + ' ข้อ · เลือกข้อที่ต้องการไปได้ทันที</p></div>' +
+        '<button type="button" class="exam-question-picker-close" data-action="exam-question-picker-close" aria-label="ปิดหน้าต่าง">×</button></div>' +
+        '<div class="exam-question-picker-grid">' + pickerButtons + '</div>' +
+        '<div class="exam-navigation-legend"><span><i class="legend-current"></i> ข้อปัจจุบัน</span>' +
+        '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div>' +
+        '</section></div>'
+      : '';
     return '<section class="exam-navigation-panel"><div class="exam-progress-head"><span>ความคืบหน้าการทำข้อสอบ</span>' +
       '<b id="examAnsweredCount">' + answeredCount + ' / ' + total + ' ข้อที่ตอบแล้ว</b></div>' +
       '<div class="exam-progress-track" role="progressbar" aria-label="ความคืบหน้าการตอบข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '">' +
       '<span id="examProgressFill" style="width:' + percent + '%"></span></div>' +
       '<div class="exam-progress-meta"><span>กำลังทำข้อ ' + (session.index + 1) + ' จาก ' + total + ' ข้อ</span><b id="examProgressPercent">' + percent + '%</b></div>' +
-      '<div class="exam-question-navigation-head"><b>เลือกข้อสอบ</b><span>กดหมายเลขเพื่อข้ามไปยังข้อที่ต้องการ</span></div>' +
+      '<div class="exam-question-navigation-head"><div class="exam-question-navigation-copy"><b>เลือกข้อสอบ</b>' +
+      '<span>ชุดที่ ' + (page + 1) + ' / ' + pageCount + ' · ข้อ ' + (firstIndex + 1) + '–' + lastIndex + ' จาก ' + total + '</span></div>' +
+      '<div class="exam-question-page-controls">' +
+      '<button type="button" class="exam-question-page-button" data-action="exam-question-page-prev" aria-label="ชุดก่อนหน้า"' + (page === 0 ? ' disabled' : '') + '>‹</button>' +
+      '<span class="exam-question-page-indicator">' + (page + 1) + ' / ' + pageCount + '</span>' +
+      '<button type="button" class="exam-question-page-button" data-action="exam-question-page-next" aria-label="ชุดถัดไป"' + (page >= pageCount - 1 ? ' disabled' : '') + '>›</button>' +
+      '<button type="button" class="exam-question-picker-button" data-action="exam-question-picker-open">ดูทั้งหมด</button>' +
+      '</div></div>' +
       '<div class="exam-question-grid">' + buttons + '</div>' +
       '<div class="exam-navigation-legend"><span><i class="legend-current"></i> ข้อปัจจุบัน</span>' +
-      '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>';
+      '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>' +
+      picker;
   }
 
   function captureCurrentExamQuestionDraft() {
@@ -2569,6 +2606,14 @@
   $('#pageContent').addEventListener('click', (event) => {
     if (event.target.matches('[data-quizgen-modal-backdrop]')) { quizGenCreateType = ''; render(); return; }
     if (event.target.matches('[data-exam-launch-backdrop]')) { quizGenExamLaunchId = ''; render(); return; }
+    if (event.target.matches('[data-exam-question-picker-backdrop]')) {
+      if (activeExamSession && !activeExamSession.finished) {
+        captureCurrentExamQuestionDraft();
+        activeExamSession.showAllQuestions = false;
+        render();
+      }
+      return;
+    }
     const goButton = event.target.closest('[data-go]');
     if (goButton) { goTo(goButton.dataset.go); return; }
     const actionButton = event.target.closest('[data-action]');
@@ -2622,6 +2667,9 @@
       attemptReviewVisible = !attemptReviewVisible;
       render();
       if (attemptReviewVisible) window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (action === 'exam-draft-toggle') {
+      examDraftCenterCollapsed = !examDraftCenterCollapsed;
+      render();
     } else if (action === 'exam-session-resume') {
       resumeSavedExam();
     } else if (action === 'question-bookmark-toggle') {
@@ -2829,6 +2877,28 @@
           toast('บันทึกข้อสอบที่ทำค้างไว้แล้ว · กลับมาทำต่อได้จากภาพรวม');
         }
       }
+    } else if (action === 'exam-question-picker-open' || action === 'exam-question-picker-close') {
+      const session = activeExamSession;
+      if (session && !session.finished) {
+        captureCurrentExamQuestionDraft();
+        session.showAllQuestions = action === 'exam-question-picker-open';
+        persistExamDraft(session);
+        render();
+      }
+    } else if (action === 'exam-question-page-prev' || action === 'exam-question-page-next') {
+      const session = activeExamSession;
+      if (session && !session.finished) {
+        captureCurrentExamQuestionDraft();
+        const pageCount = Math.max(1, Math.ceil(session.questions.length / 15));
+        const currentPage = Number.isInteger(Number(session.questionNavPage)) ? Number(session.questionNavPage) : Math.floor(session.index / 15);
+        const targetPage = action === 'exam-question-page-prev' ? currentPage - 1 : currentPage + 1;
+        if (targetPage >= 0 && targetPage < pageCount) {
+          session.questionNavPage = targetPage;
+          persistExamDraft(session);
+          render();
+          if (session.mode === 'timed') updateExamCountdown();
+        }
+      }
     } else if (action === 'exam-question-prev' || action === 'exam-question-next' || action === 'exam-question-jump') {
       const session = activeExamSession;
       if (session && !session.finished) {
@@ -2837,6 +2907,8 @@
           : action === 'exam-question-next' ? session.index + 1 : Number(actionButton.dataset.index);
         if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < session.questions.length) {
           session.index = targetIndex;
+          session.questionNavPage = Math.floor(targetIndex / 15);
+          session.showAllQuestions = false;
           persistExamDraft(session);
           render();
           if (session.mode === 'timed') updateExamCountdown();
@@ -2860,6 +2932,8 @@
       if (activeExamSession) {
         captureCurrentExamQuestionDraft();
         activeExamSession.index = Math.min(activeExamSession.index + 1, activeExamSession.questions.length - 1);
+        activeExamSession.questionNavPage = Math.floor(activeExamSession.index / 15);
+        activeExamSession.showAllQuestions = false;
         persistExamDraft(activeExamSession);
         render();
       }
