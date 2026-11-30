@@ -271,6 +271,67 @@
     return readSavedExamDraft();
   }
 
+  function notifyExamDraftCloudChange() {
+    if (typeof window.MedStudyFlowBridge?.onLocalStateChanged !== 'function') return;
+    try { window.MedStudyFlowBridge.onLocalStateChanged(); }
+    catch (error) { console.warn('Could not queue exam draft cloud sync:', error); }
+  }
+
+  function readRawExamDraftForSync() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
+      if (!saved || typeof saved !== 'object' || saved.finished === true ||
+          !Array.isArray(saved.questions) || !saved.questions.length) return null;
+      const snapshot = JSON.parse(JSON.stringify(saved));
+      delete snapshot.timerId;
+      delete snapshot.questionNavPage;
+      delete snapshot.showAllQuestions;
+      return snapshot;
+    } catch (error) {
+      console.warn('Could not read exam draft for Cloud Sync:', error);
+      return null;
+    }
+  }
+
+  function getExamDraftSyncRecords() {
+    const draft = readRawExamDraftForSync();
+    if (!draft) return [];
+    const createdAt = Number(draft.startedAt) || Number(draft.savedAt) || Date.now();
+    return [{
+      id: '',
+      createdAt,
+      updatedAt: Number(draft.savedAt) || createdAt,
+      draft
+    }];
+  }
+
+  function applyExamDraftFromCloud(records) {
+    const record = Array.isArray(records) ? records[0] : null;
+    const incoming = record?.draft && typeof record.draft === 'object' &&
+      !Array.isArray(record.draft) && record.draft.finished !== true &&
+      Array.isArray(record.draft.questions) && record.draft.questions.length
+      ? JSON.parse(JSON.stringify(record.draft))
+      : null;
+    const current = readRawExamDraftForSync();
+    if (JSON.stringify(current) === JSON.stringify(incoming)) return;
+
+    const wasActive = Boolean(activeExamSession && !activeExamSession.finished);
+    if (wasActive) clearExamTimer();
+    try {
+      if (incoming) localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(incoming));
+      else localStorage.removeItem(EXAM_DRAFT_KEY);
+    } catch (error) {
+      console.error('Could not apply the Cloud exam draft:', error);
+      toast('รับร่างข้อสอบจาก Cloud ไม่สำเร็จ กรุณาตรวจสอบพื้นที่จัดเก็บ');
+      return;
+    }
+    if (wasActive) {
+      activeExamSession = readSavedExamDraft();
+      if (activeExamSession?.mode === 'timed' && currentPage === 'quizgen') startExamTimer();
+      if (!activeExamSession) quizGenView = 'library';
+    }
+  }
+
   function persistExamDraft(session = activeExamSession) {
     if (!session || session.finished) return;
     try {
@@ -280,14 +341,17 @@
       delete snapshot.showAllQuestions;
       snapshot.savedAt = Date.now();
       localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(snapshot));
+      notifyExamDraftCloudChange();
     } catch (error) {
       console.warn('Could not save exam draft:', error);
     }
   }
 
   function clearExamDraft() {
-    try { localStorage.removeItem(EXAM_DRAFT_KEY); }
-    catch (error) { console.warn('Could not clear saved exam draft:', error); }
+    try {
+      localStorage.removeItem(EXAM_DRAFT_KEY);
+      notifyExamDraftCloudChange();
+    } catch (error) { console.warn('Could not clear saved exam draft:', error); }
   }
 
   function resumeSavedExam() {
@@ -3653,7 +3717,11 @@
   // Bridge lets cloud.js safely load remote data and observe local changes.
   window.MedStudyFlowBridge = {
     onLocalStateChanged: null,
-    getState() { return structuredClone(state); },
+    getState() {
+      const snapshot = structuredClone(state);
+      snapshot.exam_drafts = getExamDraftSyncRecords();
+      return snapshot;
+    },
     replaceState(nextState, options = {}) {
       const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
       const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
@@ -3665,6 +3733,7 @@
         attempts: Array.isArray(clean.attempts) ? clean.attempts : [],
         bookmarks: Array.isArray(clean.bookmarks) ? clean.bookmarks : []
       };
+      applyExamDraftFromCloud(clean.exam_drafts);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
       activeQuiz = null;
