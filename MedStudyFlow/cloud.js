@@ -683,12 +683,20 @@
       showMessage(lastStatusText, true);
       return false;
     }
+    if (!navigator.onLine) {
+      setPendingSync(true);
+      lastStatusText = 'ออฟไลน์ · ข้อมูลยังอยู่ในอุปกรณ์และจะซิงก์เมื่อกลับมาออนไลน์';
+      refreshModal();
+      return false;
+    }
     if (syncPaused && !force) {
-      lastStatusText = 'ข้อมูลในเครื่องยังไม่ถูกส่งขึ้น Cloud · กดซิงก์ข้อมูลตอนนี้เมื่อต้องการอัปโหลด';
-      statusLine.textContent = lastStatusText;
+      setPendingSync(true);
+      lastStatusText = 'มีข้อมูลรอซิงก์ · กดซิงก์ข้อมูลตอนนี้เพื่อตรวจสอบและส่งข้อมูลต่อ';
+      refreshModal();
       return false;
     }
     if (syncing) { queued = true; return false; }
+    setPendingSync(true);
     syncPaused = false;
     syncing = true;
     refreshModal();
@@ -749,6 +757,8 @@
       } while (queued);
 
       localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+      setPendingSync(false, session.user.id);
+      cancelSyncRetry();
       const syncRecord = { syncedAt: new Date().toISOString(), counts: getStateCounts(baseline || EMPTY) };
       const verificationCounts = getStateCounts(baseline || EMPTY);
       const submittedCounts = getStateCounts(bridge.getState());
@@ -769,24 +779,33 @@
       showMessage('ซิงก์ข้อมูลสำเร็จแล้ว · ' + formatCounts(syncRecord.counts));
       return true;
     } catch (error) {
-      // A failed sync must survive a page reload. Otherwise initializeSession may
-      // replace an unsynced local workspace with an older/empty Cloud snapshot.
-      syncPaused = true;
+      // Keep the local workspace and a durable pending marker. Retry transient network
+      // failures automatically; pause non-network errors so RLS/conflict issues need review.
+      const transientFailure = isTransientNetworkError(error);
+      syncPaused = !transientFailure;
       if (session) {
         try {
-          localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
+          setPendingSync(true, session.user.id);
+          if (transientFailure) {
+            localStorage.removeItem('medstudyflow-cloud-sync-paused-' + session.user.id);
+          } else {
+            localStorage.setItem('medstudyflow-cloud-sync-paused-' + session.user.id, '1');
+          }
           localStorage.setItem('medstudyflow-local-backup-' + session.user.id, JSON.stringify(bridge.getState()));
         } catch (backupError) {
-          console.warn('Could not persist the paused-sync backup:', backupError);
+          console.warn('Could not persist the pending sync backup:', backupError);
         }
       }
       console.error(error);
-      lastStatusText = 'ซิงก์ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด');
+      lastStatusText = transientFailure
+        ? 'เชื่อมต่อ Cloud ไม่ได้ชั่วคราว · เก็บข้อมูลในเครื่องและจะลองซิงก์ใหม่อัตโนมัติ'
+        : 'ซิงก์ไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด') + ' · เก็บข้อมูลในเครื่องไว้และหยุดซิงก์อัตโนมัติเพื่อป้องกันข้อมูลสูญหาย';
       statusLine.textContent = lastStatusText;
       showMessage(
         (error.message || 'เกิดข้อผิดพลาดในการซิงก์') + ' ข้อมูลในเครื่องยังคงเก็บไว้ ไม่ได้ถูกแทนที่ด้วยข้อมูล Cloud ที่ไม่ครบ',
         true
       );
+      if (transientFailure) scheduleSyncRetry();
       return false;
     } finally {
       syncing = false;
@@ -794,7 +813,18 @@
     }
   }
   function scheduleSync() {
-    if (!session || baseline === null || syncPaused) return;
+    if (!session || baseline === null) return;
+    setPendingSync(true);
+    if (syncPaused) {
+      lastStatusText = 'มีข้อมูลใหม่ในอุปกรณ์ · การซิงก์หยุดไว้จนกว่าจะตรวจสอบหรือกดซิงก์เอง';
+      refreshModal();
+      return;
+    }
+    if (!navigator.onLine) {
+      lastStatusText = 'ออฟไลน์ · ข้อมูลใหม่ถูกเก็บไว้ในอุปกรณ์และจะซิงก์เมื่อกลับมาออนไลน์';
+      refreshModal();
+      return;
+    }
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => syncNow(), 650);
   }
