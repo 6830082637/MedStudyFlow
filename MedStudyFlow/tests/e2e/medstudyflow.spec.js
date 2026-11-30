@@ -899,3 +899,116 @@ test('JSON backup import restores Bookmark and Mark for Review records', async (
   await expect(savedItem).toContainText('Bookmark');
   await expect(savedItem).toContainText('ต้องทบทวน');
 });
+
+
+test('Smart Flashcard Recommendations rank by exam weaknesses, Again lapses, and due dates', async ({ page }) => {
+  const now = Date.now();
+  const meta = (overrides = {}) => ({
+    __msfSpacedRepetitionV1: 1,
+    repetitions: 1,
+    intervalDays: 3,
+    easeFactor: 2.5,
+    dueAt: now + 2 * 24 * 60 * 60 * 1000,
+    lastReviewedAt: now - 24 * 60 * 60 * 1000,
+    reviewCount: 3,
+    lapses: 2,
+    lastRating: 'again',
+    ...overrides
+  });
+  const repeatedPrompt = 'Which RBC has a target appearance?';
+  const q1 = {
+    id: 'smart-exam-q1',
+    topic: '__MSF_EXAM__|smart-exam|RBC%20Morphology|MCQ',
+    prompt: repeatedPrompt,
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Saved exam explanation.'
+  };
+  const q2 = {
+    id: 'smart-exam-q2',
+    topic: '__MSF_EXAM__|smart-exam|RBC%20Morphology|MCQ',
+    prompt: 'Which RBC has central pallor?',
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Saved exam explanation.'
+  };
+  const localState = {
+    subjects: [{ id: 'smart-hema', name: 'Hematology' }],
+    tasks: [],
+    bookmarks: [],
+    questions: [
+      {
+        id: 'smart-card-target',
+        subjectId: 'smart-hema',
+        topic: '__MSF_SET__|smart-rbc|RBC%20Morphology',
+        prompt: repeatedPrompt,
+        options: [meta()],
+        answer: 0,
+        explanation: 'A red blood cell with a bullseye-like central appearance.'
+      },
+      {
+        id: 'smart-card-second',
+        subjectId: 'smart-hema',
+        topic: '__MSF_SET__|smart-rbc|RBC%20Morphology',
+        prompt: 'Target cells have a central bullseye appearance.',
+        options: [meta({ lapses: 0, dueAt: now + 10 * 24 * 60 * 60 * 1000 })],
+        answer: 0,
+        explanation: 'A bullseye-like appearance.'
+      },
+      {
+        id: 'smart-card-unrelated',
+        subjectId: 'smart-hema',
+        topic: '__MSF_SET__|smart-wbc|WBC%20Function',
+        prompt: 'Describe neutrophil granules.',
+        options: [meta({ lapses: 0, dueAt: now + 10 * 24 * 60 * 60 * 1000 })],
+        answer: 0,
+        explanation: 'Granules contain enzymes and antimicrobial substances.'
+      }
+    ],
+    attempts: [
+      {
+        id: 'smart-attempt-1', title: 'Hematology Exam', subject: 'Hematology',
+        score: 0, total: 1, percent: 0, createdAt: now - 24 * 60 * 60 * 1000,
+        details: [{ questionId: q1.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot: q1 }]
+      },
+      {
+        id: 'smart-attempt-2', title: 'Hematology Exam', subject: 'Hematology',
+        score: 0, total: 1, percent: 0, createdAt: now - 2 * 24 * 60 * 60 * 1000,
+        details: [{ questionId: q1.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot: q1 }]
+      },
+      {
+        id: 'smart-attempt-3', title: 'Hematology Exam', subject: 'Hematology',
+        score: 1, total: 1, percent: 100, createdAt: now - 3 * 24 * 60 * 60 * 1000,
+        details: [{ questionId: q2.id, topic: 'RBC Morphology', correct: true, answered: true, questionSnapshot: q2 }]
+      }
+    ]
+  };
+  await preparePage(page);
+  await page.addInitScript((state) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  }, localState);
+  await page.goto('/');
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+
+  const panel = page.locator('.flashcard-recommendation-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.flashcard-recommendation-row')).toHaveCount(2);
+  const target = panel.locator('[data-card-id="smart-card-target"]');
+  await expect(target).toContainText('เคยกด Again 2 ครั้ง');
+  await expect(target).toContainText('ความแม่นยำ 33% จาก 3 คำตอบ');
+  await expect(target).toContainText('ตอบผิด 2 จาก 2 ครั้ง');
+  await expect(panel).not.toContainText('Describe neutrophil granules.');
+
+  await panel.locator('[data-action="flashcard-recommendation-filter"][data-filter="exam"]').click();
+  await expect(panel.locator('.flashcard-recommendation-row')).toHaveCount(2);
+  await expect(panel.locator('[data-filter="exam"]')).toHaveClass(/is-active/);
+
+  await target.locator('[data-action="flashcard-recommendation-start"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText(repeatedPrompt);
+  await expect(page.locator('.study-flashcard')).not.toContainText('Target cells have a central bullseye appearance.');
+  await page.locator('[data-action="study-card-flip"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText('A red blood cell with a bullseye-like central appearance.');
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toContainText('ทบทวนแล้ว 1 ใบ');
+});
