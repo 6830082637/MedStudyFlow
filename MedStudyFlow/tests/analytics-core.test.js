@@ -238,3 +238,134 @@ test('Advanced Exam Analytics does not label a single incorrect answer as a freq
   assert.equal(result.wrongCount, 1);
   assert.equal(result.frequentMisses.length, 0);
 });
+
+
+test('Smart Flashcard Recommendations combine due dates, Again lapses, weak exam topics, and recurring missed questions without duplicates', () => {
+  const cardState = (overrides = {}) => ({
+    [spacedRepetition.META_KEY]: 1,
+    repetitions: 1,
+    intervalDays: 3,
+    easeFactor: 2.5,
+    dueAt: NOW + 2 * DAY,
+    lastReviewedAt: NOW - DAY,
+    reviewCount: 3,
+    lapses: 2,
+    lastRating: 'again',
+    ...overrides
+  });
+  const repeatedPrompt = 'Which RBC has a target appearance?';
+  const cards = [
+    {
+      id: 'fc-rbc-target',
+      subjectId: 'subject-hema',
+      topic: '__MSF_SET__|set-rbc|RBC%20Morphology',
+      prompt: repeatedPrompt,
+      options: [cardState()]
+    },
+    {
+      id: 'fc-rbc-second',
+      subjectId: 'subject-hema',
+      topic: '__MSF_SET__|set-rbc|RBC%20Morphology',
+      prompt: 'Describe the central pallor of a target cell.',
+      options: [cardState({ lapses: 0, dueAt: NOW + 10 * DAY })]
+    },
+    {
+      id: 'fc-wbc-new',
+      subjectId: 'subject-hema',
+      topic: '__MSF_SET__|set-wbc|WBC%20Function',
+      prompt: 'What is the main function of a neutrophil?',
+      options: []
+    },
+    {
+      id: 'fc-wbc-scheduled',
+      subjectId: 'subject-hema',
+      topic: '__MSF_SET__|set-wbc|WBC%20Function',
+      prompt: 'Describe neutrophil granules.',
+      options: [cardState({ lapses: 0, dueAt: NOW + 10 * DAY })]
+    },
+    {
+      id: 'fc-rbc-other-subject',
+      subjectId: 'subject-chem',
+      topic: '__MSF_SET__|set-rbc-chem|RBC%20Morphology',
+      prompt: 'A card with the same title in a different subject.',
+      options: [cardState({ lapses: 0, dueAt: NOW + 10 * DAY })]
+    }
+  ];
+  const questionSnapshot = {
+    id: 'exam-rbc-target',
+    topic: '__MSF_EXAM__|exam-rbc|RBC%20Morphology|MCQ',
+    prompt: repeatedPrompt,
+    options: ['A', 'B', 'C', 'D'],
+    answer: 0
+  };
+  const otherSnapshot = {
+    id: 'exam-rbc-other',
+    topic: '__MSF_EXAM__|exam-rbc|RBC%20Morphology|MCQ',
+    prompt: 'Which RBC has central pallor?',
+    options: ['A', 'B', 'C', 'D'],
+    answer: 0
+  };
+  const attempts = [
+    {
+      id: 'exam-rbc-1', subject: 'Hematology', score: 0, total: 1, percent: 0, createdAt: NOW - DAY,
+      details: [{ questionId: questionSnapshot.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot }]
+    },
+    {
+      id: 'exam-rbc-2', subject: 'Hematology', score: 0, total: 1, percent: 0, createdAt: NOW - 2 * DAY,
+      details: [{ questionId: questionSnapshot.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot }]
+    },
+    {
+      id: 'exam-rbc-3', subject: 'Hematology', score: 1, total: 1, percent: 100, createdAt: NOW - 3 * DAY,
+      details: [{ questionId: otherSnapshot.id, topic: 'RBC Morphology', correct: true, answered: true, questionSnapshot: otherSnapshot }]
+    }
+  ];
+  const result = analytics.buildFlashcardRecommendations({
+    attempts,
+    questions: [...cards, cards[0]],
+    subjects: [
+      { id: 'subject-hema', name: 'Hematology' },
+      { id: 'subject-chem', name: 'Clinical Chemistry' }
+    ],
+    now: NOW,
+    scheduler: spacedRepetition
+  });
+
+  assert.equal(result.total, 3);
+  assert.equal(result.examSignals, 2);
+  assert.equal(result.lapses, 1);
+  assert.equal(result.dueSoon, 1);
+  assert.equal(result.dueNow, 1);
+
+  const repeated = result.items.find((item) => item.cardId === 'fc-rbc-target');
+  assert.ok(repeated);
+  assert.deepEqual(repeated.reasons.filter((reason) => reason.includes('Again')), ['เคยกด Again 2 ครั้ง']);
+  assert.ok(repeated.reasons.some((reason) => reason.includes('ความแม่นยำ 33% จาก 3 คำตอบ')));
+  assert.ok(repeated.reasons.some((reason) => reason.includes('ตอบผิด 2 จาก 2 ครั้ง')));
+  assert.equal(repeated.priority, 'สูง');
+
+  assert.ok(result.items.some((item) => item.cardId === 'fc-rbc-second'));
+  assert.ok(result.items.some((item) => item.cardId === 'fc-wbc-new'));
+  assert.ok(!result.items.some((item) => item.cardId === 'fc-wbc-scheduled'));
+  assert.ok(!result.items.some((item) => item.cardId === 'fc-rbc-other-subject'));
+  assert.equal(result.items.filter((item) => item.cardId === 'fc-rbc-target').length, 1);
+});
+
+test('Smart Flashcard Recommendations keep due-only cards and respect the requested result limit', () => {
+  const cards = Array.from({ length: 5 }, (_, index) => ({
+    id: 'fc-new-' + index,
+    topic: '__MSF_SET__|set-new|New%20Cards',
+    prompt: 'New card ' + index,
+    options: []
+  }));
+  const result = analytics.buildFlashcardRecommendations({
+    attempts: [],
+    questions: cards,
+    now: NOW,
+    scheduler: spacedRepetition,
+    limit: 2
+  });
+  assert.equal(result.total, 5);
+  assert.equal(result.dueNow, 5);
+  assert.equal(result.items.length, 2);
+  assert.ok(result.items.every((item) => item.signals.isNew && item.signals.dueNow));
+});
