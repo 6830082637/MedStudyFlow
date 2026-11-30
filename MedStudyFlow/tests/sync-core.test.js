@@ -83,3 +83,120 @@ test('explicit recovery merge unions rows and lets local version win for duplica
   assert.equal(merged.questions.find(item => item.id === 'q1').prompt, 'Local copy');
   assert.equal(merged.questions.find(item => item.id === 'q2').prompt, 'Local-only');
 });
+
+
+test('Bookmark rows round-trip with stable question IDs and both review flags', () => {
+  const source = [{
+    id: uid,
+    isBookmarked: true,
+    markedForReview: true,
+    createdAt: 1795000000000,
+    updatedAt: 1795000005000
+  }];
+  const row = core.toRows('bookmarks', source, userId)[0];
+  assert.equal(row.id, uid);
+  assert.equal(row.user_id, userId);
+  assert.equal(row.is_bookmarked, true);
+  assert.equal(row.marked_for_review, true);
+  const restored = core.fromRows('bookmarks', [{
+    ...row,
+    created_at: new Date(row.created_at).toISOString(),
+    updated_at: new Date(row.updated_at).toISOString()
+  }])[0];
+  assert.deepEqual(restored, {
+    ...source[0],
+    createdAt: Date.parse(row.created_at),
+    updatedAt: Date.parse(row.updated_at)
+  });
+});
+
+test('Bookmark changes participate in three-way conflict detection', () => {
+  const base = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [{ id: uid, isBookmarked: true, markedForReview: false }] };
+  const local = { ...base, bookmarks: [{ id: uid, isBookmarked: true, markedForReview: true }] };
+  const remote = { ...base, bookmarks: [{ id: uid, isBookmarked: false, markedForReview: false }] };
+  const conflicts = core.findSyncConflicts(base, local, remote);
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].table, 'bookmarks');
+  const resolved = core.mergeThreeWay(base, local, remote, new Map([['bookmarks::' + uid, 'local']]));
+  assert.equal(resolved.bookmarks[0].markedForReview, true);
+});
+
+test('unfinished exam draft round-trips as a separate cloud record', () => {
+  const draft = {
+    setId: 'exam-set-1',
+    title: 'WBC Practice',
+    subjectId: 'subject-1',
+    questions: [{ id: uid, prompt: 'Which cell produces antibodies?', options: ['Neutrophil', 'Plasma cell'], answer: 1 }],
+    answers: [1],
+    answerStatus: [true],
+    results: [null],
+    index: 0,
+    startedAt: 1795000000000,
+    savedAt: 1795000005000,
+    finished: false,
+    mode: 'practice',
+    durationMinutes: null
+  };
+  const source = [{
+    id: userId,
+    createdAt: draft.startedAt,
+    updatedAt: draft.savedAt,
+    draft
+  }];
+  const row = core.toRows('exam_drafts', source, userId)[0];
+  assert.equal(row.id, userId);
+  assert.equal(row.user_id, userId);
+  assert.equal(row.draft.finished, false);
+  const restored = core.fromRows('exam_drafts', [{
+    ...row,
+    created_at: new Date(row.created_at).toISOString(),
+    updated_at: new Date(row.updated_at).toISOString()
+  }])[0];
+  assert.deepEqual(restored, {
+    ...source[0],
+    createdAt: Date.parse(row.created_at),
+    updatedAt: Date.parse(row.updated_at)
+  });
+});
+
+test('exam draft edits on two devices are detected as a conflict, never as an attempt', () => {
+  const baseDraft = { finished: false, answers: [null, null], answerStatus: [false, false], savedAt: 1000 };
+  const base = { exam_drafts: [{ id: userId, createdAt: 900, updatedAt: 1000, draft: baseDraft }] };
+  const local = { exam_drafts: [{ id: userId, createdAt: 900, updatedAt: 1100, draft: { ...baseDraft, answers: [1, null], answerStatus: [true, false], savedAt: 1100 } }] };
+  const remote = { exam_drafts: [{ id: userId, createdAt: 900, updatedAt: 1200, draft: { ...baseDraft, answers: [null, 2], answerStatus: [false, true], savedAt: 1200 } }] };
+  const conflicts = core.findSyncConflicts(base, local, remote);
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].table, 'exam_drafts');
+  const merged = core.mergeThreeWay(base, local, remote, new Map([['exam_drafts::' + userId, 'remote']]));
+  assert.deepEqual(merged.exam_drafts[0].draft.answers, [null, 2]);
+  assert.deepEqual(merged.attempts || [], []);
+});
+
+
+
+test('encoded Thai Flashcard and exam titles up to the UI 100-character limit fit Cloud topic storage', () => {
+  const title = 'ก'.repeat(100);
+  const encodedTitle = encodeURIComponent(title);
+  const setTopic = '__MSF_SET__|' + encodeURIComponent(uid) + '|' + encodedTitle;
+  const examTopic = '__MSF_EXAM__|' + encodeURIComponent(uid) + '|' + encodedTitle + '|SHORT_ANSWER';
+  const rows = core.toRows('questions', [
+    { id: uid, topic: setTopic, prompt: 'Flashcard', options: [], answer: 0, explanation: '' },
+    { id: '10000000-0000-4000-8000-000000000003', topic: examTopic, prompt: 'Exam question', options: ['Accepted'], answer: 0, explanation: '' }
+  ], userId);
+
+  assert.ok(Array.from(setTopic).length <= 1024);
+  assert.ok(Array.from(examTopic).length <= 1024);
+  assert.equal(rows[0].topic, setTopic);
+  assert.equal(rows[1].topic, examTopic);
+});
+
+test('question topic validation keeps ordinary topics at 80 characters and rejects overlong markers', () => {
+  assert.throws(
+    () => core.toRows('questions', [{ id: uid, topic: 'ก'.repeat(81), prompt: 'Q' }], userId),
+    /ขีดจำกัด 80 ตัวอักษร/
+  );
+  assert.throws(
+    () => core.toRows('questions', [{ id: uid, topic: '__MSF_SET__|' + 'x'.repeat(1024), prompt: 'Q' }], userId),
+    /ขีดจำกัด 1024 ตัวอักษร/
+  );
+});

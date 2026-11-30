@@ -94,6 +94,12 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 
 ไฟล์ PDF ถูกอ่านในเบราว์เซอร์และไม่ถูกอัปโหลดไป Supabase โดยอัตโนมัติ การคัดลอก Prompt ออกไปยังบริการ AI เป็นการกระทำที่ผู้ใช้เลือกเอง ฟังก์ชันนี้รองรับ PDF ที่มี text layer เท่านั้น ยังไม่รองรับ OCR สำหรับ PDF สแกนภาพ
 
+## Cloud Sync behavior
+
+Cloud Sync keeps the app local-first and reconciles changes through the account's owner-scoped rows. The sync-hardening work adds owner-filtered Realtime notifications for inserts and updates; each notification triggers a fresh Cloud read and the existing three-way merge/conflict safeguards rather than applying event payloads directly to local data. Deletes are detected through a safe 30-second refresh while the app is visible and when the app regains focus, because Supabase does not apply RLS to Realtime DELETE events.
+
+Local edits made while offline are marked in an account-specific pending queue and retained on the device with a local backup. Transient network failures retry with backoff after connectivity returns; non-network errors pause automatic retries for review. Unfinished Practice Exam drafts are stored separately from submitted attempts in the owner-only `exam_drafts` table, with one active draft per account and three-way conflict detection when the same draft is edited on multiple devices. A draft is never counted as a score or attempt.
+
 ## ขอบเขตและข้อจำกัดที่ตั้งใจไว้
 
 - ข้อมูลบันทึกใน Local Storage ของเบราว์เซอร์ และซิงก์กับ Supabase Cloud เมื่อเข้าสู่ระบบ
@@ -116,13 +122,13 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 ## Cloud Sync (Supabase)
 
 - `supabase-config.js` contains the Supabase Project URL and a publishable browser key. Publishable keys are intended for frontend use and must be protected by the configured Row Level Security (RLS) policies.
-- The app syncs subjects, tasks, questions (including Flashcards and typed exam sets), and quiz attempts (including review details).
+- The app syncs subjects, tasks, questions (including Flashcards and typed exam sets), quiz attempts (including review details), bookmarks, and one unfinished Practice Exam draft per account. Drafts are stored in `exam_drafts`, not `attempts`.
 - Cloud reads are paginated in stable order so large libraries and long attempt histories are not limited to one response page.
 - On each device, opening a signed-in account loads all Cloud pages. If the device has local records that differ from Cloud and were changed since the last successful sync, the app asks whether to merge the local records instead of silently replacing them.
 - During merge, new local Flashcards, exam questions, and attempts are uploaded to the existing `questions` and `attempts` tables. Same-ID local records are selected by the user's explicit merge choice; separate records from both sources are retained.
 - The Cloud dialog shows record counts and verifies that submitted data can be read back. A missing row or incomplete paginated response stops sync and keeps local data intact.
 - A local safety backup is stored per account in this browser. Use **กู้คืนข้อมูลสำรอง** in the Cloud dialog if you need to restore it.
-- The Supabase project must have SELECT/INSERT/UPDATE/DELETE RLS policies for the signed-in user on `subjects`, `tasks`, `questions`, and `attempts`. If a policy or column is missing, sync will show an error instead of silently claiming success.
+- The Supabase project must have owner-only SELECT/INSERT/UPDATE/DELETE RLS policies for the signed-in user on `subjects`, `tasks`, `questions`, `attempts`, `bookmarks`, and `exam_drafts`. If a policy or column is missing, sync will show an error instead of silently claiming success.
 - Conflict detection is an optimistic pre-write check, not a database transaction lock. Avoid editing the exact same record on two devices at precisely the same moment while a sync request is in flight.
 - Never put a Supabase secret key, service-role key, or database password in frontend files or GitHub.
 - Before testing sign-up, set Supabase Authentication > URL Configuration: Site URL to `https://medstudyflow.vercel.app` and add Redirect URLs `https://medstudyflow.vercel.app/**` and `http://localhost:8080/**`. Email confirmation may be required after account creation.
@@ -198,3 +204,50 @@ The dashboard includes:
 - Recent results in the selected period.
 
 Accuracy excludes unanswered questions. Older attempts without per-question detail still contribute to score averages and subject totals where available, but cannot be assigned a reliable topic mastery level. Activity charts only include question-level outcomes where recorded. These distinctions avoid inventing missing history.
+
+
+## Advanced Exam Analytics
+
+The Learning Analytics page includes an exam-focused breakdown for the selected date range:
+- Results grouped by subject, topic, question type (MCQ, True/False, Matching, Short Answer), and exam mode.
+- The same 30-day, 90-day, 1-year, and all-time filter is applied consistently to the general and exam-focused analytics.
+- Overall and grouped accuracy are computed from answered questions only; incorrect and unanswered counts are displayed separately.
+- Average session time is calculated only from submitted attempts with saved elapsed-time metadata.
+- Frequently missed questions appear only after the same question has at least two answered observations and at least two incorrect answers; each row shows its sample count.
+- Older attempts without per-question details remain in overall score history but are excluded from question-level breakdowns and counted as summary-only records.
+- Unfinished Practice Exam drafts are stored separately and are never included as submitted exam results.
+
+This feature analyzes existing attempts and attempts.details records in the browser. It does not require a new Supabase table or schema migration.
+
+
+## Smart Flashcard Recommendations
+
+The QuizGen **ระบบทบทวน** page now ranks individual Flashcards using existing study data:
+- Spaced Repetition due dates: new cards and cards due now rank ahead of cards due later; cards due within 7 days are also surfaced.
+- Flashcards with prior **Again** ratings receive additional priority based on their saved lapse count.
+- Exam-topic weakness is linked to a Flashcard set only when its decoded set title exactly matches an exam topic with at least 3 answered observations and accuracy below 70%.
+- A recurring missed exam question is linked to a Flashcard only when the normalized question text exactly matches the card prompt; at least two incorrect observations are required.
+- Each recommendation shows its reasons and sample counts, is deduplicated by Flashcard ID, and can be filtered by due date, exam evidence, or Again history. The panel displays up to 12 highest-ranked items at a time.
+- **ทบทวนบัตรนี้** starts a one-card session for the selected recommendation. The normal Again / Hard / Good / Easy scheduler updates that card's existing Spaced Repetition metadata.
+
+Recommendations use submitted attempts only. Unfinished exam drafts are excluded, and no Supabase schema or migration is required. The engine does not generate or rewrite study content.
+
+
+## Intelligent Study Planner (Level D)
+
+The Study Planner can generate a seven-day schedule from unfinished tasks, exam performance, and Flashcards that are new or due within the next seven days.
+
+- Choose the days you are available and set a daily study-time budget (15-minute increments, 15–360 minutes). The scheduler does not place sessions on unselected days or exceed the selected daily budget.
+- Unfinished tasks with the closest deadlines are prioritized. Tasks without a deadline are lower priority; tasks beyond the seven-day horizon are left for a later plan.
+- Weak topics are included only when there are at least three answered observations and accuracy is below 70%. Unanswered questions are not counted as incorrect evidence.
+- New/due Flashcards are grouped by set. Longer activities can be split into sessions across available days; anything that does not fit is reported as unscheduled.
+- Generated sessions are saved as ordinary Tasks with the dedicated kind `แผนอ่านหนังสือ`, so the existing Cloud Sync can transfer them without a new Supabase table or migration. Availability preferences remain device-local and are included in JSON backup.
+- You can move a generated session, mark it complete, or delete it. Regenerating a plan replaces only unfinished generated sessions; completed sessions and original task due dates remain unchanged.
+
+The planner is deterministic and uses saved data only. It does not invent study content or modify original assignment/exam deadlines. Cloud Sync remains user-triggered/manual; this feature does not add Realtime synchronization.
+
+## Level E roadmap — MyCourseVille Personal Course Sync
+
+Level E is planned for after all Level D acceptance criteria are complete. Its supported baseline is user-authorized iCalendar import from the user's own myCourseVille account, subject to verifying that the account's Calendar URL actually contains assignment details and deadlines. The MVP will preview and import .ics data with duplicate protection, then integrate confirmed assignments with Dashboard, Task Manager, Study Planner, and existing reminders.
+
+Automatic Calendar URL polling (default target: every 30 minutes) is conditional on a secure server-side fetch being technically reliable and permitted. The feed URL is treated as a private secret. The application will not request or store a myCourseVille password, scrape authenticated pages, or depend on undocumented internal APIs. If automatic polling cannot meet these conditions, the manual iCalendar import remains the supported approach. See PRODUCT_PLAN.md for the full Level E phases and acceptance criteria.

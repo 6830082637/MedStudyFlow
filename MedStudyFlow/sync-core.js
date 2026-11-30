@@ -6,8 +6,8 @@
   if (root) root.MedStudyFlowSyncCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function createSyncCore() {
   'use strict';
-  const TABLES = ['subjects', 'tasks', 'questions', 'attempts'];
-  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [] };
+  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks', 'exam_drafts'];
+  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [], exam_drafts: [] };
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -97,6 +97,21 @@
     const date = typeof value === 'number' ? new Date(value) : new Date(value || Date.now());
     return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
   }
+  function validateQuestionTopic(value) {
+    const topic = String(value ?? '');
+    // Match PostgreSQL btrim()/char_length() semantics: trim ordinary spaces
+    // and count Unicode code points rather than UTF-16 code units.
+    const normalized = topic.replace(/^ +| +$/g, '');
+    const isQuizGenSet = normalized.startsWith('__MSF_SET__|');
+    const isQuizGenExam = normalized.startsWith('__MSF_EXAM__|');
+    const maxLength = isQuizGenSet || isQuizGenExam ? 1024 : 80;
+    const length = Array.from(normalized).length;
+    if (length < 1 || length > maxLength) {
+      throw new Error('หัวข้อคำถามมี ' + length + ' ตัวอักษร เกินขีดจำกัด ' + maxLength + ' ตัวอักษร');
+    }
+    return topic;
+  }
+
   function toRows(table, items, userId) {
     return items.map((item) => {
       const base = { id: item.id, user_id: userId, created_at: dateToIso(item.createdAt) };
@@ -107,10 +122,16 @@
         return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done) };
       }
       if (table === 'questions') {
-        return { ...base, subject_id: item.subjectId || null, topic: String(item.topic || ''), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
+        return { ...base, subject_id: item.subjectId || null, topic: validateQuestionTopic(item.topic), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
       }
       if (table === 'attempts') {
         return { ...base, title: String(item.title || 'แบบทดสอบ'), subject: String(item.subject || 'ทุกวิชา'), score: Number(item.score || 0), total: Number(item.total || 0), percent: Number(item.percent || 0), details: Array.isArray(item.details) ? item.details : [] };
+      }
+      if (table === 'bookmarks') {
+        return { ...base, is_bookmarked: Boolean(item.isBookmarked), marked_for_review: Boolean(item.markedForReview), updated_at: dateToIso(item.updatedAt || item.createdAt) };
+      }
+      if (table === 'exam_drafts') {
+        return { ...base, draft: item.draft && typeof item.draft === 'object' ? item.draft : {}, updated_at: dateToIso(item.updatedAt || item.createdAt) };
       }
       throw new Error('Unknown MedStudyFlow table: ' + table);
     });
@@ -134,6 +155,14 @@
       if (table === 'tasks') return { ...base, title: row.title, subjectId: row.subject_id || '', due: row.due || '', kind: row.kind || 'อื่น ๆ', notes: row.notes || '', done: Boolean(row.done) };
       if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic || '', prompt: row.prompt || '', options: parseJsonArray(row.options), answer: Number(row.answer || 0), explanation: row.explanation || '' };
       if (table === 'attempts') return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: parseJsonArray(row.details) };
+      if (table === 'bookmarks') return { ...base, isBookmarked: Boolean(row.is_bookmarked), markedForReview: Boolean(row.marked_for_review), updatedAt: Date.parse(row.updated_at) || base.createdAt };
+      if (table === 'exam_drafts') {
+        let draft = row.draft;
+        if (typeof draft === 'string') {
+          try { draft = JSON.parse(draft); } catch (error) { draft = null; }
+        }
+        return { ...base, draft: draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : {}, updatedAt: Date.parse(row.updated_at) || base.createdAt };
+      }
       throw new Error('Unknown MedStudyFlow table: ' + table);
     });
   }

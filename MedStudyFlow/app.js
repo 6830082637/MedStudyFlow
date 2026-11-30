@@ -5,6 +5,10 @@
   if (!SpacedRepetition) throw new Error('Spaced Repetition module is not loaded.');
   const AdvancedAnalytics = window.MedStudyFlowAnalytics;
   if (!AdvancedAnalytics) throw new Error('Advanced Learning Analytics module is not loaded.');
+  const StudyPlanner = window.MedStudyFlowStudyPlanner;
+  if (!StudyPlanner) throw new Error('Intelligent Study Planner module is not loaded.');
+  const PLAN_TASK_KIND = StudyPlanner.PLAN_TASK_KIND;
+  const STUDY_PLANNER_SETTINGS_KEY = 'medstudyflow-study-planner-settings-v1';
   const STORAGE_KEY = 'medstudyflow-personal-v1';
   const EXAM_DRAFT_KEY = 'medstudyflow-exam-draft-v1';
   const REMINDER_ENABLED_KEY = 'medstudyflow-due-reminders-enabled';
@@ -15,8 +19,10 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const formatDate = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : 'ไม่กำหนด';
-  const defaultState = { subjects: [], tasks: [], questions: [], attempts: [] };
+  const defaultState = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] };
   let state = loadState();
+  let studyPlannerSettings = loadStudyPlannerSettings();
+  let lastStudyPlanSummary = null;
   let currentPage = 'dashboard';
   let activeQuiz = null;
   let activeStudySession = null;
@@ -27,6 +33,8 @@
   let attemptReviewVisible = false;
   let analyticsRangeDays = 90;
   let quizGenView = 'library';
+  let flashcardRecommendationFilter = 'all';
+  let savedQuestionFilter = 'all';
   let plannerView = 'list';
   let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let calendarSelectedDate = todayISO();
@@ -40,6 +48,7 @@
   let quizGenExamLaunchId = '';
   let quizGenExamDuration = 30;
   let quizGenExamDurationCustom = false;
+  let examDraftCenterCollapsed = false;
   let quizGenExamCustomMinutes = 90;
   let calculatorTab = 'dilution';
   let editingSubjectId = null;
@@ -57,15 +66,39 @@
         subjects: Array.isArray(saved.subjects) ? saved.subjects : [],
         tasks: Array.isArray(saved.tasks) ? saved.tasks : [],
         questions: Array.isArray(saved.questions) ? saved.questions : [],
-        attempts: Array.isArray(saved.attempts) ? saved.attempts : []
+        attempts: Array.isArray(saved.attempts) ? saved.attempts : [],
+        bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : []
       };
     } catch (error) {
       console.warn('Could not load saved data:', error);
       return structuredClone(defaultState);
     }
   }
+  function loadStudyPlannerSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STUDY_PLANNER_SETTINGS_KEY) || 'null');
+      return StudyPlanner.normalizeSettings(saved || {});
+    } catch (error) {
+      console.warn('Could not load study planner preferences:', error);
+      return StudyPlanner.normalizeSettings({});
+    }
+  }
+  function saveStudyPlannerSettings(settings) {
+    studyPlannerSettings = StudyPlanner.normalizeSettings(settings);
+    try {
+      localStorage.setItem(STUDY_PLANNER_SETTINGS_KEY, JSON.stringify(studyPlannerSettings));
+      return true;
+    } catch (error) {
+      console.warn('Could not save study planner preferences:', error);
+      toast('บันทึกเวลาว่างไม่สำเร็จ กรุณาตรวจสอบพื้นที่จัดเก็บ');
+      return false;
+    }
+  }
   function saveState() {
     try {
+      const questionIds = new Set(state.questions.map((question) => String(question.id)));
+      state.bookmarks = (Array.isArray(state.bookmarks) ? state.bookmarks : [])
+        .filter((bookmark) => questionIds.has(String(bookmark.id)) && (bookmark.isBookmarked || bookmark.markedForReview));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       if (typeof window.MedStudyFlowBridge?.onLocalStateChanged === 'function') {
         try { window.MedStudyFlowBridge.onLocalStateChanged(structuredClone(state)); }
@@ -238,21 +271,101 @@
     return readSavedExamDraft();
   }
 
+  function notifyExamDraftCloudChange() {
+    if (typeof window.MedStudyFlowBridge?.onLocalStateChanged !== 'function') return;
+    try { window.MedStudyFlowBridge.onLocalStateChanged(); }
+    catch (error) { console.warn('Could not queue exam draft cloud sync:', error); }
+  }
+
+  function readRawExamDraftForSync() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
+      if (!saved || typeof saved !== 'object' || saved.finished === true ||
+          !Array.isArray(saved.questions) || !saved.questions.length) return null;
+      const snapshot = JSON.parse(JSON.stringify(saved));
+      delete snapshot.timerId;
+      delete snapshot.questionNavPage;
+      delete snapshot.showAllQuestions;
+      return snapshot;
+    } catch (error) {
+      console.warn('Could not read exam draft for Cloud Sync:', error);
+      return null;
+    }
+  }
+
+  function getExamDraftSyncRecords() {
+    const draft = readRawExamDraftForSync();
+    if (!draft) return [];
+    const createdAt = Number(draft.startedAt) || Number(draft.savedAt) || Date.now();
+    const ownerId = localStorage.getItem('medstudyflow-cloud-active-user') || '';
+    return [{
+      id: ownerId,
+      createdAt,
+      updatedAt: Number(draft.savedAt) || createdAt,
+      draft
+    }];
+  }
+
+  function stableExamDraftValue(value) {
+    if (Array.isArray(value)) return '[' + value.map(stableExamDraftValue).join(',') + ']';
+    if (value && typeof value === 'object') {
+      return '{' + Object.keys(value).sort().map((key) =>
+        JSON.stringify(key) + ':' + stableExamDraftValue(value[key])
+      ).join(',') + '}';
+    }
+    return JSON.stringify(value);
+  }
+
+  function applyExamDraftFromCloud(records) {
+    const record = Array.isArray(records) ? records[0] : null;
+    const hasValidDraft = Boolean(record?.draft && typeof record.draft === 'object' &&
+      !Array.isArray(record.draft) && record.draft.finished !== true &&
+      Array.isArray(record.draft.questions) && record.draft.questions.length);
+    if (record && !hasValidDraft) {
+      console.warn('Cloud exam draft has an unsupported payload; preserving the local copy.');
+      toast('พบร่างข้อสอบจาก Cloud ที่ไม่สมบูรณ์ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
+      return;
+    }
+    const incoming = hasValidDraft ? JSON.parse(JSON.stringify(record.draft)) : null;
+    const current = readRawExamDraftForSync();
+    if (stableExamDraftValue(current) === stableExamDraftValue(incoming)) return;
+
+    const wasActive = Boolean(activeExamSession && !activeExamSession.finished);
+    if (wasActive) clearExamTimer();
+    try {
+      if (incoming) localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(incoming));
+      else localStorage.removeItem(EXAM_DRAFT_KEY);
+    } catch (error) {
+      console.error('Could not apply the Cloud exam draft:', error);
+      toast('รับร่างข้อสอบจาก Cloud ไม่สำเร็จ กรุณาตรวจสอบพื้นที่จัดเก็บ');
+      return;
+    }
+    if (wasActive) {
+      activeExamSession = readSavedExamDraft();
+      if (!activeExamSession) quizGenView = 'library';
+    }
+  }
+
   function persistExamDraft(session = activeExamSession) {
     if (!session || session.finished) return;
     try {
       const snapshot = JSON.parse(JSON.stringify(session));
       delete snapshot.timerId;
+      delete snapshot.questionNavPage;
+      delete snapshot.showAllQuestions;
       snapshot.savedAt = Date.now();
       localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(snapshot));
+      notifyExamDraftCloudChange();
     } catch (error) {
       console.warn('Could not save exam draft:', error);
     }
   }
 
   function clearExamDraft() {
-    try { localStorage.removeItem(EXAM_DRAFT_KEY); }
-    catch (error) { console.warn('Could not clear saved exam draft:', error); }
+    try {
+      localStorage.removeItem(EXAM_DRAFT_KEY);
+      notifyExamDraftCloudChange();
+    } catch (error) { console.warn('Could not clear saved exam draft:', error); }
   }
 
   function resumeSavedExam() {
@@ -325,7 +438,7 @@
     const resumeSummary = !resumeExam ? '' : resumeExam.mode === 'timed'
       ? 'โหมดสอบจับเวลา · เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil(((Number(resumeExam.deadlineAt) || Date.now()) - Date.now()) / 1000)))
       : 'โหมดฝึก · ตอบแล้ว ' + resumeAnswered + ' / ' + resumeExam.questions.length + ' ข้อ';
-    const resumePanel = resumeExam ? '<section class="panel exam-resume-panel"><div class="exam-resume-copy"><span class="eyebrow">EXAM IN PROGRESS</span><h3>' + escapeHTML(resumeExam.title || 'ข้อสอบที่ทำค้างไว้') + '</h3><p>' + escapeHTML(resumeSummary) + '</p><small>ความคืบหน้าถูกบันทึกไว้ในเบราว์เซอร์นี้โดยอัตโนมัติ</small></div><button class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button></section>' : '';
+    const resumePanel = resumeExam ? '<section class="panel exam-resume-panel"><div class="exam-resume-copy"><span class="eyebrow">EXAM IN PROGRESS</span><h3>' + escapeHTML(resumeExam.title || 'ข้อสอบที่ทำค้างไว้') + '</h3><p>' + escapeHTML(resumeSummary) + '</p><small>บันทึกในอุปกรณ์นี้ และซิงก์ผ่าน Cloud เมื่อเข้าสู่บัญชีเดียวกัน</small></div><button class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button></section>' : '';
     return `
       <div class="welcome-row"><div><div class="eyebrow">PERSONAL LEARNING SPACE</div><h1>${greeting} 👋</h1><p class="muted">ค่อย ๆ เรียนรู้และพัฒนาตัวเองไปทีละวัน</p></div><div class="date-chip">◷ &nbsp;${new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
       <section class="hero-panel"><div class="hero-copy"><span class="hero-kicker">YOUR STUDY JOURNEY</span><h2>วางแผนวันนี้<br>เพื่อเป้าหมายที่ชัดเจน</h2><p>รวมตารางเรียน งาน เครื่องมือแล็บ และการทบทวนบทเรียนไว้ในพื้นที่เดียว</p><button class="btn btn-light" data-go="planner">ไปที่ Study Planner <span>→</span></button></div><div class="hero-graphic"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-orb"><span>✦</span></div><div class="float-note note-a">✓ &nbsp; Study smart</div><div class="float-note note-b">⚗ &nbsp; Lab tools</div><div class="float-note note-c">◈ &nbsp; Practice</div></div></section>
@@ -635,6 +748,68 @@
         ).join('') + '</div>'
       : '<div class="analytics-empty compact">ยังไม่มีประวัติในช่วงเวลานี้</div>';
 
+    const exam = model.exam;
+    const examBreakdownRows = (items, labelField) => items.length
+      ? '<div class="analytics-exam-breakdown-list">' + items.slice(0, 8).map((item) => {
+          const label = item[labelField] || item.name || 'ไม่ระบุ';
+          const accuracyWidth = Math.max(0, Math.min(100, item.accuracy || 0));
+          return '<div class="analytics-exam-breakdown-row"><div class="analytics-exam-breakdown-copy"><b>' +
+            escapeHTML(label) + '</b><small>' + item.attempts + ' ครั้ง · ตอบถูก ' + item.correct +
+            ' · ตอบผิด ' + item.wrong + ' · ไม่ตอบ ' + item.unanswered + '</small></div>' +
+            '<div class="analytics-exam-breakdown-result"><strong>' + percent(item.accuracy) +
+            '</strong><div class="analytics-progress"><span style="width:' + accuracyWidth + '%"></span></div>' +
+            '<small>คำตอบ ' + item.answered + ' ตัวอย่าง</small></div></div>';
+        }).join('') + '</div>'
+      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลรายข้อในช่วงเวลานี้</div>';
+
+    const examTypes = examBreakdownRows(exam.types, 'name');
+    const examSubjects = examBreakdownRows(exam.subjects, 'name');
+    const examTopics = examBreakdownRows(exam.topics, 'topic');
+    const examModes = exam.modes.length
+      ? '<div class="analytics-exam-mode-list">' + exam.modes.map((item) =>
+          '<article class="analytics-exam-mode-row"><div><b>' + escapeHTML(item.name) + '</b><small>' +
+          item.attempts + ' ครั้ง · คะแนนเฉลี่ย ' + percent(item.averageScore) +
+          ' · ความแม่นยำ ' + percent(item.accuracy) + '</small><small>ตอบถูก ' + item.correct +
+          ' · ตอบผิด ' + item.wrong + ' · ไม่ตอบ ' + item.unanswered + '</small></div>' +
+          '<strong>' + (item.averageElapsedMinutes === null ? '—' : item.averageElapsedMinutes + ' นาที') +
+          '</strong></article>'
+        ).join('') + '</div>'
+      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลโหมดการทำข้อสอบ</div>';
+
+    const frequentMisses = exam.frequentMisses.length
+      ? '<div class="analytics-frequent-miss-list">' + exam.frequentMisses.map((item) =>
+          '<article class="analytics-frequent-miss-row"><div><b>' + escapeHTML(item.prompt) + '</b><small>' +
+          escapeHTML(item.subject) + ' · ' + escapeHTML(item.topic) + ' · ' + escapeHTML(item.type) +
+          '</small></div><div class="analytics-frequent-miss-stats"><strong>ผิด ' + item.wrong + ' / ' +
+          item.answered + ' ครั้ง</strong><small>ไม่ตอบ ' + item.unanswered + ' · ความแม่นยำ ' +
+          percent(item.accuracy) + '</small></div></article>'
+        ).join('') + '</div>'
+      : '<div class="analytics-empty compact">' + (exam.detailedAttempts
+          ? 'ยังไม่มีข้อที่ตอบผิดซ้ำอย่างน้อย 2 ครั้งในช่วงเวลานี้'
+          : 'ยังไม่มีรายละเอียดคำตอบรายข้อที่ส่งแล้วสำหรับวิเคราะห์') + '</div>';
+    const summaryOnlyNote = exam.summaryOnlyAttempts
+      ? '<p class="analytics-footnote">มีอีก ' + exam.summaryOnlyAttempts +
+        ' ครั้งที่บันทึกเฉพาะคะแนนโดยไม่มีรายละเอียดรายข้อ จึงไม่นำมาคำนวณแยกหัวข้อหรือประเภทข้อสอบ</p>'
+      : '';
+    const examAnalyticsPanel = '<section class="panel analytics-exam-panel"><div class="panel-heading"><div>' +
+      '<span class="eyebrow">ADVANCED EXAM ANALYTICS</span><h3>การวิเคราะห์ผลสอบเชิงลึก</h3>' +
+      '<p>แยกผลตามรายวิชา หัวข้อ ประเภทข้อสอบ และโหมด โดยใช้เฉพาะประวัติที่ส่งแล้ว</p></div>' +
+      '<span class="analytics-exam-count">' + exam.attempts + ' ครั้ง</span></div>' +
+      '<div class="analytics-exam-summary">' +
+      '<div><span>ความแม่นยำ</span><b>' + percent(exam.accuracy) + '</b><small>' + exam.correctCount + ' / ' + exam.answeredCount + ' คำตอบ</small></div>' +
+      '<div><span>ตอบผิด</span><b>' + exam.wrongCount + '</b><small>แยกจากข้อที่ไม่ได้ตอบ</small></div>' +
+      '<div><span>ไม่ได้ตอบ</span><b>' + exam.unansweredCount + '</b><small>ไม่รวมในตัวหารความแม่นยำ</small></div>' +
+      '<div><span>เวลาเฉลี่ย</span><b>' + (exam.averageElapsedMinutes === null ? '—' : exam.averageElapsedMinutes) +
+        (exam.averageElapsedMinutes === null ? '' : ' นาที') + '</b><small>' + exam.elapsedSessions + ' ครั้งที่มีข้อมูลเวลา</small></div>' +
+      '</div>' +
+      '<div class="analytics-exam-grid"><section><h4>ผลตามประเภทข้อสอบ</h4>' + examTypes + '</section>' +
+      '<section><h4>ผลตามโหมดการทำข้อสอบ</h4>' + examModes + '</section></div>' +
+      '<div class="analytics-exam-grid"><section><h4>ผลตามรายวิชา</h4>' + examSubjects + '</section>' +
+      '<section><h4>ผลตามหัวข้อ</h4>' + examTopics + '</section></div>' +
+      '<section class="analytics-exam-misses"><div class="panel-heading"><div><h4>ข้อที่มักตอบผิด</h4>' +
+      '<p>แสดงเมื่อมีคำตอบอย่างน้อย 2 ครั้งและตอบผิดอย่างน้อย 2 ครั้ง</p></div></div>' +
+      frequentMisses + '</section>' + summaryOnlyNote + '</section>';
+
     return '<div class="page-heading"><div><div class="eyebrow">ADVANCED LEARNING ANALYTICS</div><h1>Learning Analytics</h1>' +
       '<p class="muted">วิเคราะห์ความก้าวหน้า ความสม่ำเสมอ ความชำนาญรายหัวข้อ และการทบทวน Flashcards</p></div>' +
       '<div class="heading-stat"><strong>' + model.attempts + '</strong><span>ครั้งในช่วงที่เลือก</span></div></div>' +
@@ -651,7 +826,7 @@
       '<div class="analytics-grid analytics-advanced-grid"><section class="panel"><div class="panel-heading"><div><h3>ความสม่ำเสมอรายสัปดาห์</h3><p>กิจกรรม 8 สัปดาห์ล่าสุด</p></div></div>' + weeklyPanel +
       '</section><section class="panel"><div class="panel-heading"><div><h3>ผลตามรูปแบบการฝึก</h3><p>คะแนนเฉลี่ยแต่ละรูปแบบ</p></div></div>' + modes +
       (model.averageElapsedMinutes === null ? '' : '<p class="analytics-footnote">เวลาเฉลี่ยต่อ session: ' + model.averageElapsedMinutes + ' นาที (' + model.timedAttempts + ' sessions)</p>') +
-      '</section></div>' +
+      '</section></div>' + examAnalyticsPanel +
       '<section class="panel analytics-weak-panel"><div class="panel-heading"><div><h3>ระดับความชำนาญรายหัวข้อ</h3><p>ใช้จำนวนคำตอบขั้นต่ำเพื่อป้องกันการจัดระดับจากข้อมูลน้อย</p></div></div>' + topics + '</section>' +
       '<section class="panel analytics-spaced-panel"><div class="panel-heading"><div><h3>ภาพรวม Spaced Repetition</h3><p>สถานะคลัง Flashcards และรอบทบทวน</p></div></div>' + spacedPanel + '</section>' +
       '<section class="panel analytics-recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำล่าสุด</h3><p>ผลล่าสุดในช่วงที่เลือก</p></div><button class="text-button" data-go="quizgen">ไปที่ QuizGen →</button></div>' + recent + '</section>';
@@ -671,9 +846,141 @@
       <section class="panel"><div class="panel-heading"><div><h3>รายการรายวิชา</h3><p>${state.subjects.length} รายวิชาที่บันทึกไว้</p></div><span class="count-pill">${state.subjects.length} วิชา</span></div>${state.subjects.length ? `<div class="subject-list">${state.subjects.map((subject, index) => `<article class="subject-card"><div class="subject-symbol symbol-${index % 4}">${['H','C','M','I'][index % 4]}</div><div class="subject-content"><b>${escapeHTML(subject.name)}</b><small>${escapeHTML(subject.code || 'ไม่มีรหัสวิชา')} · ${state.tasks.filter((task) => task.subjectId === subject.id).length} งาน · ${state.questions.filter((q) => q.subjectId === subject.id).length} ข้อ</small>${subject.description ? `<p>${escapeHTML(subject.description)}</p>` : ''}</div><div class="subject-actions"><button class="icon-button" data-action="edit-subject" data-id="${escapeHTML(subject.id)}" title="แก้ไขรายวิชา" aria-label="แก้ไขรายวิชา">✎</button><button class="icon-button danger-hover" data-action="delete-subject" data-id="${escapeHTML(subject.id)}" title="ลบรายวิชา" aria-label="ลบรายวิชา">×</button></div></article>`).join('')}</div>` : emptyState('▤', 'ยังไม่มีรายวิชา', 'เพิ่มรายวิชาแรกเพื่อเริ่มจัดการการเรียนของคุณ', 'subjects', 'เพิ่มรายวิชา')}</section></div>`;
   }
 
+  function renderIntelligentStudyPlanner() {
+    const dayNames = [
+      { value: 1, label: 'จันทร์' }, { value: 2, label: 'อังคาร' },
+      { value: 3, label: 'พุธ' }, { value: 4, label: 'พฤหัสบดี' },
+      { value: 5, label: 'ศุกร์' }, { value: 6, label: 'เสาร์' },
+      { value: 0, label: 'อาทิตย์' }
+    ];
+    const selectedDays = new Set(studyPlannerSettings.availableDays);
+    const days = dayNames.map((day) =>
+      '<label class="study-plan-day-option"><input type="checkbox" name="availableDays" value="' +
+      day.value + '"' + (selectedDays.has(day.value) ? ' checked' : '') +
+      '><span>' + day.label + '</span></label>'
+    ).join('');
+    const dailyOptions = Array.from({ length: 24 }, (_, index) => (index + 1) * 15).map((minutes) =>
+      '<option value="' + minutes + '"' + (studyPlannerSettings.dailyMinutes === minutes ? ' selected' : '') +
+      '>' + minutes + ' นาที / วัน</option>'
+    ).join('');
+    const planned = state.tasks.filter((task) => task.kind === PLAN_TASK_KIND)
+      .sort((a, b) => String(a.due || '').localeCompare(String(b.due || '')) || Number(a.done) - Number(b.done));
+    const pending = planned.filter((task) => !task.done);
+    const completed = planned.length - pending.length;
+    const rows = pending.map((task) =>
+      '<article class="study-plan-task" data-plan-task-id="' + escapeHTML(task.id) + '">' +
+        '<button type="button" class="check-button" data-action="toggle-task" data-id="' + escapeHTML(task.id) +
+        '" aria-label="ทำรายการนี้เสร็จแล้ว"> </button>' +
+        '<div class="study-plan-task-copy"><b>' + escapeHTML(task.title) + '</b>' +
+        '<small>' + escapeHTML(subjectName(task.subjectId)) + ' · ' + escapeHTML(task.due ? formatDate(task.due) : 'ยังไม่กำหนดวัน') + '</small>' +
+        (task.notes ? '<p>' + escapeHTML(task.notes) + '</p>' : '') + '</div>' +
+        '<label class="study-plan-date-field">วันที่ทำ<input type="date" data-study-plan-date data-id="' +
+        escapeHTML(task.id) + '" value="' + escapeHTML(task.due || '') + '" aria-label="ย้ายวันทำรายการ ' + escapeHTML(task.title) + '"></label>' +
+        '<button type="button" class="icon-button danger-hover" data-action="delete-task" data-id="' +
+        escapeHTML(task.id) + '" aria-label="ลบรายการที่วางแผนไว้">×</button>' +
+      '</article>'
+    ).join('');
+    const summary = lastStudyPlanSummary
+      ? '<div class="study-plan-result"><strong>สร้างแผนแล้ว ' + lastStudyPlanSummary.scheduledCount +
+        ' ช่วง · ' + lastStudyPlanSummary.totalMinutes + ' นาที</strong>' +
+        '<span>' + (lastStudyPlanSummary.unscheduledCount
+          ? 'ยังจัดเวลาไม่ได้ ' + lastStudyPlanSummary.unscheduledCount + ' รายการ (' +
+            lastStudyPlanSummary.unscheduledMinutes + ' นาที) เนื่องจากเวลาว่างใน 7 วันไม่พอ'
+          : 'จัดสรรรายการที่พบลงในวันว่างที่เลือกได้ครบ') + '</span></div>'
+      : '';
+    return '<section class="panel intelligent-study-plan">' +
+      '<div class="panel-heading"><div><span class="eyebrow">LEVEL D · INTELLIGENT PLANNER</span>' +
+      '<h3>วางแผนอ่านหนังสืออัจฉริยะ</h3>' +
+      '<p>จัดตาราง 7 วันจากงานใกล้ครบกำหนด จุดอ่อนจากผลสอบ และ Flashcards ใหม่/ถึงกำหนด</p></div>' +
+      '<span class="study-plan-count">' + pending.length + ' รายการค้าง</span></div>' +
+      '<form id="studyPlanSettingsForm" class="study-plan-settings">' +
+        '<label class="study-plan-budget-label">เวลาที่ต้องการใช้ต่อวัน<select name="dailyMinutes">' + dailyOptions + '</select></label>' +
+        '<fieldset class="study-plan-days"><legend>วันที่สะดวกอ่านหนังสือ</legend><div class="study-plan-day-grid">' + days + '</div></fieldset>' +
+        '<div class="study-plan-submit"><p>ระบบจะไม่แก้กำหนดส่งของงานต้นฉบับ และจะจัดสรรเฉพาะวันที่เลือก</p>' +
+        '<button type="submit" class="btn btn-primary">✦ สร้างแผน 7 วัน</button></div>' +
+      '</form>' + summary +
+      '<div class="study-plan-generated"><div class="study-plan-generated-heading"><div><b>รายการตามแผน</b>' +
+      '<small>ย้ายวัน ทำเครื่องหมายเสร็จ หรือลบรายการได้เหมือน Task ทั่วไป</small></div>' +
+      '<span>' + pending.length + ' ค้าง · ' + completed + ' เสร็จแล้ว</span></div>' +
+      (pending.length ? '<div class="study-plan-task-list">' + rows + '</div>' :
+        '<div class="study-plan-empty">ยังไม่มีช่วงอ่านหนังสือที่สร้างไว้ กำหนดเวลาว่างด้านบนแล้วกดสร้างแผนได้เลย</div>') +
+      '</div><p class="study-plan-footnote">ช่วงอ่านหนังสือจะถูกบันทึกเป็น Task ชนิด “แผนอ่านหนังสือ” และซิงก์ผ่าน Cloud Sync เดิมได้ ส่วนค่าความสะดวกและเวลาต่อวันเก็บไว้ในอุปกรณ์นี้ และรวมอยู่ในไฟล์ Backup เมื่อ Export</p>' +
+    '</section>';
+  }
+
+  function generateIntelligentStudyPlan(availableDays, dailyMinutes) {
+    const now = Date.now();
+    const settings = StudyPlanner.normalizeSettings({ availableDays, dailyMinutes });
+    const analytics = AdvancedAnalytics.buildLearningAnalytics({
+      attempts: state.attempts,
+      questions: state.questions,
+      rangeDays: 0,
+      now,
+      scheduler: SpacedRepetition
+    });
+    const subjectIds = new Map(state.subjects.map((subject) => [
+      String(subject.name || '').trim().toLocaleLowerCase(), String(subject.id || '')
+    ]));
+    const weakTopics = analytics.topics
+      .filter((topic) => topic.total >= 3 && topic.accuracy !== null && topic.accuracy < 70)
+      .map((topic) => ({ ...topic, subjectId: subjectIds.get(String(topic.subject || '').trim().toLocaleLowerCase()) || '' }));
+    const nextWeekAt = now + 7 * StudyPlanner.DAY_MS;
+    const flashcardSets = getStudySets().map((set) => {
+      const dueCards = set.cards.filter((card) => {
+        const review = SpacedRepetition.getState(card.options, now);
+        return review.isNew || review.dueAt <= nextWeekAt;
+      });
+      return { ...set, dueCards };
+    }).filter((set) => set.dueCards.length);
+    return StudyPlanner.buildStudyPlan({
+      tasks: state.tasks,
+      weakTopics,
+      flashcardSets,
+      settings,
+      now,
+      startDate: todayISO(),
+      horizonDays: 7
+    });
+  }
+
+  function createPlanTasks(plan) {
+    const now = Date.now();
+    state.tasks = state.tasks.filter((task) => task.done || task.kind !== PLAN_TASK_KIND);
+    plan.sessions.forEach((session) => {
+      const lateNote = session.isLate && session.deadline
+        ? ' · วางหลังวันครบกำหนดเดิม ' + formatDate(session.deadline)
+        : '';
+      state.tasks.push({
+        id: uid(),
+        title: session.title,
+        subjectId: session.subjectId || '',
+        due: session.scheduledDate,
+        kind: PLAN_TASK_KIND,
+        notes: 'ใช้เวลา ' + session.minutes + ' นาที · ' + session.reason + lateNote,
+        done: false,
+        createdAt: now
+      });
+    });
+    lastStudyPlanSummary = {
+      scheduledCount: plan.scheduledCount,
+      totalMinutes: plan.totalMinutes,
+      unscheduledCount: plan.unscheduled.length,
+      unscheduledMinutes: plan.unscheduled.reduce((sum, item) => sum + item.remainingMinutes, 0)
+    };
+    saveState();
+    render();
+    if (!plan.candidateCount) {
+      toast('ยังไม่พบงาน จุดอ่อน หรือ Flashcards ที่ถึงกำหนดสำหรับแผน 7 วันนี้');
+    } else if (plan.unscheduled.length) {
+      toast('สร้างแผนแล้วบางส่วน · ยังมี ' + plan.unscheduled.length + ' รายการที่ต้องจัดเวลาเพิ่ม');
+    } else {
+      toast('สร้างแผนอ่านหนังสือ 7 วันแล้ว');
+    }
+  }
+
   function renderPlanner() {
     const filter = $('#taskFilter')?.value || 'all';
-    const tasks = [...state.tasks].filter((task) => filter === 'all' || (filter === 'done' ? task.done : !task.done))
+    const tasks = [...state.tasks].filter((task) => task.kind !== PLAN_TASK_KIND && (filter === 'all' || (filter === 'done' ? task.done : !task.done)))
       .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
     const dueToday = state.tasks.filter((task) => !task.done && task.due === todayISO()).length;
     const overdueCount = state.tasks.filter((task) => !task.done && task.due && task.due < todayISO()).length;
@@ -690,7 +997,7 @@
     const plannerContent = plannerView === 'calendar'
       ? renderStudyCalendar()
       : '<div class="section-grid form-layout"><section class="panel"><div class="panel-heading"><div><h3>เพิ่มรายการใหม่</h3><p>กำหนดสิ่งที่ต้องทำและวันครบกำหนด</p></div><span class="panel-icon">＋</span></div><form id="taskForm" class="stack-form"><label>ชื่องาน / หัวข้อที่ต้องอ่าน <input name="title" required maxlength="100" placeholder="เช่น อ่านบท RBC Morphology" /></label><label>รายวิชา <select name="subjectId">' + subjectOptions() + '</select></label><div class="form-two"><label>กำหนดวันที่ <input type="date" name="due" /></label><label>ประเภท<select name="kind"><option value="อ่านหนังสือ">อ่านหนังสือ</option><option value="งานที่ได้รับมอบหมาย">งานที่ได้รับมอบหมาย</option><option value="สอบ / Quiz">สอบ / Quiz</option><option value="อื่น ๆ">อื่น ๆ</option></select></label></div><label>หมายเหตุ <textarea name="notes" rows="3" maxlength="300" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"></textarea></label><button class="btn btn-primary" type="submit">＋ บันทึกรายการ</button></form></section>' +
-        '<section class="panel"><div class="panel-heading"><div><h3>รายการที่ต้องจัดการ</h3><p>' + state.tasks.filter((task) => !task.done).length +
+        '<section class="panel"><div class="panel-heading"><div><h3>รายการที่ต้องจัดการ</h3><p>' + state.tasks.filter((task) => task.kind !== PLAN_TASK_KIND && !task.done).length +
         ' รายการที่ยังไม่เสร็จ</p></div><select class="filter-select" id="taskFilter" aria-label="กรองรายการ"><option value="all"' + (filter === 'all' ? ' selected' : '') +
         '>ทั้งหมด</option><option value="open"' + (filter === 'open' ? ' selected' : '') + '>ยังไม่เสร็จ</option><option value="done"' + (filter === 'done' ? ' selected' : '') +
         '>เสร็จแล้ว</option></select></div>' + (tasks.length ? '<div class="planner-list">' + tasks.map((task) =>
@@ -704,7 +1011,7 @@
         ).join('') + '</div>' : '<div class="inline-empty">ไม่พบรายการในหมวดนี้ เพิ่มงานจากแบบฟอร์มด้านซ้ายได้เลย</div>') + '</section></div>';
     return '<div class="page-heading"><div><div class="eyebrow">PLAN & TRACK</div><h1>Study Planner</h1><p class="muted">วางแผนงาน วันสอบ และสิ่งที่ต้องอ่าน พร้อมติดตามสถานะได้ในที่เดียว</p></div><div class="heading-stat"><strong>' +
       state.tasks.filter((task) => task.done).length + '/' + state.tasks.length + '</strong><span>งานที่เสร็จแล้ว</span></div></div>' +
-      '<div class="planner-toolbar">' + viewSwitch + reminderBanner + '</div>' + plannerContent;
+      renderIntelligentStudyPlanner() + '<div class="planner-toolbar">' + viewSwitch + reminderBanner + '</div>' + plannerContent;
   }
 
   function NotificationSupportedAndGranted() {
@@ -1027,12 +1334,102 @@
       spacedStats: SpacedRepetition.getStats(set.cards, now)
     }));
   }
+
+  function getQuestionBookmark(questionId) {
+    return (state.bookmarks || []).find((bookmark) => String(bookmark.id) === String(questionId)) || null;
+  }
+
+  function updateQuestionBookmark(questionId, flag, value) {
+    const question = state.questions.find((item) => String(item.id) === String(questionId));
+    if (!question) { toast('ไม่พบคำถามที่ต้องการบันทึก'); return; }
+    const existing = getQuestionBookmark(questionId);
+    const next = {
+      id: question.id,
+      isBookmarked: Boolean(existing?.isBookmarked),
+      markedForReview: Boolean(existing?.markedForReview),
+      createdAt: existing?.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    next[flag] = Boolean(value);
+    if (!next.isBookmarked && !next.markedForReview) {
+      state.bookmarks = (state.bookmarks || []).filter((item) => String(item.id) !== String(questionId));
+    } else {
+      const index = (state.bookmarks || []).findIndex((item) => String(item.id) === String(questionId));
+      if (index >= 0) state.bookmarks[index] = next;
+      else state.bookmarks = [...(state.bookmarks || []), next];
+    }
+    saveState();
+    render();
+    toast(flag === 'isBookmarked'
+      ? (next.isBookmarked ? 'บันทึกคำถามไว้แล้ว' : 'นำออกจากรายการ Bookmark แล้ว')
+      : (next.markedForReview ? 'ทำเครื่องหมายว่าต้องทบทวนแล้ว' : 'ยกเลิกเครื่องหมายทบทวนแล้ว'));
+  }
+
+  function renderSavedQuestions() {
+    const questionsById = new Map(state.questions.map((question) => [String(question.id), question]));
+    const savedItems = (state.bookmarks || []).map((bookmark) => {
+      const question = questionsById.get(String(bookmark.id));
+      if (!question) return null;
+      const flashcardMeta = getStudySetMeta(question);
+      const examMeta = getExamQuestionMeta(question);
+      return { bookmark, question, kind: flashcardMeta ? 'flashcards' : examMeta ? 'exams' : 'other', meta: flashcardMeta || examMeta };
+    }).filter(Boolean).sort((a, b) => Number(b.bookmark.updatedAt || b.bookmark.createdAt || 0) -
+      Number(a.bookmark.updatedAt || a.bookmark.createdAt || 0));
+    const filterOptions = [
+      ['all', 'ทั้งหมด'], ['bookmarked', 'Bookmark'], ['review', 'ต้องทบทวน'],
+      ['flashcards', 'Flashcards'], ['exams', 'ข้อสอบ']
+    ];
+    const visible = savedItems.filter((item) => {
+      if (savedQuestionFilter === 'bookmarked') return item.bookmark.isBookmarked;
+      if (savedQuestionFilter === 'review') return item.bookmark.markedForReview;
+      if (savedQuestionFilter === 'flashcards') return item.kind === 'flashcards';
+      if (savedQuestionFilter === 'exams') return item.kind === 'exams';
+      return true;
+    });
+    const filters = filterOptions.map(([value, label]) =>
+      '<button type="button" class="quizgen-filter-button ' + (savedQuestionFilter === value ? 'is-active' : '') +
+      '" data-action="saved-question-filter" data-filter="' + value + '">' + label + '</button>'
+    ).join('');
+    const rows = visible.map(({ bookmark, question, kind, meta }) => {
+      const title = meta?.title || 'รายการที่บันทึกไว้';
+      const subject = question.subjectId ? subjectName(question.subjectId) : 'ไม่ระบุรายวิชา';
+      const flags = [
+        bookmark.isBookmarked ? '<span class="saved-question-tag is-bookmarked">★ Bookmark</span>' : '',
+        bookmark.markedForReview ? '<span class="saved-question-tag is-review">↻ ต้องทบทวน</span>' : ''
+      ].filter(Boolean).join('');
+      return '<article class="saved-question-card"><div class="saved-question-copy">' +
+        '<div class="saved-question-meta"><span>' + (kind === 'flashcards' ? 'FLASHCARD' : 'EXAM QUESTION') + '</span><span>' + escapeHTML(subject) + '</span></div>' +
+        '<h3>' + escapeHTML(question.prompt || 'ไม่มีข้อความคำถาม') + '</h3>' +
+        '<p>' + escapeHTML(title) + '</p><div class="saved-question-tags">' + flags + '</div></div>' +
+        '<div class="saved-question-actions"><button type="button" class="btn btn-primary btn-small" data-action="saved-question-open" data-id="' +
+        escapeHTML(question.id) + '" data-kind="' + kind + '" data-set-id="' + escapeHTML(meta?.id || '') + '">' +
+        (kind === 'flashcards' ? 'เปิดบัตรนี้' : 'เปิดข้อนี้') + ' →</button>' +
+        (bookmark.isBookmarked ? '<button type="button" class="btn btn-outline btn-small" data-action="saved-question-unbookmark" data-id="' + escapeHTML(question.id) + '">เลิก Bookmark</button>' : '') +
+        (bookmark.markedForReview ? '<button type="button" class="btn btn-outline btn-small" data-action="saved-question-unreview" data-id="' + escapeHTML(question.id) + '">ยกเลิกทบทวน</button>' : '') +
+        '</div></article>';
+    }).join('');
+    const empty = '<div class="quizgen-empty saved-question-empty"><div class="quizgen-empty-icon">☆</div>' +
+      '<h3>' + (savedItems.length ? 'ไม่พบรายการในตัวกรองนี้' : 'ยังไม่มีรายการที่บันทึกไว้') + '</h3>' +
+      '<p>ระหว่างเรียน Flashcards หรือทำข้อสอบ กด Bookmark หรือ “ต้องทบทวน” เพื่อรวบรวมรายการไว้ที่นี่</p>' +
+      '<button type="button" class="btn btn-outline" data-action="quizgen-view" data-view="library">กลับไปคลังการเรียน</button></div>';
+    return '<main class="quizgen-library saved-questions-page">' + renderQuizGenTabs('saved') +
+      '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR SAVED STUDY ITEMS</span>' +
+      '<h1>รายการที่บันทึกไว้</h1><p>รวม Flashcards และข้อสอบที่ต้องการกลับมาทบทวน</p>' +
+      '<div class="quizgen-library-stats"><span><b>' + savedItems.length + '</b> รายการ</span><i></i>' +
+      '<span><b>' + savedItems.filter((item) => item.bookmark.isBookmarked).length + '</b> Bookmark</span><i></i>' +
+      '<span><b>' + savedItems.filter((item) => item.bookmark.markedForReview).length + '</b> ต้องทบทวน</span></div></div></header>' +
+      '<section class="quizgen-library-toolbar saved-question-toolbar"><div class="quizgen-filters">' + filters + '</div></section>' +
+      (rows ? '<section class="saved-question-list">' + rows + '</section>' : empty) + '</main>';
+  }
+
   function renderQuizGenTabs(activeView = 'library') {
     const dueCount = getSpacedReviewSets().reduce((sum, set) => sum + set.spacedStats.due, 0);
+    const savedCount = (state.bookmarks || []).filter((item) => item.isBookmarked || item.markedForReview).length;
     return '<nav class="quizgen-section-tabs" aria-label="ส่วนของ QuizGen">' +
       '<button type="button" class="' + (activeView === 'library' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="library">คลังการเรียน</button>' +
       '<button type="button" class="' + (activeView === 'review' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="review">ระบบทบทวน <span>' + dueCount + '</span></button>' +
       '<button type="button" class="' + (activeView === 'history' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="history">ประวัติการสอบ <span>' + state.attempts.length + '</span></button>' +
+      '<button type="button" class="' + (activeView === 'saved' ? 'is-active' : '') + '" data-action="quizgen-view" data-view="saved">บันทึกไว้ <span>' + savedCount + '</span></button>' +
       '</nav>';
   }
   function renderSpacedReviewDashboard() {
@@ -1062,6 +1459,73 @@
           escapeHTML(formatSpacedDueDate(set.spacedStats.nextDueAt)) + '</small></div>'
         ).join('') + '</div>'
       : '<div class="inline-empty">ยังไม่มีบัตรที่ถูกกำหนดรอบทบทวนในอนาคต</div>';
+
+    const recommendationModel = AdvancedAnalytics.buildFlashcardRecommendations({
+      attempts: state.attempts,
+      questions: state.questions,
+      subjects: state.subjects,
+      now,
+      scheduler: SpacedRepetition,
+      limit: 50
+    });
+    const recommendations = recommendationModel.items;
+    const filters = [
+      { id: 'all', label: 'ทั้งหมด', count: recommendations.length },
+      { id: 'due', label: 'ถึงกำหนด / ใกล้ถึง', count: recommendations.filter((item) => item.signals.dueNow || item.signals.dueSoon).length },
+      { id: 'exam', label: 'ผลสอบชี้จุดอ่อน', count: recommendations.filter((item) => item.signals.weakTopic || item.signals.frequentMiss).length },
+      { id: 'lapses', label: 'เคยกด Again', count: recommendations.filter((item) => item.signals.lapses).length }
+    ];
+    const allowedFilters = new Set(filters.map((item) => item.id));
+    if (!allowedFilters.has(flashcardRecommendationFilter)) flashcardRecommendationFilter = 'all';
+    const filterMatches = (item) => flashcardRecommendationFilter === 'all' ||
+      (flashcardRecommendationFilter === 'due' && (item.signals.dueNow || item.signals.dueSoon)) ||
+      (flashcardRecommendationFilter === 'exam' && (item.signals.weakTopic || item.signals.frequentMiss)) ||
+      (flashcardRecommendationFilter === 'lapses' && item.signals.lapses);
+    const filteredRecommendations = recommendations.filter(filterMatches);
+    const recommendationFilters = filters.map((filter) =>
+      '<button type="button" class="' + (flashcardRecommendationFilter === filter.id ? 'is-active' : '') +
+      '" data-action="flashcard-recommendation-filter" data-filter="' + filter.id + '" aria-pressed="' +
+      (flashcardRecommendationFilter === filter.id) + '">' + filter.label + ' <span>' + filter.count + '</span></button>'
+    ).join('');
+    const recommendationBadges = (item) => [
+      item.signals.dueNow ? '<span class="recommendation-reason is-due">' + (item.isNew ? 'บัตรใหม่' : 'ถึงกำหนดแล้ว') + '</span>' : '',
+      item.signals.dueSoon ? '<span class="recommendation-reason is-upcoming">ถึงกำหนดใน 7 วัน</span>' : '',
+      item.signals.weakTopic ? '<span class="recommendation-reason is-exam">หัวข้อคะแนนต่ำ</span>' : '',
+      item.signals.frequentMiss ? '<span class="recommendation-reason is-missed">โจทย์ตอบผิดซ้ำ</span>' : '',
+      item.signals.lapses ? '<span class="recommendation-reason is-lapse">เคยกด Again</span>' : ''
+    ].filter(Boolean).join('');
+    const recommendationRows = filteredRecommendations.slice(0, 12).map((item) =>
+      '<article class="flashcard-recommendation-row" data-card-id="' + escapeHTML(item.cardId) + '">' +
+      '<div class="flashcard-recommendation-main"><div class="flashcard-recommendation-meta"><span>' +
+      escapeHTML(item.subject || 'ไม่ระบุรายวิชา') + ' · ' + escapeHTML(item.setTitle) + '</span>' +
+      '<span class="recommendation-priority priority-' + (item.priority === 'สูง' ? 'high' : item.priority === 'ปานกลาง' ? 'medium' : 'normal') +
+      '">' + item.priority + '</span></div><h4>' + escapeHTML(item.prompt || 'Flashcard') + '</h4>' +
+      '<div class="flashcard-recommendation-reasons">' + recommendationBadges(item) + '</div>' +
+      '<ul class="flashcard-recommendation-evidence">' + item.reasons.map((reason) =>
+        '<li>' + escapeHTML(reason) + '</li>'
+      ).join('') + '</ul><small class="flashcard-recommendation-due">' +
+      (item.signals.dueNow ? 'ถึงกำหนดแล้ว' : 'รอบทบทวน ' + escapeHTML(formatSpacedDueDate(item.dueAt))) +
+      (item.reviewCount ? ' · ทบทวนแล้ว ' + item.reviewCount + ' ครั้ง' : '') + '</small></div>' +
+      '<button type="button" class="btn btn-primary btn-small flashcard-recommendation-start" data-action="flashcard-recommendation-start" data-id="' +
+      escapeHTML(item.cardId) + '" data-set-id="' + escapeHTML(item.setId) + '">ทบทวนบัตรนี้ →</button></article>'
+    ).join('');
+    const recommendationsMarkup = '<section class="panel flashcard-recommendation-panel">' +
+      '<div class="panel-heading"><div><span class="eyebrow">SMART FLASHCARD RECOMMENDATION</span>' +
+      '<h3>คำแนะนำการทบทวนอัจฉริยะ</h3><p>จัดลำดับจากกำหนดทบทวน ประวัติ Again และหลักฐานจากผลสอบ</p></div>' +
+      '<span class="count-pill">' + recommendationModel.total + ' ใบ</span></div>' +
+      '<div class="flashcard-recommendation-filters" role="group" aria-label="กรองคำแนะนำ">' + recommendationFilters + '</div>' +
+      (filteredRecommendations.length
+        ? '<div class="flashcard-recommendation-list">' + recommendationRows + '</div>' +
+          (filteredRecommendations.length > 12 ? '<p class="analytics-footnote">แสดง 12 รายการแรกจาก ' + filteredRecommendations.length + ' รายการ เรียงตามความสำคัญ</p>' : '')
+        : '<div class="flashcard-recommendation-empty"><b>' +
+          (recommendationModel.total ? 'ไม่มีคำแนะนำในตัวกรองนี้' : 'ยังไม่มีบัตรที่เข้าเกณฑ์แนะนำ') +
+          '</b><p>' + (recommendationModel.total
+            ? 'เปลี่ยนตัวกรองเพื่อดูคำแนะนำกลุ่มอื่น'
+            : 'ระบบจะแนะนำเมื่อบัตรถึงกำหนด ใกล้ถึงกำหนด เคยกด Again หรือมีผลสอบที่เชื่อมโยงกับหัวข้อ/คำถามของบัตร') +
+          '</p></div>') +
+      '<p class="analytics-footnote">การเชื่อมผลสอบใช้ชื่อหัวข้อกับชื่อชุด Flashcards ที่ตรงกัน และข้อความโจทย์ที่ตรงกับหน้าบัตรเท่านั้น · ไม่สร้างเนื้อหาบัตรใหม่</p>' +
+      '</section>';
+
     return '<main class="quizgen-library quizgen-spaced-review">' + renderQuizGenTabs('review') +
       '<div class="page-heading"><div><div class="eyebrow">SPACED REPETITION</div><h1>ระบบทบทวนตามกำหนด</h1>' +
       '<p class="muted">จัดช่วงเวลาทบทวนแต่ละบัตรตามระดับความมั่นใจที่คุณเลือก และบันทึกรอบถัดไปให้อัตโนมัติ</p></div></div>' +
@@ -1070,7 +1534,7 @@
       '<div class="spaced-summary-card"><span>บัตรใหม่</span><strong>' + summary.newCards + '</strong><small>ยังไม่เคยทบทวน</small></div>' +
       '<div class="spaced-summary-card"><span>กำหนดไว้ภายหลัง</span><strong>' + summary.scheduled + '</strong><small>รอถึงเวลา</small></div>' +
       '<div class="spaced-summary-card"><span>จำได้ต่อเนื่อง</span><strong>' + summary.mature + '</strong><small>ผ่านการทบทวนอย่างน้อย 3 รอบ</small></div>' +
-      '</div>' +
+      '</div>' + recommendationsMarkup +
       '<section class="panel spaced-due-panel"><div class="panel-heading"><div><h3>พร้อมทบทวนวันนี้</h3><p>บัตรใหม่และบัตรที่ถึงกำหนดจะอยู่ในรายการนี้</p></div><span class="count-pill">' + summary.due + ' ใบ</span></div>' +
       (sets.length ? dueMarkup : '<div class="spaced-empty"><b>ยังไม่มีชุด Flashcards</b><p>สร้างชุดบัตรในคลังการเรียนเพื่อเริ่มใช้ระบบทบทวน</p><button type="button" class="btn btn-primary btn-small" data-action="quizgen-view" data-view="library">ไปที่คลังการเรียน</button></div>') +
       '</section>' +
@@ -1079,9 +1543,47 @@
       '</main>';
   }
 
+
+  function renderExamDraftCenter() {
+    const draft = getResumeExamDraft();
+    if (!draft || draft.finished || !Array.isArray(draft.questions) || !draft.questions.length) return '';
+    const total = draft.questions.length;
+    const answered = draft.answerStatus.filter(Boolean).length;
+    const progress = Math.round((answered / total) * 100);
+    const savedAt = Number(draft.savedAt || draft.startedAt) || 0;
+    const savedLabel = savedAt
+      ? new Date(savedAt).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : 'ยังไม่มีข้อมูลเวลาบันทึก';
+    const modeLabel = draft.mode === 'timed' ? 'สอบจับเวลา' : 'โหมดฝึก';
+    const timeLabel = draft.mode === 'timed'
+      ? (draft.deadlineAt <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((draft.deadlineAt - Date.now()) / 1000))))
+      : 'ข้อปัจจุบัน ' + (draft.index + 1) + ' / ' + total;
+    const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
+    const draftDisplayName = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา'
+      ? draftSubject + ' - ' + (draft.title || 'ข้อสอบที่ทำค้างไว้')
+      : (draft.title || 'ข้อสอบที่ทำค้างไว้');
+    return '<aside class="panel exam-draft-center exam-draft-floating' + (examDraftCenterCollapsed ? ' is-collapsed' : '') + '" aria-label="Exam Draft Center">' +
+      '<div class="exam-draft-center-heading exam-draft-floating-heading"><div>' +
+      '<span class="eyebrow">EXAM DRAFT CENTER</span><h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2>' +
+      '<p class="exam-draft-floating-subtitle">' + escapeHTML(draftDisplayName) + '</p></div>' +
+      '<span class="exam-draft-local-pill">บันทึกในเครื่อง · Cloud Sync เมื่อเข้าสู่ระบบ</span>' +
+      '<button type="button" class="exam-draft-floating-toggle" data-action="exam-draft-toggle" aria-controls="examDraftFloatingBody" aria-expanded="' + (!examDraftCenterCollapsed) + '" aria-label="' + (examDraftCenterCollapsed ? 'ขยาย Exam Draft Center' : 'ย่อ Exam Draft Center') + '">' +
+      (examDraftCenterCollapsed ? '⌃' : '⌄') + '</button></div>' +
+      '<div class="exam-draft-floating-body" id="examDraftFloatingBody">' +
+      '<div class="exam-draft-center-content"><div class="exam-draft-center-copy">' +
+      '<div class="exam-draft-center-meta"><span>' + escapeHTML(modeLabel) + '</span><span>' + answered + ' / ' + total + ' ข้อที่ตอบแล้ว</span><span>' + escapeHTML(timeLabel) + '</span></div>' +
+      '<div class="exam-draft-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
+      '<span style="width:' + progress + '%"></span></div>' +
+      '<small>บันทึกล่าสุด ' + escapeHTML(savedLabel) + '</small></div>' +
+      '<div class="exam-draft-center-actions"><button type="button" class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button>' +
+      '<button type="button" class="btn btn-outline exam-draft-discard-button" data-action="exam-draft-discard">ลบร่าง</button></div></div>' +
+      '<p class="exam-draft-center-note">ร่างจะถูกบันทึกในอุปกรณ์นี้และซิงก์ข้ามอุปกรณ์เมื่อเข้าสู่บัญชีเดียวกันและ Cloud Sync สำเร็จ ร่างที่ยังไม่ส่งจะไม่ถูกนับเป็นผลสอบ</p></div></aside>';
+  }
+
   function renderNewQuizGen() {
     const sets = getStudySets();
     const exams = getExamSets();
+    const draftPanel = renderExamDraftCenter();
     const query = String(quizGenSearch || '').trim().toLocaleLowerCase();
     const visibleSets = sets.filter((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : '';
@@ -1097,15 +1599,13 @@
     const showExams = quizGenFilter === 'all' || quizGenFilter === 'exams';
     const flashcardCards = visibleSets.map((set) => {
       const subject = set.subjectId ? subjectName(set.subjectId) : 'ไม่ระบุรายวิชา';
-      const preview = set.cards.slice(0, 2).map((card) => escapeHTML(card.prompt)).join(' · ');
-      const reviewStats = SpacedRepetition.getStats(set.cards);
       const searchText = [set.title, subject, ...set.cards.map((card) => card.prompt + ' ' + card.explanation)].join(' ').toLocaleLowerCase();
       const menuOpen = quizGenCardMenu?.kind === 'flashcards' && quizGenCardMenu.id === set.id;
       const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุด</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุด</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-flashcard-card" data-kind="flashcards" data-search="' + escapeHTML(searchText) + '">' +
         '<div class="quizgen-card-art quizgen-art-flashcards"><span>▤</span><small>FLASHCARDS</small></div>' +
-        '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.cards.length + ' cards</span><span class="spaced-card-due-meta">' + reviewStats.due + ' ถึงกำหนด</span></div>' +
-        '<h3>' + escapeHTML(set.title) + '</h3><p class="quizgen-card-preview">' + (preview || 'ชุดบัตรคำศัพท์และคำอธิบาย') + '</p>' +
+        '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span class="quizgen-card-count">' + set.cards.length + ' cards</span></div>' +
+        '<h3>' + escapeHTML(set.title) + '</h3>' +
         '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="study-set-start" data-id="' + escapeHTML(set.id) + '" data-mode="flashcards">Continue <span>→</span></button>' +
         '<div class="quizgen-card-menu-wrap"><button type="button" class="icon-button quizgen-more-button" data-action="quizgen-card-menu" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '" aria-label="เพิ่มเติม" aria-expanded="' + (menuOpen ? 'true' : 'false') + '">⋯</button>' + menu + '</div></div></div></article>';
     }).join('');
@@ -1164,7 +1664,7 @@
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">PRACTICE & ASSESS</span><h2>ชุดข้อสอบ</h2><p>ข้อสอบที่กำหนดรูปแบบและเฉลยไว้แล้ว</p></div><span class="quizgen-section-count">' + visibleExams.length + ' ชุด</span></div>' +
         (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' : '<div class="quizgen-section-empty"><span>✎</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>'
       : '';
-    return '<main class="quizgen-library">' + renderQuizGenTabs('library') + '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
+    return '<main class="quizgen-library">' + renderQuizGenTabs('library') + draftPanel + '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
       '<div class="quizgen-library-stats"><span><b>' + sets.length + '</b> Flashcards</span><i></i><span><b>' + exams.length + '</b> ชุดข้อสอบ</span><i></i><span><b>' + (sets.reduce((sum,set)=>sum+set.cards.length,0) + exams.reduce((sum,set)=>sum+set.questions.length,0)) + '</b> รายการเรียน</span></div></div>' +
       '<div class="quizgen-create-wrap"><button type="button" class="quizgen-create-button" data-action="quizgen-create-toggle"><span>＋</span> สร้าง</button>' + createMenu + '</div></header>' +
       '<section class="quizgen-library-toolbar"><label class="quizgen-search"><span>⌕</span><input type="search" id="quizgenSearch" value="' + escapeHTML(quizGenSearch) + '" placeholder="ค้นหาชื่อชุด วิชา หรือเนื้อหา..." autocomplete="off"></label><div class="quizgen-filters">' +
@@ -1174,10 +1674,15 @@
     function startStudyMode(setId, mode, options = {}) {
     const set = getStudySets().find((item) => item.id === setId);
     if (!set || !set.cards.length) { toast('ไม่พบชุดการเรียนนี้'); return; }
-    const cards = [...set.cards];
+    const allSetCards = [...set.cards];
+    const selectedCardIds = Array.isArray(options.cardIds) ? new Set(options.cardIds.map(String)) : null;
+    const cards = selectedCardIds
+      ? allSetCards.filter((card) => selectedCardIds.has(String(card.id)))
+      : allSetCards;
+    if (!cards.length) { toast('ไม่พบบัตรที่เลือกในชุดนี้'); return; }
     if (mode === 'flashcards') {
       const now = Date.now();
-      const stats = SpacedRepetition.getStats(cards, now);
+      const stats = SpacedRepetition.getStats(allSetCards, now);
       const includeAll = Boolean(options.includeAll);
       const reviewCards = includeAll
         ? SpacedRepetition.sortCards(cards, now)
@@ -1191,7 +1696,10 @@
       } else {
         activeStudySession = {
           setId, title: set.title, subjectId: set.subjectId, mode,
-          cards: reviewCards, index: 0, flipped: false, knownIds: [],
+          cards: reviewCards,
+          cardIds: selectedCardIds ? [...selectedCardIds] : null,
+          index: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
+          flipped: false, knownIds: [],
           reviewedCount: 0, includeAll, dueAtStart: stats.due
         };
       }
@@ -1280,9 +1788,14 @@
         '<button type="button" class="spaced-rating-button rating-' + rating + '" data-action="study-card-rate" data-rating="' + rating + '" ' +
         (!session.flipped ? 'disabled' : '') + '><b>' + label + '</b><small>' + description + '</small></button>'
       ).join('');
+      const cardBookmark = getQuestionBookmark(card.id);
+      const bookmarkButton = '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' +
+        (cardBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(card.id) +
+        '" aria-pressed="' + Boolean(cardBookmark?.isBookmarked) + '">' + (cardBookmark?.isBookmarked ? '★ บันทึกแล้ว' : '☆ Bookmark') + '</button>';
       return '<div class="page-heading"><div><div class="eyebrow">SPACED FLASHCARDS</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">พลิกบัตร แล้วให้คะแนนความมั่นใจเพื่อกำหนดเวลาทบทวนครั้งถัดไป</p></div>' + goBack + '</div>' +
         '<div class="study-session-progress"><span>บัตร ' + (session.index + 1) + ' / ' + session.cards.length + '</span><span>จำได้ดี ' + knownCount + ' ใบ</span></div>' +
         '<div class="spaced-current-state">' + escapeHTML(stateLabel) + '</div>' +
+        '<div class="study-card-bookmark-row">' + bookmarkButton + '</div>' +
         '<div class="study-flashcard-wrap"><button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip"><span class="study-card-side">' + (session.flipped ? 'คำตอบ' : 'คำถาม / คำศัพท์') + '</span><strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong><small>คลิกเพื่อพลิกบัตร</small></button></div>' +
         '<div class="study-session-controls spaced-study-controls"><button type="button" class="btn btn-outline" data-action="study-card-prev" ' + (session.index === 0 ? 'disabled' : '') + '>← ก่อนหน้า</button>' +
         '<div class="spaced-rating-actions"><p>' + (session.flipped ? 'คุณรู้สึกว่าจำบัตรนี้ได้ระดับไหน?' : 'พลิกบัตรเพื่อเลือกคะแนนความมั่นใจ') + '</p>' + ratingButtons + '</div></div>';
@@ -1471,7 +1984,7 @@
     }
   }
 
-  function startExamSet(setId, mode = 'practice', durationMinutes = 30) {
+  function startExamSet(setId, mode = 'practice', durationMinutes = 30, options = {}) {
     quizGenView = 'library';
     viewingAttemptId = '';
     attemptReviewVisible = false;
@@ -1480,9 +1993,13 @@
     clearExamTimer();
     const isTimed = mode === 'timed';
     const minutes = Math.max(1, Math.min(180, Number(durationMinutes) || 30));
+    const orderedQuestions = shuffleStudyItems(set.questions);
+    const requestedQuestionIndex = options.startQuestionId
+      ? orderedQuestions.findIndex((question) => String(question.id) === String(options.startQuestionId)) : 0;
+    const startIndex = requestedQuestionIndex >= 0 ? requestedQuestionIndex : 0;
     activeExamSession = {
       setId: set.id, title: set.title, subjectId: set.subjectId,
-      questions: shuffleStudyItems(set.questions), index: 0,
+      questions: orderedQuestions, index: startIndex, questionNavPage: Math.floor(startIndex / 15), showAllQuestions: false,
       startedAt: Date.now(), finishedAt: null, elapsedSeconds: 0, reviewVisible: false,
       answers: Array(set.questions.length).fill(null),
       answerStatus: Array(set.questions.length).fill(false),
@@ -1731,6 +2248,12 @@
     const headerActions = isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
       : '';
+    const questionBookmark = getQuestionBookmark(question.id);
+    const questionFlags = '<div class="exam-question-flags">' +
+      '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' + (questionBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.isBookmarked) + '">' +
+      (questionBookmark?.isBookmarked ? '★ Bookmark แล้ว' : '☆ Bookmark ข้อนี้') + '</button>' +
+      '<button type="button" class="btn btn-outline btn-small question-review-button ' + (questionBookmark?.markedForReview ? 'is-active' : '') + '" data-action="exam-question-review-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.markedForReview) + '">' +
+      (questionBookmark?.markedForReview ? '↻ ทำเครื่องหมายแล้ว' : '↻ ทำเครื่องหมายทบทวน') + '</button></div>';
     const navigation = '<div class="exam-question-controls">' +
       '<button type="button" class="btn btn-outline" data-action="exam-question-prev"' + (session.index === 0 ? ' disabled' : '') + '>← ย้อนกลับ</button>' +
       (session.index < session.questions.length - 1
@@ -1748,7 +2271,7 @@
       renderExamProgress(session) +
       '<section class="panel exam-single-question"><div class="exam-single-question-top"><span>ข้อ ' + (session.index + 1) +
       ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' + meta.type.toLowerCase() + '">' +
-      escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2></section>' +
+      escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2>' + questionFlags + '</section>' +
       answerForm + feedback + navigation;
   }
 
@@ -1873,9 +2396,19 @@
     const total = session.questions.length;
     const answeredCount = session.answerStatus.filter(Boolean).length;
     const percent = total ? Math.round(answeredCount / total * 100) : 0;
-    const buttons = session.questions.map((question, index) => {
+    const pageSize = 15;
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const requestedPage = Number(session.questionNavPage);
+    const initialPage = Number.isInteger(requestedPage) ? requestedPage : Math.floor(session.index / pageSize);
+    const page = Math.max(0, Math.min(pageCount - 1, initialPage));
+    session.questionNavPage = page;
+    const firstIndex = page * pageSize;
+    const lastIndex = Math.min(total, firstIndex + pageSize);
+    const renderJumpButton = (question, index, extraClass = '') => {
       const classes = [
         'exam-question-jump',
+        extraClass,
+        getQuestionBookmark(question.id)?.markedForReview ? 'is-marked-for-review' : '',
         index === session.index ? 'is-current' : '',
         session.answerStatus[index] ? 'is-answered' : '',
         session.answers[index] !== null && session.answers[index] !== undefined && session.answers[index] !== '' ? 'is-started' : '',
@@ -1884,16 +2417,37 @@
       return '<button type="button" class="' + classes + '" data-action="exam-question-jump" data-index="' + index +
         '" aria-label="ไปข้อที่ ' + (index + 1) + '"' + (index === session.index ? ' aria-current="page"' : '') + '>' +
         (index + 1) + '</button>';
-    }).join('');
+    };
+    const buttons = session.questions.slice(firstIndex, lastIndex)
+      .map((question, offset) => renderJumpButton(question, firstIndex + offset)).join('');
+    const pickerButtons = session.showAllQuestions
+      ? session.questions.map((question, index) => renderJumpButton(question, index, 'exam-question-picker-jump')).join('')
+      : '';
+    const picker = session.showAllQuestions
+      ? '<div class="exam-question-picker-backdrop" data-exam-question-picker-backdrop>' +
+        '<section class="exam-question-picker-modal" role="dialog" aria-modal="true" aria-labelledby="examQuestionPickerTitle">' +
+        '<div class="exam-question-picker-head"><div><h2 id="examQuestionPickerTitle">เลือกหมายเลขข้อสอบ</h2><p>ทั้งหมด ' + total + ' ข้อ · เลือกข้อที่ต้องการไปได้ทันที</p></div>' +
+        '<button type="button" class="exam-question-picker-close" data-action="exam-question-picker-close" aria-label="ปิดหน้าต่าง">×</button></div>' +
+        '<div class="exam-question-picker-grid">' + pickerButtons + '</div>' +
+        '<div class="exam-navigation-legend"><span><i class="legend-current"></i> ข้อปัจจุบัน</span>' +
+        '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div>' +
+        '</section></div>'
+      : '';
     return '<section class="exam-navigation-panel"><div class="exam-progress-head"><span>ความคืบหน้าการทำข้อสอบ</span>' +
       '<b id="examAnsweredCount">' + answeredCount + ' / ' + total + ' ข้อที่ตอบแล้ว</b></div>' +
       '<div class="exam-progress-track" role="progressbar" aria-label="ความคืบหน้าการตอบข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '">' +
       '<span id="examProgressFill" style="width:' + percent + '%"></span></div>' +
       '<div class="exam-progress-meta"><span>กำลังทำข้อ ' + (session.index + 1) + ' จาก ' + total + ' ข้อ</span><b id="examProgressPercent">' + percent + '%</b></div>' +
-      '<div class="exam-question-navigation-head"><b>เลือกข้อสอบ</b><span>กดหมายเลขเพื่อข้ามไปยังข้อที่ต้องการ</span></div>' +
+      '<div class="exam-question-number-row">' +
+      '<button type="button" class="exam-question-page-button" data-action="exam-question-page-prev" aria-label="ชุดก่อนหน้า"' + (page === 0 ? ' disabled' : '') + '>‹</button>' +
       '<div class="exam-question-grid">' + buttons + '</div>' +
+      '<button type="button" class="exam-question-page-button" data-action="exam-question-page-next" aria-label="ชุดถัดไป"' + (page >= pageCount - 1 ? ' disabled' : '') + '>›</button>' +
+      '<span class="exam-question-page-indicator" aria-live="polite">' + (page + 1) + ' / ' + pageCount + '</span>' +
+      '<button type="button" class="exam-question-picker-button" data-action="exam-question-picker-open">ดูทั้งหมด</button>' +
+      '</div>' +
       '<div class="exam-navigation-legend"><span><i class="legend-current"></i> ข้อปัจจุบัน</span>' +
-      '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>';
+      '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>' +
+      picker;
   }
 
   function captureCurrentExamQuestionDraft() {
@@ -2404,7 +2958,7 @@
   }
 
   function renderSettings() {
-    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>บัตร / ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ชุดการเรียน และผลสอบ</b></div><div><span>PDF-to-Quiz</span><b>อ่าน PDF และตรวจแก้ก่อนนำเข้า</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
+    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>บัตร / ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div><div><b>${getResumeExamDraft() ? 1 : 0}</b><small>ร่างข้อสอบ</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ชุดการเรียน ผลสอบ และร่างข้อสอบที่ยังไม่ส่ง</b></div><div><span>PDF-to-Quiz</span><b>อ่าน PDF และตรวจแก้ก่อนนำเข้า</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
   }
 
   // Global navigation and event delegation.
@@ -2426,6 +2980,14 @@
   $('#pageContent').addEventListener('click', (event) => {
     if (event.target.matches('[data-quizgen-modal-backdrop]')) { quizGenCreateType = ''; render(); return; }
     if (event.target.matches('[data-exam-launch-backdrop]')) { quizGenExamLaunchId = ''; render(); return; }
+    if (event.target.matches('[data-exam-question-picker-backdrop]')) {
+      if (activeExamSession && !activeExamSession.finished) {
+        captureCurrentExamQuestionDraft();
+        activeExamSession.showAllQuestions = false;
+        render();
+      }
+      return;
+    }
     const goButton = event.target.closest('[data-go]');
     if (goButton) { goTo(goButton.dataset.go); return; }
     const actionButton = event.target.closest('[data-action]');
@@ -2456,8 +3018,19 @@
       render();
     } else if (action === 'enable-due-reminders') {
       enableDueReminders();
+    } else if (action === 'flashcard-recommendation-filter') {
+      flashcardRecommendationFilter = ['all', 'due', 'exam', 'lapses'].includes(actionButton.dataset.filter)
+        ? actionButton.dataset.filter : 'all';
+      render();
+    } else if (action === 'flashcard-recommendation-start') {
+      startStudyMode(actionButton.dataset.setId || '', 'flashcards', {
+        includeAll: true,
+        startCardId: id,
+        cardIds: id ? [id] : []
+      });
     } else if (action === 'quizgen-view') {
-      quizGenView = ['history', 'review'].includes(actionButton.dataset.view) ? actionButton.dataset.view : 'library';
+      quizGenView = ['history', 'review', 'saved'].includes(actionButton.dataset.view) ? actionButton.dataset.view : 'library';
+      if (quizGenView === 'saved') savedQuestionFilter = 'all';
       viewingAttemptId = '';
       attemptReviewVisible = false;
       render();
@@ -2478,8 +3051,38 @@
       attemptReviewVisible = !attemptReviewVisible;
       render();
       if (attemptReviewVisible) window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (action === 'exam-draft-toggle') {
+      examDraftCenterCollapsed = !examDraftCenterCollapsed;
+      render();
     } else if (action === 'exam-session-resume') {
       resumeSavedExam();
+    } else if (action === 'question-bookmark-toggle') {
+      const current = getQuestionBookmark(id);
+      updateQuestionBookmark(id, 'isBookmarked', !current?.isBookmarked);
+    } else if (action === 'exam-question-review-toggle') {
+      const current = getQuestionBookmark(id);
+      updateQuestionBookmark(id, 'markedForReview', !current?.markedForReview);
+    } else if (action === 'saved-question-filter') {
+      savedQuestionFilter = ['all', 'bookmarked', 'review', 'flashcards', 'exams'].includes(actionButton.dataset.filter) ? actionButton.dataset.filter : 'all';
+      render();
+    } else if (action === 'saved-question-open') {
+      const kind = actionButton.dataset.kind;
+      const setId = actionButton.dataset.setId || '';
+      if (kind === 'flashcards') startStudyMode(setId, 'flashcards', { includeAll: true, startCardId: id });
+      else if (kind === 'exams') startExamSet(setId, 'practice', 30, { startQuestionId: id });
+    } else if (action === 'saved-question-unbookmark') {
+      updateQuestionBookmark(id, 'isBookmarked', false);
+    } else if (action === 'saved-question-unreview') {
+      updateQuestionBookmark(id, 'markedForReview', false);
+    } else if (action === 'exam-draft-discard') {
+      const savedDraft = readSavedExamDraft();
+      if (savedDraft && confirm('ต้องการลบร่างข้อสอบ "' + (savedDraft.title || 'ข้อสอบที่ทำค้างไว้') + '" หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้')) {
+        clearExamTimer();
+        activeExamSession = null;
+        clearExamDraft();
+        toast('ลบร่างข้อสอบแล้ว');
+        render();
+      }
     } else if (action === 'quizgen-create-toggle') {
       quizGenCreateMenuOpen = !quizGenCreateMenuOpen; render();
     } else if (action === 'quizgen-create-flashcards') {
@@ -2621,7 +3224,11 @@
     } else if (action === 'study-session-exit') {
       activeStudySession = null; render();
     } else if (action === 'study-session-restart') {
-      if (activeStudySession) startStudyMode(activeStudySession.setId, 'flashcards', { includeAll: Boolean(activeStudySession.includeAll) });
+      if (activeStudySession) startStudyMode(activeStudySession.setId, 'flashcards', {
+        includeAll: Boolean(activeStudySession.includeAll),
+        cardIds: activeStudySession.cardIds || undefined,
+        startCardId: activeStudySession.cardIds?.[0] || undefined
+      });
     } else if (action === 'exam-set-remove-draft') {
       const index = Number(id);
       if (examSetDraft && Number.isInteger(index) && index >= 0 && index < examSetDraft.questions.length) {
@@ -2658,6 +3265,28 @@
           toast('บันทึกข้อสอบที่ทำค้างไว้แล้ว · กลับมาทำต่อได้จากภาพรวม');
         }
       }
+    } else if (action === 'exam-question-picker-open' || action === 'exam-question-picker-close') {
+      const session = activeExamSession;
+      if (session && !session.finished) {
+        captureCurrentExamQuestionDraft();
+        session.showAllQuestions = action === 'exam-question-picker-open';
+        persistExamDraft(session);
+        render();
+      }
+    } else if (action === 'exam-question-page-prev' || action === 'exam-question-page-next') {
+      const session = activeExamSession;
+      if (session && !session.finished) {
+        captureCurrentExamQuestionDraft();
+        const pageCount = Math.max(1, Math.ceil(session.questions.length / 15));
+        const currentPage = Number.isInteger(Number(session.questionNavPage)) ? Number(session.questionNavPage) : Math.floor(session.index / 15);
+        const targetPage = action === 'exam-question-page-prev' ? currentPage - 1 : currentPage + 1;
+        if (targetPage >= 0 && targetPage < pageCount) {
+          session.questionNavPage = targetPage;
+          persistExamDraft(session);
+          render();
+          if (session.mode === 'timed') updateExamCountdown();
+        }
+      }
     } else if (action === 'exam-question-prev' || action === 'exam-question-next' || action === 'exam-question-jump') {
       const session = activeExamSession;
       if (session && !session.finished) {
@@ -2666,6 +3295,8 @@
           : action === 'exam-question-next' ? session.index + 1 : Number(actionButton.dataset.index);
         if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < session.questions.length) {
           session.index = targetIndex;
+          session.questionNavPage = Math.floor(targetIndex / 15);
+          session.showAllQuestions = false;
           persistExamDraft(session);
           render();
           if (session.mode === 'timed') updateExamCountdown();
@@ -2689,6 +3320,8 @@
       if (activeExamSession) {
         captureCurrentExamQuestionDraft();
         activeExamSession.index = Math.min(activeExamSession.index + 1, activeExamSession.questions.length - 1);
+        activeExamSession.questionNavPage = Math.floor(activeExamSession.index / 15);
+        activeExamSession.showAllQuestions = false;
         persistExamDraft(activeExamSession);
         render();
       }
@@ -2759,7 +3392,21 @@
     const form = event.target;
     event.preventDefault();
     const data = new FormData(form);
-    if (form.id === 'studySetImportForm') {
+    if (form.id === 'studyPlanSettingsForm') {
+      const availableDays = data.getAll('availableDays').map(Number);
+      if (!availableDays.length) {
+        toast('เลือกวันที่สะดวกอย่างน้อย 1 วันก่อนสร้างแผน');
+        return;
+      }
+      const openGenerated = state.tasks.filter((task) => task.kind === PLAN_TASK_KIND && !task.done);
+      if (openGenerated.length && !confirm('สร้างแผนใหม่โดยแทนที่รายการแผนที่ยังไม่เสร็จ ' +
+          openGenerated.length + ' รายการหรือไม่? งานต้นฉบับและรายการแผนที่ทำเสร็จแล้วจะคงอยู่')) return;
+      const dailyMinutes = Number(data.get('dailyMinutes') || studyPlannerSettings.dailyMinutes);
+      const normalized = StudyPlanner.normalizeSettings({ availableDays, dailyMinutes });
+      if (!saveStudyPlannerSettings(normalized)) return;
+      const plan = generateIntelligentStudyPlan(normalized.availableDays, normalized.dailyMinutes);
+      createPlanTasks(plan);
+    } else if (form.id === 'studySetImportForm') {
       const title = String(data.get('title') || '').trim();
       const subjectId = String(data.get('subjectId') || '');
       const rawText = String(data.get('rawText') || '');
@@ -2939,6 +3586,20 @@
       const filter = $('#taskFilter');
       if (filter) filter.value = selected;
     }
+    if (event.target.matches('[data-study-plan-date]')) {
+      const task = state.tasks.find((item) => String(item.id) === String(event.target.dataset.id));
+      const nextDate = String(event.target.value || '');
+      if (!task || task.kind !== PLAN_TASK_KIND) return;
+      if (!StudyPlanner.isValidDateKey(nextDate)) {
+        toast('กรุณาเลือกวันที่ให้ถูกต้อง');
+        render();
+        return;
+      }
+      task.due = nextDate;
+      saveState();
+      render();
+      toast('ย้ายวันในแผนแล้ว · วันครบกำหนดงานต้นฉบับไม่เปลี่ยน');
+    }
     if (event.target.id === 'importFile') importBackup(event.target.files?.[0]);
   });
 
@@ -3013,13 +3674,22 @@
       try {
         const imported = JSON.parse(String(reader.result));
         if (!imported || typeof imported !== 'object') throw new Error('รูปแบบไฟล์ไม่ถูกต้อง');
-        ['subjects', 'tasks', 'questions', 'attempts'].forEach((key) => {
+        if (imported.studyPlannerSettings && typeof imported.studyPlannerSettings === 'object') {
+          saveStudyPlannerSettings(imported.studyPlannerSettings);
+        }
+        ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'].forEach((key) => {
           if (Array.isArray(imported[key])) {
             const map = new Map(state[key].map((item) => [item.id, item]));
             imported[key].forEach((item) => { if (item && typeof item.id === 'string') map.set(item.id, item); });
             state[key] = [...map.values()];
           }
         });
+        if (imported.examDraft && typeof imported.examDraft === 'object' &&
+            imported.examDraft.finished !== true && Array.isArray(imported.examDraft.questions) &&
+            imported.examDraft.questions.length) {
+          localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(imported.examDraft));
+          notifyExamDraftCloudChange();
+        }
         saveState(); render(); toast('นำเข้าข้อมูลสำเร็จ');
       } catch (error) {
         toast(`นำเข้าไม่สำเร็จ: ${error.message}`);
@@ -3030,7 +3700,7 @@
   }
   $('#pageContent').addEventListener('click', (event) => {
     if (event.target.id === 'exportData') {
-      const payload = { app: 'MedStudyFlow', version: 1, exportedAt: new Date().toISOString(), ...state };
+      const payload = { app: 'MedStudyFlow', version: 1, exportedAt: new Date().toISOString(), ...state, examDraft: readRawExamDraftForSync(), studyPlannerSettings };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = `medstudyflow-backup-${todayISO()}.json`; anchor.click(); URL.revokeObjectURL(url);
@@ -3060,13 +3730,18 @@
     if (activeQuiz) return renderLegacyQuizGen();
     if (quizGenView === 'history' || viewingAttemptId) return renderExamHistory();
     if (quizGenView === 'review') return renderSpacedReviewDashboard();
+    if (quizGenView === 'saved') return renderSavedQuestions();
     return renderNewQuizGen();
   }
 
   // Bridge lets cloud.js safely load remote data and observe local changes.
   window.MedStudyFlowBridge = {
     onLocalStateChanged: null,
-    getState() { return structuredClone(state); },
+    getState() {
+      const snapshot = structuredClone(state);
+      snapshot.exam_drafts = getExamDraftSyncRecords();
+      return snapshot;
+    },
     replaceState(nextState, options = {}) {
       const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
       const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
@@ -3075,8 +3750,10 @@
         subjects: Array.isArray(clean.subjects) ? clean.subjects : [],
         tasks: Array.isArray(clean.tasks) ? clean.tasks : [],
         questions: Array.isArray(clean.questions) ? clean.questions : [],
-        attempts: Array.isArray(clean.attempts) ? clean.attempts : []
+        attempts: Array.isArray(clean.attempts) ? clean.attempts : [],
+        bookmarks: Array.isArray(clean.bookmarks) ? clean.bookmarks : []
       };
+      if (Array.isArray(clean.exam_drafts)) applyExamDraftFromCloud(clean.exam_drafts);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
       activeQuiz = null;
@@ -3096,6 +3773,7 @@
       examSetDraft = null;
       quizGenCreateType = ''; quizGenCreateMenuOpen = false; quizGenFilter = 'all'; quizGenSearch = ''; quizGenCardMenu = null; quizGenExamLaunchId = '';
       render();
+      if (activeExamSession?.mode === 'timed' && !activeExamSession.finished && !activeExamSession.timerId && currentPage === 'quizgen') startExamTimer();
     }
   };
 
