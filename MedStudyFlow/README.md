@@ -212,3 +212,16 @@ The Learning Analytics page includes an exam-focused breakdown for the selected 
 - Unfinished Practice Exam drafts are stored separately and are never included as submitted exam results.
 
 This feature analyzes existing attempts and attempts.details records in the browser. It does not require a new Supabase table or schema migration.
+
+
+## Smart Flashcard Recommendations
+
+The QuizGen **ระบบทบทวน** page now ranks individual Flashcards using existing study data:
+- Spaced Repetition due dates: new cards and cards due now rank ahead of cards due later; cards due within 7 days are also surfaced.
+- Flashcards with prior **Again** ratings receive additional priority based on their saved lapse count.
+- Exam-topic weakness is linked to a Flashcard set only when its decoded set title exactly matches an exam topic with at least 3 answered observations and accuracy below 70%.
+- A recurring missed exam question is linked to a Flashcard only when the normalized question text exactly matches the card prompt; at least two incorrect observations are required.
+- Each recommendation shows its reasons and sample counts, is deduplicated by Flashcard ID, and can be filtered by due date, exam evidence, or Again history.
+- **ทบทวนบัตรนี้** starts a one-card session for the selected recommendation. The normal Again / Hard / Good / Easy scheduler updates that card's existing Spaced Repetition metadata.
+
+Recommendations use submitted attempts only. Unfinished exam drafts are excluded, and no Supabase schema or migration is required. The engine does not generate or rewrite study content.
