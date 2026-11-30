@@ -97,6 +97,21 @@
     const date = typeof value === 'number' ? new Date(value) : new Date(value || Date.now());
     return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
   }
+  function validateQuestionTopic(value) {
+    const topic = String(value ?? '');
+    // Match PostgreSQL btrim()/char_length() semantics: trim ordinary spaces
+    // and count Unicode code points rather than UTF-16 code units.
+    const normalized = topic.replace(/^ +| +$/g, '');
+    const isQuizGenSet = normalized.startsWith('__MSF_SET__|');
+    const isQuizGenExam = normalized.startsWith('__MSF_EXAM__|');
+    const maxLength = isQuizGenSet || isQuizGenExam ? 1024 : 80;
+    const length = Array.from(normalized).length;
+    if (length < 1 || length > maxLength) {
+      throw new Error('หัวข้อคำถามมี ' + length + ' ตัวอักษร เกินขีดจำกัด ' + maxLength + ' ตัวอักษร');
+    }
+    return topic;
+  }
+
   function toRows(table, items, userId) {
     return items.map((item) => {
       const base = { id: item.id, user_id: userId, created_at: dateToIso(item.createdAt) };
@@ -107,7 +122,7 @@
         return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done) };
       }
       if (table === 'questions') {
-        return { ...base, subject_id: item.subjectId || null, topic: String(item.topic || ''), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
+        return { ...base, subject_id: item.subjectId || null, topic: validateQuestionTopic(item.topic), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
       }
       if (table === 'attempts') {
         return { ...base, title: String(item.title || 'แบบทดสอบ'), subject: String(item.subject || 'ทุกวิชา'), score: Number(item.score || 0), total: Number(item.total || 0), percent: Number(item.percent || 0), details: Array.isArray(item.details) ? item.details : [] };

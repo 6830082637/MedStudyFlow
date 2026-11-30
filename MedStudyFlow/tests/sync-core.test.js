@@ -172,3 +172,31 @@ test('exam draft edits on two devices are detected as a conflict, never as an at
   assert.deepEqual(merged.attempts || [], []);
 });
 
+
+
+test('encoded Thai Flashcard and exam titles up to the UI 100-character limit fit Cloud topic storage', () => {
+  const title = 'ก'.repeat(100);
+  const encodedTitle = encodeURIComponent(title);
+  const setTopic = '__MSF_SET__|' + encodeURIComponent(uid) + '|' + encodedTitle;
+  const examTopic = '__MSF_EXAM__|' + encodeURIComponent(uid) + '|' + encodedTitle + '|SHORT_ANSWER';
+  const rows = core.toRows('questions', [
+    { id: uid, topic: setTopic, prompt: 'Flashcard', options: [], answer: 0, explanation: '' },
+    { id: '10000000-0000-4000-8000-000000000003', topic: examTopic, prompt: 'Exam question', options: ['Accepted'], answer: 0, explanation: '' }
+  ], userId);
+
+  assert.ok(Array.from(setTopic).length <= 1024);
+  assert.ok(Array.from(examTopic).length <= 1024);
+  assert.equal(rows[0].topic, setTopic);
+  assert.equal(rows[1].topic, examTopic);
+});
+
+test('question topic validation keeps ordinary topics at 80 characters and rejects overlong markers', () => {
+  assert.throws(
+    () => core.toRows('questions', [{ id: uid, topic: 'ก'.repeat(81), prompt: 'Q' }], userId),
+    /ขีดจำกัด 80 ตัวอักษร/
+  );
+  assert.throws(
+    () => core.toRows('questions', [{ id: uid, topic: '__MSF_SET__|' + 'x'.repeat(1024), prompt: 'Q' }], userId),
+    /ขีดจำกัด 1024 ตัวอักษร/
+  );
+});
