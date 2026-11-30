@@ -330,7 +330,7 @@ test('Smart Flashcard Recommendations combine due dates, Again lapses, weak exam
     scheduler: spacedRepetition
   });
 
-  assert.equal(result.total, 3);
+  assert.deepEqual(result.items.map((item) => item.cardId).sort(), ['fc-rbc-second', 'fc-rbc-target', 'fc-wbc-new']);
   assert.equal(result.examSignals, 2);
   assert.equal(result.lapses, 1);
   assert.equal(result.dueSoon, 1);
