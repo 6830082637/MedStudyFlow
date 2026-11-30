@@ -831,6 +831,11 @@
   async function initializeSession(nextSession) {
     session = nextSession;
     if (!session) {
+      clearRealtimeSubscription();
+      cancelSyncRetry();
+      clearTimeout(syncTimer);
+      syncTimer = null;
+      realtimeStatusText = 'ยังไม่ได้เชื่อมต่อ';
       pendingConflictResolution = null;
       conflictPanel.hidden = true;
       const previousUserId = loadedUserId;
@@ -851,6 +856,9 @@
     const userId = session.user.id;
     if (loadedUserId === userId && baseline !== null) { refreshModal(); return; }
     if (initializingUserId === userId) return;
+    clearRealtimeSubscription();
+    cancelSyncRetry();
+    realtimeStatusText = 'กำลังเชื่อมต่อ...';
     // Each newly selected account starts with its own sync state.
     pendingConflictResolution = null;
     conflictPanel.hidden = true;
@@ -992,6 +1000,8 @@
       statusLine.textContent = lastStatusText;
       renderCloudDiagnostics(bridge.getState(), cloudState, 'ตรวจสอบล่าสุด ' + new Date().toLocaleString('th-TH'));
       refreshModal();
+      subscribeRealtime(userId);
+      if (hasPendingSync(userId) && !syncPaused && navigator.onLine) scheduleSyncRetry(500);
     } catch (error) {
       console.error(error);
       lastStatusText = 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ: ' + (error.message || 'เกิดข้อผิดพลาด');
@@ -1075,8 +1085,22 @@
     initializeSession(data.session);
   }).catch((error) => showMessage('ตรวจสอบสถานะบัญชีไม่สำเร็จ: ' + error.message, true));
 
-  window.addEventListener('focus', () => { if (session) syncNow(); });
+  window.addEventListener('offline', () => {
+    if (!session) return;
+    realtimeStatusText = 'รอเครือข่าย';
+    if (hasPendingSync()) lastStatusText = 'ออฟไลน์ · ข้อมูลรอซิงก์และยังเก็บอยู่ในอุปกรณ์';
+    refreshModal();
+  });
+  window.addEventListener('online', () => {
+    if (!session || baseline === null) return;
+    realtimeStatusText = 'กำลังเชื่อมต่อ...';
+    refreshModal();
+    if (!realtimeChannel || realtimeUserId !== session.user.id) subscribeRealtime(session.user.id);
+    if (hasPendingSync() && !syncPaused) scheduleSyncRetry(500);
+    else syncNow();
+  });
+  window.addEventListener('focus', () => { if (session && navigator.onLine) syncNow(); });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && session) syncNow();
+    if (!document.hidden && session && navigator.onLine) syncNow();
   });
 })();
