@@ -317,11 +317,15 @@
 
   function applyExamDraftFromCloud(records) {
     const record = Array.isArray(records) ? records[0] : null;
-    const incoming = record?.draft && typeof record.draft === 'object' &&
+    const hasValidDraft = Boolean(record?.draft && typeof record.draft === 'object' &&
       !Array.isArray(record.draft) && record.draft.finished !== true &&
-      Array.isArray(record.draft.questions) && record.draft.questions.length
-      ? JSON.parse(JSON.stringify(record.draft))
-      : null;
+      Array.isArray(record.draft.questions) && record.draft.questions.length);
+    if (record && !hasValidDraft) {
+      console.warn('Cloud exam draft has an unsupported payload; preserving the local copy.');
+      toast('พบร่างข้อสอบจาก Cloud ที่ไม่สมบูรณ์ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
+      return;
+    }
+    const incoming = hasValidDraft ? JSON.parse(JSON.stringify(record.draft)) : null;
     const current = readRawExamDraftForSync();
     if (stableExamDraftValue(current) === stableExamDraftValue(incoming)) return;
 
