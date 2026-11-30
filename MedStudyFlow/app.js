@@ -5,6 +5,10 @@
   if (!SpacedRepetition) throw new Error('Spaced Repetition module is not loaded.');
   const AdvancedAnalytics = window.MedStudyFlowAnalytics;
   if (!AdvancedAnalytics) throw new Error('Advanced Learning Analytics module is not loaded.');
+  const StudyPlanner = window.MedStudyFlowStudyPlanner;
+  if (!StudyPlanner) throw new Error('Intelligent Study Planner module is not loaded.');
+  const PLAN_TASK_KIND = StudyPlanner.PLAN_TASK_KIND;
+  const STUDY_PLANNER_SETTINGS_KEY = 'medstudyflow-study-planner-settings-v1';
   const STORAGE_KEY = 'medstudyflow-personal-v1';
   const EXAM_DRAFT_KEY = 'medstudyflow-exam-draft-v1';
   const REMINDER_ENABLED_KEY = 'medstudyflow-due-reminders-enabled';
@@ -17,6 +21,8 @@
   const formatDate = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : 'ไม่กำหนด';
   const defaultState = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] };
   let state = loadState();
+  let studyPlannerSettings = loadStudyPlannerSettings();
+  let lastStudyPlanSummary = null;
   let currentPage = 'dashboard';
   let activeQuiz = null;
   let activeStudySession = null;
@@ -66,6 +72,26 @@
     } catch (error) {
       console.warn('Could not load saved data:', error);
       return structuredClone(defaultState);
+    }
+  }
+  function loadStudyPlannerSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STUDY_PLANNER_SETTINGS_KEY) || 'null');
+      return StudyPlanner.normalizeSettings(saved || {});
+    } catch (error) {
+      console.warn('Could not load study planner preferences:', error);
+      return StudyPlanner.normalizeSettings({});
+    }
+  }
+  function saveStudyPlannerSettings(settings) {
+    studyPlannerSettings = StudyPlanner.normalizeSettings(settings);
+    try {
+      localStorage.setItem(STUDY_PLANNER_SETTINGS_KEY, JSON.stringify(studyPlannerSettings));
+      return true;
+    } catch (error) {
+      console.warn('Could not save study planner preferences:', error);
+      toast('บันทึกเวลาว่างไม่สำเร็จ กรุณาตรวจสอบพื้นที่จัดเก็บ');
+      return false;
     }
   }
   function saveState() {
@@ -742,6 +768,138 @@
       <section class="panel"><div class="panel-heading"><div><h3>รายการรายวิชา</h3><p>${state.subjects.length} รายวิชาที่บันทึกไว้</p></div><span class="count-pill">${state.subjects.length} วิชา</span></div>${state.subjects.length ? `<div class="subject-list">${state.subjects.map((subject, index) => `<article class="subject-card"><div class="subject-symbol symbol-${index % 4}">${['H','C','M','I'][index % 4]}</div><div class="subject-content"><b>${escapeHTML(subject.name)}</b><small>${escapeHTML(subject.code || 'ไม่มีรหัสวิชา')} · ${state.tasks.filter((task) => task.subjectId === subject.id).length} งาน · ${state.questions.filter((q) => q.subjectId === subject.id).length} ข้อ</small>${subject.description ? `<p>${escapeHTML(subject.description)}</p>` : ''}</div><div class="subject-actions"><button class="icon-button" data-action="edit-subject" data-id="${escapeHTML(subject.id)}" title="แก้ไขรายวิชา" aria-label="แก้ไขรายวิชา">✎</button><button class="icon-button danger-hover" data-action="delete-subject" data-id="${escapeHTML(subject.id)}" title="ลบรายวิชา" aria-label="ลบรายวิชา">×</button></div></article>`).join('')}</div>` : emptyState('▤', 'ยังไม่มีรายวิชา', 'เพิ่มรายวิชาแรกเพื่อเริ่มจัดการการเรียนของคุณ', 'subjects', 'เพิ่มรายวิชา')}</section></div>`;
   }
 
+  function renderIntelligentStudyPlanner() {
+    const dayNames = [
+      { value: 1, label: 'จันทร์' }, { value: 2, label: 'อังคาร' },
+      { value: 3, label: 'พุธ' }, { value: 4, label: 'พฤหัสบดี' },
+      { value: 5, label: 'ศุกร์' }, { value: 6, label: 'เสาร์' },
+      { value: 0, label: 'อาทิตย์' }
+    ];
+    const selectedDays = new Set(studyPlannerSettings.availableDays);
+    const days = dayNames.map((day) =>
+      '<label class="study-plan-day-option"><input type="checkbox" name="availableDays" value="' +
+      day.value + '"' + (selectedDays.has(day.value) ? ' checked' : '') +
+      '><span>' + day.label + '</span></label>'
+    ).join('');
+    const dailyOptions = [30, 45, 60, 90, 120, 150, 180, 240, 300, 360].map((minutes) =>
+      '<option value="' + minutes + '"' + (studyPlannerSettings.dailyMinutes === minutes ? ' selected' : '') +
+      '>' + minutes + ' นาที / วัน</option>'
+    ).join('');
+    const planned = state.tasks.filter((task) => task.kind === PLAN_TASK_KIND)
+      .sort((a, b) => String(a.due || '').localeCompare(String(b.due || '')) || Number(a.done) - Number(b.done));
+    const pending = planned.filter((task) => !task.done);
+    const completed = planned.length - pending.length;
+    const rows = pending.map((task) =>
+      '<article class="study-plan-task" data-plan-task-id="' + escapeHTML(task.id) + '">' +
+        '<button type="button" class="check-button" data-action="toggle-task" data-id="' + escapeHTML(task.id) +
+        '" aria-label="ทำรายการนี้เสร็จแล้ว"> </button>' +
+        '<div class="study-plan-task-copy"><b>' + escapeHTML(task.title) + '</b>' +
+        '<small>' + escapeHTML(subjectName(task.subjectId)) + ' · ' + escapeHTML(task.due ? formatDate(task.due) : 'ยังไม่กำหนดวัน') + '</small>' +
+        (task.notes ? '<p>' + escapeHTML(task.notes) + '</p>' : '') + '</div>' +
+        '<label class="study-plan-date-field">วันที่ทำ<input type="date" data-study-plan-date data-id="' +
+        escapeHTML(task.id) + '" value="' + escapeHTML(task.due || '') + '" aria-label="ย้ายวันทำรายการ ' + escapeHTML(task.title) + '"></label>' +
+        '<button type="button" class="icon-button danger-hover" data-action="delete-task" data-id="' +
+        escapeHTML(task.id) + '" aria-label="ลบรายการที่วางแผนไว้">×</button>' +
+      '</article>'
+    ).join('');
+    const summary = lastStudyPlanSummary
+      ? '<div class="study-plan-result"><strong>สร้างแผนแล้ว ' + lastStudyPlanSummary.scheduledCount +
+        ' ช่วง · ' + lastStudyPlanSummary.totalMinutes + ' นาที</strong>' +
+        '<span>' + (lastStudyPlanSummary.unscheduledCount
+          ? 'ยังจัดเวลาไม่ได้ ' + lastStudyPlanSummary.unscheduledCount + ' รายการ (' +
+            lastStudyPlanSummary.unscheduledMinutes + ' นาที) เนื่องจากเวลาว่างใน 7 วันไม่พอ'
+          : 'จัดสรรรายการที่พบลงในวันว่างที่เลือกได้ครบ') + '</span></div>'
+      : '';
+    return '<section class="panel intelligent-study-plan">' +
+      '<div class="panel-heading"><div><span class="eyebrow">LEVEL D · INTELLIGENT PLANNER</span>' +
+      '<h3>วางแผนอ่านหนังสืออัจฉริยะ</h3>' +
+      '<p>จัดตาราง 7 วันจากงานใกล้ครบกำหนด จุดอ่อนจากผลสอบ และ Flashcards ใหม่/ถึงกำหนด</p></div>' +
+      '<span class="study-plan-count">' + pending.length + ' รายการค้าง</span></div>' +
+      '<form id="studyPlanSettingsForm" class="study-plan-settings">' +
+        '<label class="study-plan-budget-label">เวลาที่ต้องการใช้ต่อวัน<select name="dailyMinutes">' + dailyOptions + '</select></label>' +
+        '<fieldset class="study-plan-days"><legend>วันที่สะดวกอ่านหนังสือ</legend><div class="study-plan-day-grid">' + days + '</div></fieldset>' +
+        '<div class="study-plan-submit"><p>ระบบจะไม่แก้กำหนดส่งของงานต้นฉบับ และจะจัดสรรเฉพาะวันที่เลือก</p>' +
+        '<button type="submit" class="btn btn-primary">✦ สร้างแผน 7 วัน</button></div>' +
+      '</form>' + summary +
+      '<div class="study-plan-generated"><div class="study-plan-generated-heading"><div><b>รายการตามแผน</b>' +
+      '<small>ย้ายวัน ทำเครื่องหมายเสร็จ หรือลบรายการได้เหมือน Task ทั่วไป</small></div>' +
+      '<span>' + pending.length + ' ค้าง · ' + completed + ' เสร็จแล้ว</span></div>' +
+      (pending.length ? '<div class="study-plan-task-list">' + rows + '</div>' :
+        '<div class="study-plan-empty">ยังไม่มีช่วงอ่านหนังสือที่สร้างไว้ กำหนดเวลาว่างด้านบนแล้วกดสร้างแผนได้เลย</div>') +
+      '</div><p class="study-plan-footnote">ช่วงอ่านหนังสือจะถูกบันทึกเป็น Task ชนิด “แผนอ่านหนังสือ” และซิงก์ผ่าน Cloud Sync เดิมได้ ส่วนค่าความสะดวกและเวลาต่อวันเก็บไว้ในอุปกรณ์นี้ และรวมอยู่ในไฟล์ Backup เมื่อ Export</p>' +
+    '</section>';
+  }
+
+  function generateIntelligentStudyPlan(availableDays, dailyMinutes) {
+    const now = Date.now();
+    const settings = StudyPlanner.normalizeSettings({ availableDays, dailyMinutes });
+    const analytics = AdvancedAnalytics.buildLearningAnalytics({
+      attempts: state.attempts,
+      questions: state.questions,
+      rangeDays: 0,
+      now,
+      scheduler: SpacedRepetition
+    });
+    const subjectIds = new Map(state.subjects.map((subject) => [
+      String(subject.name || '').trim().toLocaleLowerCase(), String(subject.id || '')
+    ]));
+    const weakTopics = analytics.topics
+      .filter((topic) => topic.total >= 3 && topic.accuracy !== null && topic.accuracy < 70)
+      .map((topic) => ({ ...topic, subjectId: subjectIds.get(String(topic.subject || '').trim().toLocaleLowerCase()) || '' }));
+    const nextWeekAt = now + 7 * StudyPlanner.DAY_MS;
+    const flashcardSets = getStudySets().map((set) => {
+      const dueCards = set.cards.filter((card) => {
+        const review = SpacedRepetition.getState(card.options, now);
+        return review.isNew || review.dueAt <= nextWeekAt;
+      });
+      return { ...set, dueCards };
+    }).filter((set) => set.dueCards.length);
+    return StudyPlanner.buildStudyPlan({
+      tasks: state.tasks,
+      weakTopics,
+      flashcardSets,
+      settings,
+      now,
+      startDate: todayISO(),
+      horizonDays: 7
+    });
+  }
+
+  function createPlanTasks(plan) {
+    const now = Date.now();
+    state.tasks = state.tasks.filter((task) => task.done || task.kind !== PLAN_TASK_KIND);
+    plan.sessions.forEach((session) => {
+      const lateNote = session.isLate && session.deadline
+        ? ' · วางหลังวันครบกำหนดเดิม ' + formatDate(session.deadline)
+        : '';
+      state.tasks.push({
+        id: uid(),
+        title: session.title,
+        subjectId: session.subjectId || '',
+        due: session.scheduledDate,
+        kind: PLAN_TASK_KIND,
+        notes: 'ใช้เวลา ' + session.minutes + ' นาที · ' + session.reason + lateNote,
+        done: false,
+        createdAt: now
+      });
+    });
+    lastStudyPlanSummary = {
+      scheduledCount: plan.scheduledCount,
+      totalMinutes: plan.totalMinutes,
+      unscheduledCount: plan.unscheduled.length,
+      unscheduledMinutes: plan.unscheduled.reduce((sum, item) => sum + item.remainingMinutes, 0)
+    };
+    saveState();
+    render();
+    if (!plan.candidateCount) {
+      toast('ยังไม่พบงาน จุดอ่อน หรือ Flashcards ที่ถึงกำหนดสำหรับแผน 7 วันนี้');
+    } else if (plan.unscheduled.length) {
+      toast('สร้างแผนแล้วบางส่วน · ยังมี ' + plan.unscheduled.length + ' รายการที่ต้องจัดเวลาเพิ่ม');
+    } else {
+      toast('สร้างแผนอ่านหนังสือ 7 วันแล้ว');
+    }
+  }
+
   function renderPlanner() {
     const filter = $('#taskFilter')?.value || 'all';
     const tasks = [...state.tasks].filter((task) => filter === 'all' || (filter === 'done' ? task.done : !task.done))
@@ -775,7 +933,7 @@
         ).join('') + '</div>' : '<div class="inline-empty">ไม่พบรายการในหมวดนี้ เพิ่มงานจากแบบฟอร์มด้านซ้ายได้เลย</div>') + '</section></div>';
     return '<div class="page-heading"><div><div class="eyebrow">PLAN & TRACK</div><h1>Study Planner</h1><p class="muted">วางแผนงาน วันสอบ และสิ่งที่ต้องอ่าน พร้อมติดตามสถานะได้ในที่เดียว</p></div><div class="heading-stat"><strong>' +
       state.tasks.filter((task) => task.done).length + '/' + state.tasks.length + '</strong><span>งานที่เสร็จแล้ว</span></div></div>' +
-      '<div class="planner-toolbar">' + viewSwitch + reminderBanner + '</div>' + plannerContent;
+      renderIntelligentStudyPlanner() + '<div class="planner-toolbar">' + viewSwitch + reminderBanner + '</div>' + plannerContent;
   }
 
   function NotificationSupportedAndGranted() {
@@ -3156,7 +3314,21 @@
     const form = event.target;
     event.preventDefault();
     const data = new FormData(form);
-    if (form.id === 'studySetImportForm') {
+    if (form.id === 'studyPlanSettingsForm') {
+      const availableDays = data.getAll('availableDays').map(Number);
+      if (!availableDays.length) {
+        toast('เลือกวันที่สะดวกอย่างน้อย 1 วันก่อนสร้างแผน');
+        return;
+      }
+      const openGenerated = state.tasks.filter((task) => task.kind === PLAN_TASK_KIND && !task.done);
+      if (openGenerated.length && !confirm('สร้างแผนใหม่โดยแทนที่รายการแผนที่ยังไม่เสร็จ ' +
+          openGenerated.length + ' รายการหรือไม่? งานต้นฉบับและรายการแผนที่ทำเสร็จแล้วจะคงอยู่')) return;
+      const dailyMinutes = Number(data.get('dailyMinutes') || studyPlannerSettings.dailyMinutes);
+      const normalized = StudyPlanner.normalizeSettings({ availableDays, dailyMinutes });
+      if (!saveStudyPlannerSettings(normalized)) return;
+      const plan = generateIntelligentStudyPlan(normalized.availableDays, normalized.dailyMinutes);
+      createPlanTasks(plan);
+    } else if (form.id === 'studySetImportForm') {
       const title = String(data.get('title') || '').trim();
       const subjectId = String(data.get('subjectId') || '');
       const rawText = String(data.get('rawText') || '');
@@ -3336,6 +3508,20 @@
       const filter = $('#taskFilter');
       if (filter) filter.value = selected;
     }
+    if (event.target.matches('[data-study-plan-date]')) {
+      const task = state.tasks.find((item) => String(item.id) === String(event.target.dataset.id));
+      const nextDate = String(event.target.value || '');
+      if (!task || task.kind !== PLAN_TASK_KIND) return;
+      if (!StudyPlanner.isValidDateKey(nextDate)) {
+        toast('กรุณาเลือกวันที่ให้ถูกต้อง');
+        render();
+        return;
+      }
+      task.due = nextDate;
+      saveState();
+      render();
+      toast('ย้ายวันในแผนแล้ว · วันครบกำหนดงานต้นฉบับไม่เปลี่ยน');
+    }
     if (event.target.id === 'importFile') importBackup(event.target.files?.[0]);
   });
 
@@ -3410,6 +3596,9 @@
       try {
         const imported = JSON.parse(String(reader.result));
         if (!imported || typeof imported !== 'object') throw new Error('รูปแบบไฟล์ไม่ถูกต้อง');
+        if (imported.studyPlannerSettings && typeof imported.studyPlannerSettings === 'object') {
+          saveStudyPlannerSettings(imported.studyPlannerSettings);
+        }
         ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'].forEach((key) => {
           if (Array.isArray(imported[key])) {
             const map = new Map(state[key].map((item) => [item.id, item]));
@@ -3427,7 +3616,7 @@
   }
   $('#pageContent').addEventListener('click', (event) => {
     if (event.target.id === 'exportData') {
-      const payload = { app: 'MedStudyFlow', version: 1, exportedAt: new Date().toISOString(), ...state };
+      const payload = { app: 'MedStudyFlow', version: 1, exportedAt: new Date().toISOString(), ...state, studyPlannerSettings };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = `medstudyflow-backup-${todayISO()}.json`; anchor.click(); URL.revokeObjectURL(url);

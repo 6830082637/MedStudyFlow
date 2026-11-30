@@ -1012,3 +1012,110 @@ test('Smart Flashcard Recommendations rank by exam weaknesses, Again lapses, and
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toContainText('ทบทวนแล้ว 1 ใบ');
 });
+
+
+test('Intelligent Study Planner creates evidence-based sessions and keeps source task deadlines unchanged', async ({ page }) => {
+  const dateKey = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return year + '-' + month + '-' + day;
+  };
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const sourceDue = dateKey(tomorrow);
+  const current = Date.now();
+  const plannerWeekdays = [0, 1, 2, 3, 4, 5, 6];
+  const examQuestion = {
+    id: 'planner-exam-q1',
+    subjectId: 'planner-hema',
+    topic: '__MSF_EXAM__|planner-exam|RBC%20Morphology|MCQ',
+    prompt: 'Which RBC has a target appearance?',
+    options: ['A', 'B', 'C', 'D'],
+    answer: 0,
+    explanation: ''
+  };
+  const localState = {
+    subjects: [{ id: 'planner-hema', name: 'Hematology', code: 'HEMA', description: '' }],
+    tasks: [{
+      id: 'planner-source-task',
+      title: 'Submit RBC morphology report',
+      subjectId: 'planner-hema',
+      due: sourceDue,
+      kind: 'งานที่ได้รับมอบหมาย',
+      notes: 'Original deadline must not move.',
+      done: false,
+      createdAt: current - 1000
+    }],
+    questions: [
+      {
+        id: 'planner-flashcard-1',
+        subjectId: 'planner-hema',
+        topic: '__MSF_SET__|planner-rbc-set|RBC%20Morphology',
+        prompt: 'What is a spherocyte?',
+        options: [],
+        answer: 0,
+        explanation: 'A round red blood cell without central pallor.',
+        createdAt: current - 2000
+      },
+      examQuestion
+    ],
+    attempts: [1, 2, 3].map((number) => ({
+      id: 'planner-attempt-' + number,
+      title: 'Hematology Practice',
+      subject: 'Hematology',
+      score: 0,
+      total: 1,
+      percent: 0,
+      createdAt: current - number * 24 * 60 * 60 * 1000,
+      details: [{
+        questionId: examQuestion.id,
+        topic: 'RBC Morphology',
+        correct: false,
+        answered: true,
+        questionSnapshot: examQuestion
+      }]
+    })),
+    bookmarks: []
+  };
+  await preparePage(page);
+  await page.addInitScript((state) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  }, localState);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="planner"]').click();
+
+  await expect(page.locator('#studyPlanSettingsForm')).toBeVisible();
+  await page.locator('#studyPlanSettingsForm select[name="dailyMinutes"]').selectOption('60');
+  for (const day of [0, 1, 2, 3, 4, 5, 6]) {
+    await page.locator('#studyPlanSettingsForm input[name="availableDays"][value="' + day + '"]').check();
+  }
+  await page.locator('#studyPlanSettingsForm button[type="submit"]').click();
+
+  const planRows = page.locator('.study-plan-task');
+  await expect(planRows).toHaveCount(3);
+  await expect(page.locator('.intelligent-study-plan')).toContainText('สร้างแผนแล้ว');
+  await expect(planRows).toContainText('ทำงาน: Submit RBC morphology report');
+  await expect(planRows).toContainText('ทบทวนหัวข้อ: RBC Morphology');
+  await expect(planRows).toContainText('ทบทวน Flashcards: RBC Morphology');
+
+  const firstPlanId = await planRows.first().getAttribute('data-plan-task-id');
+  const generatedDate = await planRows.first().locator('[data-study-plan-date]').inputValue();
+  expect(plannerWeekdays).toContain(String(new Date(generatedDate + 'T00:00:00').getDay()));
+
+  const movedDate = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 5));
+  await page.locator('[data-plan-task-id="' + firstPlanId + '"] [data-study-plan-date]').fill(movedDate);
+  const movedRow = page.locator('[data-plan-task-id="' + firstPlanId + '"]');
+  await expect(movedRow.locator('[data-study-plan-date]')).toHaveValue(movedDate);
+
+  await movedRow.locator('[data-action="toggle-task"]').click();
+  await expect(page.locator('.intelligent-study-plan')).toContainText('1 เสร็จแล้ว');
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1')));
+  expect(stored.tasks.find((task) => task.id === 'planner-source-task').due).toBe(sourceDue);
+  expect(stored.tasks.filter((task) => task.kind === 'แผนอ่านหนังสือ').some((task) => task.done)).toBe(true);
+
+  await page.reload();
+  await page.locator('.nav-item[data-page="planner"]').click();
+  await expect(page.locator('.study-plan-task')).toHaveCount(2);
+  await expect(page.locator('.study-plan-generated')).toContainText('รายการตามแผน');
+});

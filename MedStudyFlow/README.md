@@ -225,3 +225,17 @@ The QuizGen **ระบบทบทวน** page now ranks individual Flashcards
 - **ทบทวนบัตรนี้** starts a one-card session for the selected recommendation. The normal Again / Hard / Good / Easy scheduler updates that card's existing Spaced Repetition metadata.
 
 Recommendations use submitted attempts only. Unfinished exam drafts are excluded, and no Supabase schema or migration is required. The engine does not generate or rewrite study content.
+
+
+## Intelligent Study Planner (Level D)
+
+The Study Planner can generate a seven-day schedule from unfinished tasks, exam performance, and Flashcards that are new or due within the next seven days.
+
+- Choose the days you are available and set a daily study-time budget (15-minute increments, 15–360 minutes). The scheduler does not place sessions on unselected days or exceed the selected daily budget.
+- Unfinished tasks with the closest deadlines are prioritized. Tasks without a deadline are lower priority; tasks beyond the seven-day horizon are left for a later plan.
+- Weak topics are included only when there are at least three answered observations and accuracy is below 70%. Unanswered questions are not counted as incorrect evidence.
+- New/due Flashcards are grouped by set. Longer activities can be split into sessions across available days; anything that does not fit is reported as unscheduled.
+- Generated sessions are saved as ordinary Tasks with the dedicated kind `แผนอ่านหนังสือ`, so the existing Cloud Sync can transfer them without a new Supabase table or migration. Availability preferences remain device-local and are included in JSON backup.
+- You can move a generated session, mark it complete, or delete it. Regenerating a plan replaces only unfinished generated sessions; completed sessions and original task due dates remain unchanged.
+
+The planner is deterministic and uses saved data only. It does not invent study content or modify original assignment/exam deadlines. Cloud Sync remains user-triggered/manual; this feature does not add Realtime synchronization.
