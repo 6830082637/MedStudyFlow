@@ -52,7 +52,7 @@
   modal.innerHTML = `
     <section class="cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="cloudTitle">
       <div class="cloud-dialog-head">
-        <div><h2 id="cloudTitle">บัญชี MedStudyFlow</h2><p>เข้าสู่ระบบเพื่อซิงก์รายวิชา งาน ชุดการเรียน/คลังข้อสอบ และคะแนนระหว่างอุปกรณ์</p></div>
+        <div><h2 id="cloudTitle">บัญชี MedStudyFlow</h2><p>เข้าสู่ระบบเพื่อซิงก์รายวิชา งาน ชุดการเรียน/คลังข้อสอบ ผลสอบ และร่างข้อสอบระหว่างอุปกรณ์</p></div>
         <button type="button" class="cloud-close" id="cloudClose" aria-label="ปิด">×</button>
       </div>
       <form class="cloud-form" id="cloudAuthForm">
@@ -189,7 +189,7 @@
       '<th>ประเภทข้อมูล</th><th>ในอุปกรณ์นี้</th><th>บน Cloud</th><th>ผลต่าง</th></tr></thead><tbody>' +
       rows + '</tbody></table></div>' +
       '<p class="cloud-diagnostics-note">' + escapeConflictHtml(note || 'จำนวน Cloud คือข้อมูลที่บัญชีนี้อ่านได้ผ่าน Supabase RLS เท่านั้น') +
-      '</p><p class="cloud-diagnostics-note">Flashcards และชุดข้อสอบอยู่ใน “บัตร/ข้อสอบ” ส่วนประวัติการสอบอยู่ใน “ผลสอบ”</p>';
+      '</p><p class="cloud-diagnostics-note">Flashcards และชุดข้อสอบอยู่ใน “บัตร/ข้อสอบ” ประวัติการสอบอยู่ใน “ผลสอบ” และข้อสอบที่ยังทำค้างอยู่แยกเก็บใน “ร่างข้อสอบ” ไม่ถูกนับเป็นผลสอบ</p>';
     diagnosticsPanel.hidden = false;
   }
   async function inspectCloudData() {
