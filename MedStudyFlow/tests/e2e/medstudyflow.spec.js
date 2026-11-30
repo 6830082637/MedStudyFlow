@@ -916,6 +916,79 @@ test('unfinished exam drafts sync to a second device without creating an exam at
   }
 });
 
+test('first login requires an explicit choice when local and Cloud exam drafts differ', async ({ page }) => {
+  const ownerId = '20000000-0000-4000-8000-000000000002';
+  const examQuestion = {
+    id: '10000000-0000-4000-8000-000000000041',
+    subjectId: '',
+    topic: '__MSF_EXAM__|initial-conflict-exam|Initial%20Conflict%20Exam|MCQ',
+    prompt: 'Select the correct plasma cell function.',
+    options: ['Antibody production', 'Oxygen transport'],
+    answer: 0,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000000000
+  };
+  const localDraft = {
+    setId: 'initial-conflict-exam',
+    title: 'Initial Conflict Exam',
+    subjectId: '',
+    questions: [examQuestion],
+    answers: [0],
+    answerStatus: [true],
+    results: [null],
+    index: 0,
+    startedAt: 1796000000000,
+    savedAt: 1796000001000,
+    finished: false,
+    mode: 'practice',
+    durationMinutes: null
+  };
+  const cloudDraft = {
+    ...localDraft,
+    answers: [1],
+    answerStatus: [true],
+    savedAt: 1796000002000
+  };
+  await installMockSupabase(page, {
+    localState: { subjects: [], tasks: [], questions: [examQuestion], attempts: [], bookmarks: [] },
+    remoteRows: {
+      exam_drafts: [{
+        id: ownerId,
+        user_id: ownerId,
+        created_at: new Date(localDraft.startedAt).toISOString(),
+        updated_at: new Date(cloudDraft.savedAt).toISOString(),
+        draft: cloudDraft
+      }]
+    }
+  });
+  await page.addInitScript((draft) => {
+    localStorage.setItem('medstudyflow-exam-draft-v1', JSON.stringify(draft));
+  }, localDraft);
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+
+  const conflictPanel = page.locator('#cloudConflictPanel');
+  await expect(conflictPanel).toBeVisible();
+  await expect(conflictPanel).toContainText('ร่างข้อสอบ');
+  await expect(conflictPanel).toContainText('0/1');
+  await expect(conflictPanel).toContainText('1/1');
+
+  await conflictPanel.locator('select[data-conflict-index="0"]').selectOption('cloud');
+  await conflictPanel.locator('#cloudResolveConflicts').click();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.answers?.[0]
+  )).toBe(1);
+  await expect.poll(() => page.evaluate(() =>
+    window.__MSF_E2E_CLOUD__.exam_drafts[0]?.draft?.answers?.[0]
+  )).toBe(1);
+  const attempts = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts || []
+  );
+  expect(attempts).toHaveLength(0);
+});
 test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({ page }) => {
   const localState = {
     subjects: [],
