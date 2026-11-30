@@ -166,11 +166,12 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
 
 ### Foundation — Cross-device Sync Hardening & Live Updates
 
-- ยืนยันการใช้งาน Cloud Sync ของข้อมูลหลักข้ามอุปกรณ์ได้แล้วในรูปแบบผู้ใช้สั่งซิงก์/อัปโหลดจากอุปกรณ์ต้นทาง แล้วสั่งซิงก์บนอุปกรณ์ปลายทางเพื่อดึงข้อมูลเดียวกัน; งานที่เหลือคือยกระดับการแจ้งการเปลี่ยนแปลงอย่างต่อเนื่องด้วย Supabase Realtime หรือ refresh ที่ปลอดภัย โดยไม่อ้างว่าเป็น real-time ในปัจจุบัน
-- เพิ่มการจัดการคิวเมื่อออฟไลน์ พร้อม retry เมื่อกลับมาออนไลน์ โดยไม่ทับข้อมูลในเครื่องอย่างเงียบ ๆ
-- รักษา three-way conflict detection, safety backup, RLS และการตรวจสอบข้อมูลหลังเขียน
-- เพิ่มการทดสอบกับ Supabase จริงบนอุปกรณ์อย่างน้อย 2 เครื่องที่เข้าสู่ระบบบัญชีเดียวกัน ครอบคลุมการสร้าง/แก้ไข/ลบข้อมูล การกู้คืน และกรณีแก้ไขรายการเดียวกันพร้อมกัน
-- กำหนดสถานะการซิงก์ให้เข้าใจง่าย เช่น กำลังซิงก์, ซิงก์สำเร็จ, รอเครือข่าย, ต้องแก้ conflict และเวลาที่ซิงก์ล่าสุด
+- พัฒนาระบบแจ้งการเปลี่ยนแปลงผ่าน Supabase Realtime เฉพาะ INSERT/UPDATE ของตาราง subjects, tasks, questions, attempts และ bookmarks โดยกรอง event ด้วย user_id ของบัญชีที่เข้าสู่ระบบ; event เป็นเพียงสัญญาณให้แอปอ่าน Cloud อีกครั้งผ่าน three-way merge ไม่ได้เขียนทับ state จาก payload โดยตรง
+- ไม่สมัครรับ Realtime DELETE event เพราะ Supabase ระบุว่า RLS ไม่ถูกนำมาใช้กับ DELETE event; ตรวจจับการลบผ่าน safe Cloud refresh ทุก 30 วินาทีขณะเปิดหน้า และเมื่อผู้ใช้กลับมา focus/visible แทน
+- เพิ่ม persistent pending-sync marker แยกตามบัญชี เมื่อออฟไลน์หรือ network request ล้มเหลวจะคง local data และ safety backup ไว้ พร้อม retry แบบ exponential backoff เมื่อกลับมาออนไลน์; ข้อผิดพลาดด้าน RLS/validation/conflict ที่ไม่ใช่ network จะหยุด auto retry เพื่อให้ผู้ใช้ตรวจสอบ
+- รักษา three-way conflict detection, safety backup, RLS, owner-only filter และ write-then-read verification; เพิ่มสถานะเครือข่าย Realtime การ sync ที่ค้าง และเวลาซิงก์ล่าสุด
+- ยังต้องยืนยัน publication migration บน Supabase จริง และทดสอบบนอุปกรณ์อย่างน้อย 2 เครื่องที่เข้าสู่ระบบบัญชีเดียวกัน ครอบคลุมเพิ่ม/แก้ไข/ลบ การกู้คืน และแก้รายการเดียวกันพร้อมกัน
+- Practice Exam drafts ยังอยู่ใน Local Storage; การซิงก์ข้ามอุปกรณ์ของร่างสอบเป็นงานที่ยังต้องปิดก่อน Level D Definition of Done
 
 ### Level D Features
 
