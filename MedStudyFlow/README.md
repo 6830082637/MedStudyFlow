@@ -204,6 +204,7 @@ Accuracy excludes unanswered questions. Older attempts without per-question deta
 
 The Learning Analytics page includes an exam-focused breakdown for the selected date range:
 - Results grouped by subject, topic, question type (MCQ, True/False, Matching, Short Answer), and exam mode.
+- The same 30-day, 90-day, 1-year, and all-time filter is applied consistently to the general and exam-focused analytics.
 - Overall and grouped accuracy are computed from answered questions only; incorrect and unanswered counts are displayed separately.
 - Average session time is calculated only from submitted attempts with saved elapsed-time metadata.
 - Frequently missed questions appear only after the same question has at least two answered observations and at least two incorrect answers; each row shows its sample count.
