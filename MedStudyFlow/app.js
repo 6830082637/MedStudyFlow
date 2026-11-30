@@ -271,6 +271,81 @@
     return readSavedExamDraft();
   }
 
+  function notifyExamDraftCloudChange() {
+    if (typeof window.MedStudyFlowBridge?.onLocalStateChanged !== 'function') return;
+    try { window.MedStudyFlowBridge.onLocalStateChanged(); }
+    catch (error) { console.warn('Could not queue exam draft cloud sync:', error); }
+  }
+
+  function readRawExamDraftForSync() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
+      if (!saved || typeof saved !== 'object' || saved.finished === true ||
+          !Array.isArray(saved.questions) || !saved.questions.length) return null;
+      const snapshot = JSON.parse(JSON.stringify(saved));
+      delete snapshot.timerId;
+      delete snapshot.questionNavPage;
+      delete snapshot.showAllQuestions;
+      return snapshot;
+    } catch (error) {
+      console.warn('Could not read exam draft for Cloud Sync:', error);
+      return null;
+    }
+  }
+
+  function getExamDraftSyncRecords() {
+    const draft = readRawExamDraftForSync();
+    if (!draft) return [];
+    const createdAt = Number(draft.startedAt) || Number(draft.savedAt) || Date.now();
+    const ownerId = localStorage.getItem('medstudyflow-cloud-active-user') || '';
+    return [{
+      id: ownerId,
+      createdAt,
+      updatedAt: Number(draft.savedAt) || createdAt,
+      draft
+    }];
+  }
+
+  function stableExamDraftValue(value) {
+    if (Array.isArray(value)) return '[' + value.map(stableExamDraftValue).join(',') + ']';
+    if (value && typeof value === 'object') {
+      return '{' + Object.keys(value).sort().map((key) =>
+        JSON.stringify(key) + ':' + stableExamDraftValue(value[key])
+      ).join(',') + '}';
+    }
+    return JSON.stringify(value);
+  }
+
+  function applyExamDraftFromCloud(records) {
+    const record = Array.isArray(records) ? records[0] : null;
+    const hasValidDraft = Boolean(record?.draft && typeof record.draft === 'object' &&
+      !Array.isArray(record.draft) && record.draft.finished !== true &&
+      Array.isArray(record.draft.questions) && record.draft.questions.length);
+    if (record && !hasValidDraft) {
+      console.warn('Cloud exam draft has an unsupported payload; preserving the local copy.');
+      toast('พบร่างข้อสอบจาก Cloud ที่ไม่สมบูรณ์ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
+      return;
+    }
+    const incoming = hasValidDraft ? JSON.parse(JSON.stringify(record.draft)) : null;
+    const current = readRawExamDraftForSync();
+    if (stableExamDraftValue(current) === stableExamDraftValue(incoming)) return;
+
+    const wasActive = Boolean(activeExamSession && !activeExamSession.finished);
+    if (wasActive) clearExamTimer();
+    try {
+      if (incoming) localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(incoming));
+      else localStorage.removeItem(EXAM_DRAFT_KEY);
+    } catch (error) {
+      console.error('Could not apply the Cloud exam draft:', error);
+      toast('รับร่างข้อสอบจาก Cloud ไม่สำเร็จ กรุณาตรวจสอบพื้นที่จัดเก็บ');
+      return;
+    }
+    if (wasActive) {
+      activeExamSession = readSavedExamDraft();
+      if (!activeExamSession) quizGenView = 'library';
+    }
+  }
+
   function persistExamDraft(session = activeExamSession) {
     if (!session || session.finished) return;
     try {
@@ -280,14 +355,17 @@
       delete snapshot.showAllQuestions;
       snapshot.savedAt = Date.now();
       localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(snapshot));
+      notifyExamDraftCloudChange();
     } catch (error) {
       console.warn('Could not save exam draft:', error);
     }
   }
 
   function clearExamDraft() {
-    try { localStorage.removeItem(EXAM_DRAFT_KEY); }
-    catch (error) { console.warn('Could not clear saved exam draft:', error); }
+    try {
+      localStorage.removeItem(EXAM_DRAFT_KEY);
+      notifyExamDraftCloudChange();
+    } catch (error) { console.warn('Could not clear saved exam draft:', error); }
   }
 
   function resumeSavedExam() {
@@ -360,7 +438,7 @@
     const resumeSummary = !resumeExam ? '' : resumeExam.mode === 'timed'
       ? 'โหมดสอบจับเวลา · เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil(((Number(resumeExam.deadlineAt) || Date.now()) - Date.now()) / 1000)))
       : 'โหมดฝึก · ตอบแล้ว ' + resumeAnswered + ' / ' + resumeExam.questions.length + ' ข้อ';
-    const resumePanel = resumeExam ? '<section class="panel exam-resume-panel"><div class="exam-resume-copy"><span class="eyebrow">EXAM IN PROGRESS</span><h3>' + escapeHTML(resumeExam.title || 'ข้อสอบที่ทำค้างไว้') + '</h3><p>' + escapeHTML(resumeSummary) + '</p><small>ความคืบหน้าถูกบันทึกไว้ในเบราว์เซอร์นี้โดยอัตโนมัติ</small></div><button class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button></section>' : '';
+    const resumePanel = resumeExam ? '<section class="panel exam-resume-panel"><div class="exam-resume-copy"><span class="eyebrow">EXAM IN PROGRESS</span><h3>' + escapeHTML(resumeExam.title || 'ข้อสอบที่ทำค้างไว้') + '</h3><p>' + escapeHTML(resumeSummary) + '</p><small>บันทึกในอุปกรณ์นี้ และซิงก์ผ่าน Cloud เมื่อเข้าสู่บัญชีเดียวกัน</small></div><button class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button></section>' : '';
     return `
       <div class="welcome-row"><div><div class="eyebrow">PERSONAL LEARNING SPACE</div><h1>${greeting} 👋</h1><p class="muted">ค่อย ๆ เรียนรู้และพัฒนาตัวเองไปทีละวัน</p></div><div class="date-chip">◷ &nbsp;${new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
       <section class="hero-panel"><div class="hero-copy"><span class="hero-kicker">YOUR STUDY JOURNEY</span><h2>วางแผนวันนี้<br>เพื่อเป้าหมายที่ชัดเจน</h2><p>รวมตารางเรียน งาน เครื่องมือแล็บ และการทบทวนบทเรียนไว้ในพื้นที่เดียว</p><button class="btn btn-light" data-go="planner">ไปที่ Study Planner <span>→</span></button></div><div class="hero-graphic"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-orb"><span>✦</span></div><div class="float-note note-a">✓ &nbsp; Study smart</div><div class="float-note note-b">⚗ &nbsp; Lab tools</div><div class="float-note note-c">◈ &nbsp; Practice</div></div></section>
@@ -1488,7 +1566,7 @@
       '<div class="exam-draft-center-heading exam-draft-floating-heading"><div>' +
       '<span class="eyebrow">EXAM DRAFT CENTER</span><h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2>' +
       '<p class="exam-draft-floating-subtitle">' + escapeHTML(draftDisplayName) + '</p></div>' +
-      '<span class="exam-draft-local-pill">บันทึกในอุปกรณ์นี้</span>' +
+      '<span class="exam-draft-local-pill">บันทึกในเครื่อง · Cloud Sync เมื่อเข้าสู่ระบบ</span>' +
       '<button type="button" class="exam-draft-floating-toggle" data-action="exam-draft-toggle" aria-controls="examDraftFloatingBody" aria-expanded="' + (!examDraftCenterCollapsed) + '" aria-label="' + (examDraftCenterCollapsed ? 'ขยาย Exam Draft Center' : 'ย่อ Exam Draft Center') + '">' +
       (examDraftCenterCollapsed ? '⌃' : '⌄') + '</button></div>' +
       '<div class="exam-draft-floating-body" id="examDraftFloatingBody">' +
@@ -1499,7 +1577,7 @@
       '<small>บันทึกล่าสุด ' + escapeHTML(savedLabel) + '</small></div>' +
       '<div class="exam-draft-center-actions"><button type="button" class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button>' +
       '<button type="button" class="btn btn-outline exam-draft-discard-button" data-action="exam-draft-discard">ลบร่าง</button></div></div>' +
-      '<p class="exam-draft-center-note">ร่างนี้จัดเก็บในเบราว์เซอร์ของอุปกรณ์นี้ ยังไม่ใช่ข้อมูลที่ซิงก์ขึ้น Cloud</p></div></aside>';
+      '<p class="exam-draft-center-note">ร่างจะถูกบันทึกในอุปกรณ์นี้และซิงก์ข้ามอุปกรณ์เมื่อเข้าสู่บัญชีเดียวกันและ Cloud Sync สำเร็จ ร่างที่ยังไม่ส่งจะไม่ถูกนับเป็นผลสอบ</p></div></aside>';
   }
 
   function renderNewQuizGen() {
@@ -2880,7 +2958,7 @@
   }
 
   function renderSettings() {
-    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>บัตร / ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ชุดการเรียน และผลสอบ</b></div><div><span>PDF-to-Quiz</span><b>อ่าน PDF และตรวจแก้ก่อนนำเข้า</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
+    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>บัตร / ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div><div><b>${getResumeExamDraft() ? 1 : 0}</b><small>ร่างข้อสอบ</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ชุดการเรียน ผลสอบ และร่างข้อสอบที่ยังไม่ส่ง</b></div><div><span>PDF-to-Quiz</span><b>อ่าน PDF และตรวจแก้ก่อนนำเข้า</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
   }
 
   // Global navigation and event delegation.
@@ -3606,6 +3684,12 @@
             state[key] = [...map.values()];
           }
         });
+        if (imported.examDraft && typeof imported.examDraft === 'object' &&
+            imported.examDraft.finished !== true && Array.isArray(imported.examDraft.questions) &&
+            imported.examDraft.questions.length) {
+          localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(imported.examDraft));
+          notifyExamDraftCloudChange();
+        }
         saveState(); render(); toast('นำเข้าข้อมูลสำเร็จ');
       } catch (error) {
         toast(`นำเข้าไม่สำเร็จ: ${error.message}`);
@@ -3616,7 +3700,7 @@
   }
   $('#pageContent').addEventListener('click', (event) => {
     if (event.target.id === 'exportData') {
-      const payload = { app: 'MedStudyFlow', version: 1, exportedAt: new Date().toISOString(), ...state, studyPlannerSettings };
+      const payload = { app: 'MedStudyFlow', version: 1, exportedAt: new Date().toISOString(), ...state, examDraft: readRawExamDraftForSync(), studyPlannerSettings };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = `medstudyflow-backup-${todayISO()}.json`; anchor.click(); URL.revokeObjectURL(url);
@@ -3653,7 +3737,11 @@
   // Bridge lets cloud.js safely load remote data and observe local changes.
   window.MedStudyFlowBridge = {
     onLocalStateChanged: null,
-    getState() { return structuredClone(state); },
+    getState() {
+      const snapshot = structuredClone(state);
+      snapshot.exam_drafts = getExamDraftSyncRecords();
+      return snapshot;
+    },
     replaceState(nextState, options = {}) {
       const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
       const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
@@ -3665,6 +3753,7 @@
         attempts: Array.isArray(clean.attempts) ? clean.attempts : [],
         bookmarks: Array.isArray(clean.bookmarks) ? clean.bookmarks : []
       };
+      if (Array.isArray(clean.exam_drafts)) applyExamDraftFromCloud(clean.exam_drafts);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
       activeQuiz = null;
@@ -3684,6 +3773,7 @@
       examSetDraft = null;
       quizGenCreateType = ''; quizGenCreateMenuOpen = false; quizGenFilter = 'all'; quizGenSearch = ''; quizGenCardMenu = null; quizGenExamLaunchId = '';
       render();
+      if (activeExamSession?.mode === 'timed' && !activeExamSession.finished && !activeExamSession.timerId && currentPage === 'quizgen') startExamTimer();
     }
   };
 

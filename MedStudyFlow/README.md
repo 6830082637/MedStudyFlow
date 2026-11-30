@@ -98,7 +98,7 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 
 Cloud Sync keeps the app local-first and reconciles changes through the account's owner-scoped rows. The sync-hardening work adds owner-filtered Realtime notifications for inserts and updates; each notification triggers a fresh Cloud read and the existing three-way merge/conflict safeguards rather than applying event payloads directly to local data. Deletes are detected through a safe 30-second refresh while the app is visible and when the app regains focus, because Supabase does not apply RLS to Realtime DELETE events.
 
-Local edits made while offline are marked in an account-specific pending queue and retained on the device with a local backup. Transient network failures retry with backoff after connectivity returns; non-network errors pause automatic retries for review. This does not make Practice Exam drafts cloud-synced: unfinished exam drafts remain local to the device until their separate cloud-storage and conflict policy is implemented.
+Local edits made while offline are marked in an account-specific pending queue and retained on the device with a local backup. Transient network failures retry with backoff after connectivity returns; non-network errors pause automatic retries for review. Unfinished Practice Exam drafts are stored separately from submitted attempts in the owner-only `exam_drafts` table, with one active draft per account and three-way conflict detection when the same draft is edited on multiple devices. A draft is never counted as a score or attempt.
 
 ## ขอบเขตและข้อจำกัดที่ตั้งใจไว้
 
@@ -122,13 +122,13 @@ Local edits made while offline are marked in an account-specific pending queue a
 ## Cloud Sync (Supabase)
 
 - `supabase-config.js` contains the Supabase Project URL and a publishable browser key. Publishable keys are intended for frontend use and must be protected by the configured Row Level Security (RLS) policies.
-- The app syncs subjects, tasks, questions (including Flashcards and typed exam sets), and quiz attempts (including review details).
+- The app syncs subjects, tasks, questions (including Flashcards and typed exam sets), quiz attempts (including review details), bookmarks, and one unfinished Practice Exam draft per account. Drafts are stored in `exam_drafts`, not `attempts`.
 - Cloud reads are paginated in stable order so large libraries and long attempt histories are not limited to one response page.
 - On each device, opening a signed-in account loads all Cloud pages. If the device has local records that differ from Cloud and were changed since the last successful sync, the app asks whether to merge the local records instead of silently replacing them.
 - During merge, new local Flashcards, exam questions, and attempts are uploaded to the existing `questions` and `attempts` tables. Same-ID local records are selected by the user's explicit merge choice; separate records from both sources are retained.
 - The Cloud dialog shows record counts and verifies that submitted data can be read back. A missing row or incomplete paginated response stops sync and keeps local data intact.
 - A local safety backup is stored per account in this browser. Use **กู้คืนข้อมูลสำรอง** in the Cloud dialog if you need to restore it.
-- The Supabase project must have SELECT/INSERT/UPDATE/DELETE RLS policies for the signed-in user on `subjects`, `tasks`, `questions`, and `attempts`. If a policy or column is missing, sync will show an error instead of silently claiming success.
+- The Supabase project must have owner-only SELECT/INSERT/UPDATE/DELETE RLS policies for the signed-in user on `subjects`, `tasks`, `questions`, `attempts`, `bookmarks`, and `exam_drafts`. If a policy or column is missing, sync will show an error instead of silently claiming success.
 - Conflict detection is an optimistic pre-write check, not a database transaction lock. Avoid editing the exact same record on two devices at precisely the same moment while a sync request is in flight.
 - Never put a Supabase secret key, service-role key, or database password in frontend files or GitHub.
 - Before testing sign-up, set Supabase Authentication > URL Configuration: Site URL to `https://medstudyflow.vercel.app` and add Redirect URLs `https://medstudyflow.vercel.app/**` and `http://localhost:8080/**`. Email confirmation may be required after account creation.

@@ -16,8 +16,8 @@
   const client = window.supabase.createClient(config.url, config.publishableKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
-  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'];
-  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] };
+  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks', 'exam_drafts'];
+  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [], exam_drafts: [] };
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   let session = null;
   let loadedUserId = null;
@@ -52,7 +52,7 @@
   modal.innerHTML = `
     <section class="cloud-dialog" role="dialog" aria-modal="true" aria-labelledby="cloudTitle">
       <div class="cloud-dialog-head">
-        <div><h2 id="cloudTitle">บัญชี MedStudyFlow</h2><p>เข้าสู่ระบบเพื่อซิงก์รายวิชา งาน ชุดการเรียน/คลังข้อสอบ และคะแนนระหว่างอุปกรณ์</p></div>
+        <div><h2 id="cloudTitle">บัญชี MedStudyFlow</h2><p>เข้าสู่ระบบเพื่อซิงก์รายวิชา งาน ชุดการเรียน/คลังข้อสอบ ผลสอบ และร่างข้อสอบระหว่างอุปกรณ์</p></div>
         <button type="button" class="cloud-close" id="cloudClose" aria-label="ปิด">×</button>
       </div>
       <form class="cloud-form" id="cloudAuthForm">
@@ -137,7 +137,7 @@
       : 'เข้าสู่ระบบเพื่อซิงก์ข้อมูล';
   }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
-  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ', bookmarks: 'รายการบันทึก' };
+  const COUNT_LABELS = { subjects: 'วิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ผลสอบ', bookmarks: 'รายการบันทึก', exam_drafts: 'ร่างข้อสอบ' };
   function readSafetyBackup(userId) {
     try {
       const record = JSON.parse(localStorage.getItem('medstudyflow-cloud-safety-backup-' + userId) || 'null');
@@ -189,7 +189,7 @@
       '<th>ประเภทข้อมูล</th><th>ในอุปกรณ์นี้</th><th>บน Cloud</th><th>ผลต่าง</th></tr></thead><tbody>' +
       rows + '</tbody></table></div>' +
       '<p class="cloud-diagnostics-note">' + escapeConflictHtml(note || 'จำนวน Cloud คือข้อมูลที่บัญชีนี้อ่านได้ผ่าน Supabase RLS เท่านั้น') +
-      '</p><p class="cloud-diagnostics-note">Flashcards และชุดข้อสอบอยู่ใน “บัตร/ข้อสอบ” ส่วนประวัติการสอบอยู่ใน “ผลสอบ”</p>';
+      '</p><p class="cloud-diagnostics-note">Flashcards และชุดข้อสอบอยู่ใน “บัตร/ข้อสอบ” ประวัติการสอบอยู่ใน “ผลสอบ” และข้อสอบที่ยังทำค้างอยู่แยกเก็บใน “ร่างข้อสอบ” ไม่ถูกนับเป็นผลสอบ</p>';
     diagnosticsPanel.hidden = false;
   }
   async function inspectCloudData() {
@@ -478,6 +478,13 @@
       return bookmark;
     }).filter((bookmark) => validQuestionIds.has(String(bookmark.id)) &&
       (bookmark.isBookmarked || bookmark.markedForReview));
+    next.exam_drafts = (Array.isArray(next.exam_drafts) ? next.exam_drafts : [])
+      .filter((item) => item && item.draft && typeof item.draft === 'object' && !Array.isArray(item.draft))
+      .slice(0, 1);
+    if (next.exam_drafts.length && session?.user?.id) {
+      // One unfinished exam draft per account; a stable owner ID prevents duplicate rows across devices.
+      next.exam_drafts[0].id = session.user.id;
+    }
     return next;
   }
   const mergeStates = SyncCore.mergeStates;
@@ -506,6 +513,7 @@
     const primary = table === 'subjects' ? item.name
       : table === 'tasks' ? item.title
       : table === 'questions' ? item.prompt
+      : table === 'exam_drafts' ? (item.draft?.title || 'ร่างข้อสอบที่ทำค้างไว้')
       : item.title;
     const secondary = table === 'subjects' ? item.code
       : table === 'tasks' ? item.kind
@@ -523,7 +531,9 @@
         ? [['งาน', item.title], ['กำหนดส่ง', item.due], ['ประเภท', item.kind], ['หมายเหตุ', item.notes], ['สถานะ', item.done ? 'เสร็จแล้ว' : 'ยังไม่เสร็จ']]
         : table === 'questions'
           ? [['โจทย์/บัตร', item.prompt], ['หัวข้อ', item.topic], ['เฉลย', Array.isArray(item.options) ? item.options.join(' / ') : item.answer], ['คำอธิบาย', item.explanation]]
-          : [['ผลสอบ', item.title], ['รายวิชา', item.subject], ['คะแนน', String(item.score || 0) + '/' + String(item.total || 0)], ['เปอร์เซ็นต์', String(item.percent || 0) + '%']];
+          : table === 'exam_drafts'
+            ? [['ชุดข้อสอบ', item.draft?.title], ['โหมด', item.draft?.mode], ['ตอบแล้ว', (item.draft?.answerStatus || []).filter(Boolean).length + '/' + (item.draft?.questions || []).length], ['คำตอบที่บันทึก', (item.draft?.answers || []).map((answer, index) => item.draft?.answerStatus?.[index] ? 'ข้อ ' + (index + 1) + ': ตัวเลือก ' + (Number(answer) + 1) : null).filter(Boolean).join(' / ')], ['บันทึกล่าสุด', item.draft?.savedAt ? new Date(item.draft.savedAt).toLocaleString('th-TH') : 'ไม่ระบุ']]
+            : [['ผลสอบ', item.title], ['รายวิชา', item.subject], ['คะแนน', String(item.score || 0) + '/' + String(item.total || 0)], ['เปอร์เซ็นต์', String(item.percent || 0) + '%']];
     return fields.filter(([, value]) => value !== undefined && value !== null && String(value) !== '')
       .map(([label, value]) => label + ': ' + String(value).slice(0, 70)).join(' · ').slice(0, 260) || conflictRecordLabel(table, item);
   }
@@ -534,7 +544,7 @@
       conflictPanel.innerHTML = '';
       return;
     }
-    const tableLabels = { subjects: 'รายวิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ประวัติการสอบ' };
+    const tableLabels = { subjects: 'รายวิชา', tasks: 'งาน', questions: 'บัตร/ข้อสอบ', attempts: 'ประวัติการสอบ', exam_drafts: 'ร่างข้อสอบ' };
     const entries = pendingConflictResolution.conflicts.map((conflict, index) => {
       const label = tableLabels[conflict.table] || conflict.table;
       return '<article class="cloud-conflict-item"><div class="cloud-conflict-item-head"><b>' +
@@ -677,7 +687,7 @@
         if (error) throw new Error('บันทึก ' + table + ' ไม่สำเร็จ: ' + error.message);
       }
     }
-    for (const table of ['attempts', 'bookmarks', 'questions', 'tasks', 'subjects']) {
+    for (const table of ['attempts', 'bookmarks', 'exam_drafts', 'questions', 'tasks', 'subjects']) {
       const present = new Set(current[table].map((item) => item.id));
       const deleted = (previous[table] || []).filter((item) => !present.has(item.id)).map((item) => item.id);
       if (deleted.length) {
@@ -860,6 +870,7 @@
         catch (backupError) { console.warn('Could not save account backup during sign-out:', backupError); }
         bridge.replaceState(EMPTY);
       }
+      localStorage.removeItem('medstudyflow-cloud-active-user');
       loadedUserId = null;
       initializingUserId = null;
       baseline = null;
@@ -869,6 +880,8 @@
       return;
     }
     const userId = session.user.id;
+    try { localStorage.setItem('medstudyflow-cloud-active-user', userId); }
+    catch (error) { console.warn('Could not persist the active Cloud account marker:', error); }
     if (loadedUserId === userId && baseline !== null) { refreshModal(); return; }
     if (initializingUserId === userId) return;
     clearRealtimeSubscription();
@@ -959,6 +972,24 @@
         saveFingerprint(userId, cloudState);
       } else if (hasData(local)) {
         if (hasData(cloudState)) {
+          const initialConflicts = findSyncConflicts(clone(EMPTY), local, cloudState);
+          if (initialConflicts.length) {
+            saveSafetyBackup(userId, local, 'ข้อมูลในเครื่องก่อนเลือกเวอร์ชัน Cloud ครั้งแรก');
+            pendingConflictResolution = {
+              base: clone(EMPTY),
+              local: clone(local),
+              remote: clone(cloudState),
+              conflicts: initialConflicts
+            };
+            syncPaused = true;
+            bridge.replaceState(local);
+            localStorage.setItem(markerKey, '1');
+            localStorage.setItem(pausedKey, '1');
+            lastStatusText = 'พบข้อมูล ID ซ้ำที่มีเนื้อหาแตกต่างกัน · กรุณาเลือกฉบับที่ต้องการเก็บ';
+            renderConflictPanel();
+            refreshModal();
+            return;
+          }
           const shouldMerge = window.confirm('พบข้อมูลทั้งในเครื่องนี้และ Cloud ต้องการรวมข้อมูลในเครื่องเข้ากับ Cloud หรือไม่?\nกด OK เพื่อรวมข้อมูล (รายการ ID ซ้ำจะใช้ข้อมูลจากเครื่องนี้)\nกด Cancel เพื่อใช้ข้อมูลจาก Cloud อย่างเดียว');
           if (shouldMerge) {
             bridge.replaceState(mergeStates(cloudState, local));

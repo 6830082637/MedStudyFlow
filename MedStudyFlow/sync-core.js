@@ -6,8 +6,8 @@
   if (root) root.MedStudyFlowSyncCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function createSyncCore() {
   'use strict';
-  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks'];
-  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [] };
+  const TABLES = ['subjects', 'tasks', 'questions', 'attempts', 'bookmarks', 'exam_drafts'];
+  const EMPTY = { subjects: [], tasks: [], questions: [], attempts: [], bookmarks: [], exam_drafts: [] };
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -115,6 +115,9 @@
       if (table === 'bookmarks') {
         return { ...base, is_bookmarked: Boolean(item.isBookmarked), marked_for_review: Boolean(item.markedForReview), updated_at: dateToIso(item.updatedAt || item.createdAt) };
       }
+      if (table === 'exam_drafts') {
+        return { ...base, draft: item.draft && typeof item.draft === 'object' ? item.draft : {}, updated_at: dateToIso(item.updatedAt || item.createdAt) };
+      }
       throw new Error('Unknown MedStudyFlow table: ' + table);
     });
   }
@@ -138,6 +141,13 @@
       if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic || '', prompt: row.prompt || '', options: parseJsonArray(row.options), answer: Number(row.answer || 0), explanation: row.explanation || '' };
       if (table === 'attempts') return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: parseJsonArray(row.details) };
       if (table === 'bookmarks') return { ...base, isBookmarked: Boolean(row.is_bookmarked), markedForReview: Boolean(row.marked_for_review), updatedAt: Date.parse(row.updated_at) || base.createdAt };
+      if (table === 'exam_drafts') {
+        let draft = row.draft;
+        if (typeof draft === 'string') {
+          try { draft = JSON.parse(draft); } catch (error) { draft = null; }
+        }
+        return { ...base, draft: draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : {}, updatedAt: Date.parse(row.updated_at) || base.createdAt };
+      }
       throw new Error('Unknown MedStudyFlow table: ' + table);
     });
   }

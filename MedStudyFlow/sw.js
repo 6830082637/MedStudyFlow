@@ -1,4 +1,4 @@
-const CACHE_NAME = 'medstudyflow-v29';
+const CACHE_NAME = 'medstudyflow-v30';
 const APP_FILES = [
   './',
   './index.html',
