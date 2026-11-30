@@ -518,12 +518,22 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
 
 test('QuizGen Draft Center resumes an unfinished exam directly from the library', async ({ page }) => {
   await preparePage(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [{ id: 'clin-hema-subject', name: 'CLIN HEMA' }],
+      tasks: [],
+      questions: [],
+      attempts: [],
+      bookmarks: []
+    }));
+  });
   await page.goto('/');
   await openQuizGen(page);
 
   await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
   await page.locator('[data-action="quizgen-create-exam"]').click();
   await page.locator('#examSetImportForm input[name="title"]').fill('E2E Draft Center Resume');
+  await page.locator('#examSetImportForm select[name="subjectId"]').selectOption('clin-hema-subject');
   await page.locator('#examSetImportForm textarea[name="rawText"]').fill(
     '[MCQ]\nQUESTION: Which cell produces antibodies?\nA: Neutrophil\nB: Plasma cell\nC: Basophil\nD: Eosinophil\nANSWER: B\nEXPLANATION: Plasma cells produce antibodies.'
   );
@@ -540,7 +550,8 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await openQuizGen(page);
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('ข้อสอบที่ทำค้างไว้');
-  await expect(draftCenter).toContainText('E2E Draft Center Resume');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('CLIN HEMA - E2E Draft Center Resume');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).not.toContainText('1 / 1');
   await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
   await expect(draftCenter).toContainText('บันทึกล่าสุด');
   await expect(draftCenter).toContainText('บันทึกในอุปกรณ์นี้');
@@ -708,6 +719,10 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
 
   const flashcardCard = page.locator('.quizgen-flashcard-card');
   await expect(flashcardCard).toContainText('1 cards');
+  const flashcardCount = flashcardCard.locator('.quizgen-card-count');
+  const examCount = page.locator('.quizgen-exam-card .quizgen-card-meta span').nth(1);
+  await expect(flashcardCount).toHaveCSS('font-weight', '400');
+  await expect(flashcardCount).toHaveCSS('font-weight', await examCount.evaluate((element) => getComputedStyle(element).fontWeight));
   await expect(flashcardCard.locator('.quizgen-card-preview')).toHaveCount(0);
   await expect(flashcardCard.locator('.spaced-card-due-meta')).toHaveCount(0);
   await expect(flashcardCard).not.toContainText('This flashcard prompt must not appear in the library card');
