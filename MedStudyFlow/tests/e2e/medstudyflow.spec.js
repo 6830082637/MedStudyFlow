@@ -1102,7 +1102,7 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
 
   const firstPlanId = await planRows.first().getAttribute('data-plan-task-id');
   const generatedDate = await planRows.first().locator('[data-study-plan-date]').inputValue();
-  expect(plannerWeekdays).toContain(String(new Date(generatedDate + 'T00:00:00').getDay()));
+  expect(plannerWeekdays).toContain(new Date(generatedDate + 'T00:00:00').getDay());
 
   const movedDate = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 5));
   await page.locator('[data-plan-task-id="' + firstPlanId + '"] [data-study-plan-date]').fill(movedDate);
