@@ -327,7 +327,6 @@
     }
     if (wasActive) {
       activeExamSession = readSavedExamDraft();
-      if (activeExamSession?.mode === 'timed' && currentPage === 'quizgen') startExamTimer();
       if (!activeExamSession) quizGenView = 'library';
     }
   }
@@ -3733,7 +3732,7 @@
         attempts: Array.isArray(clean.attempts) ? clean.attempts : [],
         bookmarks: Array.isArray(clean.bookmarks) ? clean.bookmarks : []
       };
-      applyExamDraftFromCloud(clean.exam_drafts);
+      if (Array.isArray(clean.exam_drafts)) applyExamDraftFromCloud(clean.exam_drafts);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
       activeQuiz = null;
@@ -3753,6 +3752,7 @@
       examSetDraft = null;
       quizGenCreateType = ''; quizGenCreateMenuOpen = false; quizGenFilter = 'all'; quizGenSearch = ''; quizGenCardMenu = null; quizGenExamLaunchId = '';
       render();
+      if (activeExamSession?.mode === 'timed' && !activeExamSession.finished && !activeExamSession.timerId && currentPage === 'quizgen') startExamTimer();
     }
   };
 
