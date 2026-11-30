@@ -184,9 +184,101 @@ test('Advanced Learning Analytics filters periods and combines topic, weekly, mo
   await page.locator('[data-action="analytics-range"][data-days="30"]').click();
   await expect(page.locator('.analytics-range-switch [data-days="30"]')).toHaveClass(/is-active/);
   await expect(page.locator('.heading-stat strong')).toHaveText('2');
+  await expect(page.locator('.analytics-exam-count')).toHaveText('2 ครั้ง');
   await page.locator('[data-action="analytics-range"][data-days="0"]').click();
   await expect(page.locator('.analytics-range-switch [data-days="0"]')).toHaveClass(/is-active/);
   await expect(page.locator('.heading-stat strong')).toHaveText('3');
+  await expect(page.locator('.analytics-exam-count')).toHaveText('3 ครั้ง');
+});
+
+
+test('Advanced Exam Analytics separates wrong and unanswered outcomes and surfaces recurring missed questions', async ({ page }) => {
+  const now = Date.now();
+  const snapshot = (id, topic, prompt) => ({
+    id,
+    topic,
+    prompt,
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Saved exam explanation.'
+  });
+  const q1 = snapshot('analytics-exam-q1', '__MSF_EXAM__|exam-analytics-1|RBC%20Morphology|MCQ', 'Which RBC has a target appearance?');
+  const q2 = snapshot('analytics-exam-q2', '__MSF_EXAM__|exam-analytics-1|RBC%20Morphology|TRUE_FALSE', 'A mature RBC has a nucleus.');
+  const q3 = snapshot('analytics-exam-q3', '__MSF_EXAM__|exam-analytics-2|Enzymes|SHORT_ANSWER', 'Which enzyme converts starch to maltose?');
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [],
+    bookmarks: [],
+    attempts: [
+      {
+        id: 'analytics-exam-attempt-1',
+        title: 'Hematology · สอบจับเวลา',
+        subject: 'Hematology',
+        score: 0, total: 2, percent: 0,
+        createdAt: now - 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: q1.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot: q1, sessionMeta: { mode: 'timed', elapsedSeconds: 600 } },
+          { questionId: q2.id, topic: 'RBC Morphology', correct: false, answered: false, questionSnapshot: q2 }
+        ]
+      },
+      {
+        id: 'analytics-exam-attempt-2',
+        title: 'Hematology · โหมดฝึก',
+        subject: 'Hematology',
+        score: 1, total: 2, percent: 50,
+        createdAt: now - 2 * 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: q1.id, topic: 'RBC Morphology', correct: false, answered: true, questionSnapshot: q1, sessionMeta: { mode: 'practice', elapsedSeconds: 300 } },
+          { questionId: q2.id, topic: 'RBC Morphology', correct: true, answered: true, questionSnapshot: q2 }
+        ]
+      },
+      {
+        id: 'analytics-exam-attempt-3',
+        title: 'Clinical Chemistry · โหมดฝึก',
+        subject: 'Clinical Chemistry',
+        score: 1, total: 1, percent: 100,
+        createdAt: now - 3 * 24 * 60 * 60 * 1000,
+        details: [
+          { questionId: q3.id, topic: 'Enzymes', correct: true, answered: true, questionSnapshot: q3, sessionMeta: { mode: 'practice', elapsedSeconds: 240 } }
+        ]
+      },
+      {
+        id: 'analytics-exam-attempt-legacy',
+        title: 'Legacy quiz',
+        subject: 'Hematology',
+        score: 8, total: 10, percent: 80,
+        createdAt: now - 4 * 24 * 60 * 60 * 1000
+      }
+    ]
+  };
+  await preparePage(page);
+  await page.addInitScript((state) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  }, localState);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="analytics"]').click();
+
+  const panel = page.locator('.analytics-exam-panel');
+  await expect(panel).toContainText('ADVANCED EXAM ANALYTICS');
+  await expect(panel.locator('.analytics-exam-count')).toHaveText('4 ครั้ง');
+  await expect(panel.locator('.analytics-exam-summary')).toContainText('50%');
+  await expect(panel.locator('.analytics-exam-summary')).toContainText('ตอบผิด');
+  await expect(panel.locator('.analytics-exam-summary')).toContainText('ไม่ได้ตอบ');
+  await expect(panel.locator('.analytics-exam-summary')).toContainText('6.3 นาที');
+
+  const breakdowns = panel.locator('.analytics-exam-grid');
+  await expect(breakdowns.nth(0)).toContainText('ปรนัย');
+  await expect(breakdowns.nth(0)).toContainText('ถูก / ผิด');
+  await expect(breakdowns.nth(0)).toContainText('สอบจับเวลา');
+  await expect(breakdowns.nth(0)).toContainText('โหมดฝึก');
+  await expect(breakdowns.nth(1)).toContainText('Hematology');
+  await expect(breakdowns.nth(1)).toContainText('RBC Morphology');
+
+  await expect(panel.locator('.analytics-frequent-miss-row')).toHaveCount(1);
+  await expect(panel.locator('.analytics-frequent-miss-row').first()).toContainText('Which RBC has a target appearance?');
+  await expect(panel.locator('.analytics-frequent-miss-row').first()).toContainText('ผิด 2 / 2 ครั้ง');
+  await expect(panel).toContainText('มีอีก 1 ครั้งที่บันทึกเฉพาะคะแนน');
 });
 
 test('Study Planner opens its monthly calendar view', async ({ page }) => {

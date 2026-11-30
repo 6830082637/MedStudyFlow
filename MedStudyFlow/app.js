@@ -643,6 +643,68 @@
         ).join('') + '</div>'
       : '<div class="analytics-empty compact">ยังไม่มีประวัติในช่วงเวลานี้</div>';
 
+    const exam = model.exam;
+    const examBreakdownRows = (items, labelField) => items.length
+      ? '<div class="analytics-exam-breakdown-list">' + items.slice(0, 8).map((item) => {
+          const label = item[labelField] || item.name || 'ไม่ระบุ';
+          const accuracyWidth = Math.max(0, Math.min(100, item.accuracy || 0));
+          return '<div class="analytics-exam-breakdown-row"><div class="analytics-exam-breakdown-copy"><b>' +
+            escapeHTML(label) + '</b><small>' + item.attempts + ' ครั้ง · ตอบถูก ' + item.correct +
+            ' · ตอบผิด ' + item.wrong + ' · ไม่ตอบ ' + item.unanswered + '</small></div>' +
+            '<div class="analytics-exam-breakdown-result"><strong>' + percent(item.accuracy) +
+            '</strong><div class="analytics-progress"><span style="width:' + accuracyWidth + '%"></span></div>' +
+            '<small>คำตอบ ' + item.answered + ' ตัวอย่าง</small></div></div>';
+        }).join('') + '</div>'
+      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลรายข้อในช่วงเวลานี้</div>';
+
+    const examTypes = examBreakdownRows(exam.types, 'name');
+    const examSubjects = examBreakdownRows(exam.subjects, 'name');
+    const examTopics = examBreakdownRows(exam.topics, 'topic');
+    const examModes = exam.modes.length
+      ? '<div class="analytics-exam-mode-list">' + exam.modes.map((item) =>
+          '<article class="analytics-exam-mode-row"><div><b>' + escapeHTML(item.name) + '</b><small>' +
+          item.attempts + ' ครั้ง · คะแนนเฉลี่ย ' + percent(item.averageScore) +
+          ' · ความแม่นยำ ' + percent(item.accuracy) + '</small><small>ตอบถูก ' + item.correct +
+          ' · ตอบผิด ' + item.wrong + ' · ไม่ตอบ ' + item.unanswered + '</small></div>' +
+          '<strong>' + (item.averageElapsedMinutes === null ? '—' : item.averageElapsedMinutes + ' นาที') +
+          '</strong></article>'
+        ).join('') + '</div>'
+      : '<div class="analytics-empty compact">ยังไม่มีข้อมูลโหมดการทำข้อสอบ</div>';
+
+    const frequentMisses = exam.frequentMisses.length
+      ? '<div class="analytics-frequent-miss-list">' + exam.frequentMisses.map((item) =>
+          '<article class="analytics-frequent-miss-row"><div><b>' + escapeHTML(item.prompt) + '</b><small>' +
+          escapeHTML(item.subject) + ' · ' + escapeHTML(item.topic) + ' · ' + escapeHTML(item.type) +
+          '</small></div><div class="analytics-frequent-miss-stats"><strong>ผิด ' + item.wrong + ' / ' +
+          item.answered + ' ครั้ง</strong><small>ไม่ตอบ ' + item.unanswered + ' · ความแม่นยำ ' +
+          percent(item.accuracy) + '</small></div></article>'
+        ).join('') + '</div>'
+      : '<div class="analytics-empty compact">' + (exam.detailedAttempts
+          ? 'ยังไม่มีข้อที่ตอบผิดซ้ำอย่างน้อย 2 ครั้งในช่วงเวลานี้'
+          : 'ยังไม่มีรายละเอียดคำตอบรายข้อที่ส่งแล้วสำหรับวิเคราะห์') + '</div>';
+    const summaryOnlyNote = exam.summaryOnlyAttempts
+      ? '<p class="analytics-footnote">มีอีก ' + exam.summaryOnlyAttempts +
+        ' ครั้งที่บันทึกเฉพาะคะแนนโดยไม่มีรายละเอียดรายข้อ จึงไม่นำมาคำนวณแยกหัวข้อหรือประเภทข้อสอบ</p>'
+      : '';
+    const examAnalyticsPanel = '<section class="panel analytics-exam-panel"><div class="panel-heading"><div>' +
+      '<span class="eyebrow">ADVANCED EXAM ANALYTICS</span><h3>การวิเคราะห์ผลสอบเชิงลึก</h3>' +
+      '<p>แยกผลตามรายวิชา หัวข้อ ประเภทข้อสอบ และโหมด โดยใช้เฉพาะประวัติที่ส่งแล้ว</p></div>' +
+      '<span class="analytics-exam-count">' + exam.attempts + ' ครั้ง</span></div>' +
+      '<div class="analytics-exam-summary">' +
+      '<div><span>ความแม่นยำ</span><b>' + percent(exam.accuracy) + '</b><small>' + exam.correctCount + ' / ' + exam.answeredCount + ' คำตอบ</small></div>' +
+      '<div><span>ตอบผิด</span><b>' + exam.wrongCount + '</b><small>แยกจากข้อที่ไม่ได้ตอบ</small></div>' +
+      '<div><span>ไม่ได้ตอบ</span><b>' + exam.unansweredCount + '</b><small>ไม่รวมในตัวหารความแม่นยำ</small></div>' +
+      '<div><span>เวลาเฉลี่ย</span><b>' + (exam.averageElapsedMinutes === null ? '—' : exam.averageElapsedMinutes) +
+        (exam.averageElapsedMinutes === null ? '' : ' นาที') + '</b><small>' + exam.elapsedSessions + ' ครั้งที่มีข้อมูลเวลา</small></div>' +
+      '</div>' +
+      '<div class="analytics-exam-grid"><section><h4>ผลตามประเภทข้อสอบ</h4>' + examTypes + '</section>' +
+      '<section><h4>ผลตามโหมดการทำข้อสอบ</h4>' + examModes + '</section></div>' +
+      '<div class="analytics-exam-grid"><section><h4>ผลตามรายวิชา</h4>' + examSubjects + '</section>' +
+      '<section><h4>ผลตามหัวข้อ</h4>' + examTopics + '</section></div>' +
+      '<section class="analytics-exam-misses"><div class="panel-heading"><div><h4>ข้อที่มักตอบผิด</h4>' +
+      '<p>แสดงเมื่อมีคำตอบอย่างน้อย 2 ครั้งและตอบผิดอย่างน้อย 2 ครั้ง</p></div></div>' +
+      frequentMisses + '</section>' + summaryOnlyNote + '</section>';
+
     return '<div class="page-heading"><div><div class="eyebrow">ADVANCED LEARNING ANALYTICS</div><h1>Learning Analytics</h1>' +
       '<p class="muted">วิเคราะห์ความก้าวหน้า ความสม่ำเสมอ ความชำนาญรายหัวข้อ และการทบทวน Flashcards</p></div>' +
       '<div class="heading-stat"><strong>' + model.attempts + '</strong><span>ครั้งในช่วงที่เลือก</span></div></div>' +
@@ -659,7 +721,7 @@
       '<div class="analytics-grid analytics-advanced-grid"><section class="panel"><div class="panel-heading"><div><h3>ความสม่ำเสมอรายสัปดาห์</h3><p>กิจกรรม 8 สัปดาห์ล่าสุด</p></div></div>' + weeklyPanel +
       '</section><section class="panel"><div class="panel-heading"><div><h3>ผลตามรูปแบบการฝึก</h3><p>คะแนนเฉลี่ยแต่ละรูปแบบ</p></div></div>' + modes +
       (model.averageElapsedMinutes === null ? '' : '<p class="analytics-footnote">เวลาเฉลี่ยต่อ session: ' + model.averageElapsedMinutes + ' นาที (' + model.timedAttempts + ' sessions)</p>') +
-      '</section></div>' +
+      '</section></div>' + examAnalyticsPanel +
       '<section class="panel analytics-weak-panel"><div class="panel-heading"><div><h3>ระดับความชำนาญรายหัวข้อ</h3><p>ใช้จำนวนคำตอบขั้นต่ำเพื่อป้องกันการจัดระดับจากข้อมูลน้อย</p></div></div>' + topics + '</section>' +
       '<section class="panel analytics-spaced-panel"><div class="panel-heading"><div><h3>ภาพรวม Spaced Repetition</h3><p>สถานะคลัง Flashcards และรอบทบทวน</p></div></div>' + spacedPanel + '</section>' +
       '<section class="panel analytics-recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำล่าสุด</h3><p>ผลล่าสุดในช่วงที่เลือก</p></div><button class="text-button" data-go="quizgen">ไปที่ QuizGen →</button></div>' + recent + '</section>';

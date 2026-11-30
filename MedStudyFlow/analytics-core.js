@@ -93,6 +93,203 @@
     return { ...item, accuracy: item.total ? Math.round(item.correct / item.total * 100) : null };
   }
 
+  const EXAM_TYPE_NAMES = Object.freeze({
+    MCQ: 'ปรนัย',
+    TRUE_FALSE: 'ถูก / ผิด',
+    MATCHING: 'จับคู่',
+    SHORT_ANSWER: 'เติมคำสั้น ๆ'
+  });
+
+  function getExamQuestionType(question, detail) {
+    const snapshot = detail?.questionSnapshot && typeof detail.questionSnapshot === 'object'
+      ? detail.questionSnapshot : null;
+    const candidates = [snapshot, question, detail].filter(Boolean);
+    for (const candidate of candidates) {
+      const explicitType = String(candidate.examType || candidate.questionType || candidate.type || '').toUpperCase();
+      if (Object.prototype.hasOwnProperty.call(EXAM_TYPE_NAMES, explicitType)) return EXAM_TYPE_NAMES[explicitType];
+      const marker = String(candidate.topic || '');
+      if (marker.startsWith('__MSF_EXAM__|')) {
+        const parts = marker.split('|');
+        const type = decode(parts[3] || '').toUpperCase();
+        if (Object.prototype.hasOwnProperty.call(EXAM_TYPE_NAMES, type)) return EXAM_TYPE_NAMES[type];
+      }
+    }
+    return 'ไม่ระบุประเภท';
+  }
+
+  function createExamBreakdownItem(labels) {
+    return {
+      ...labels,
+      correct: 0,
+      wrong: 0,
+      unanswered: 0,
+      answered: 0,
+      shown: 0,
+      attemptIds: new Set()
+    };
+  }
+
+  function recordExamOutcome(item, detail, attemptId) {
+    item.attemptIds.add(attemptId);
+    item.shown += 1;
+    if (detail.answered === false) {
+      item.unanswered += 1;
+      return;
+    }
+    item.answered += 1;
+    if (detail.correct === true) item.correct += 1;
+    else item.wrong += 1;
+  }
+
+  function finalizeExamBreakdown(map) {
+    return [...map.values()].map((item) => ({
+      ...item,
+      attempts: item.attemptIds.size,
+      accuracy: item.answered ? Math.round(item.correct / item.answered * 100) : null,
+      errorRate: item.answered ? Math.round(item.wrong / item.answered * 100) : null,
+      sampleCount: item.answered
+    })).map(({ attemptIds, ...item }) => item)
+      .sort((a, b) => {
+        const accuracyA = a.accuracy === null ? 101 : a.accuracy;
+        const accuracyB = b.accuracy === null ? 101 : b.accuracy;
+        return accuracyA - accuracyB || b.answered - a.answered || b.attempts - a.attempts;
+      });
+  }
+
+  function buildExamAnalytics({ attempts = [], questions = [] } = {}) {
+    const questionById = new Map((questions || []).map((question) => [String(question.id), question]));
+    const subjectMap = new Map();
+    const topicMap = new Map();
+    const typeMap = new Map();
+    const modeMap = new Map();
+    const questionMap = new Map();
+    const detailedAttemptIds = new Set();
+    let answeredCount = 0;
+    let correctCount = 0;
+    let wrongCount = 0;
+    let unansweredCount = 0;
+    let elapsedSeconds = 0;
+    let elapsedSessions = 0;
+
+    (attempts || []).forEach((attempt, attemptIndex) => {
+      const attemptId = String(attempt?.id || 'attempt-' + attemptIndex);
+      const details = Array.isArray(attempt?.details)
+        ? attempt.details.filter((detail) => detail && typeof detail.correct === 'boolean')
+        : [];
+      if (details.length) detailedAttemptIds.add(attemptId);
+
+      const sessionMeta = getSessionMeta(attempt);
+      const subject = String(attempt?.subject || 'ไม่ระบุรายวิชา').trim() || 'ไม่ระบุรายวิชา';
+      const mode = getMode(attempt);
+      if (!modeMap.has(mode)) {
+        modeMap.set(mode, {
+          name: mode, attempts: 0, scoreSum: 0, scoreCount: 0,
+          correct: 0, wrong: 0, unanswered: 0, answered: 0,
+          elapsedSeconds: 0, elapsedSessions: 0
+        });
+      }
+      const modeItem = modeMap.get(mode);
+      modeItem.attempts += 1;
+      const scorePercent = getPercent(attempt);
+      if (scorePercent !== null) {
+        modeItem.scoreSum += scorePercent;
+        modeItem.scoreCount += 1;
+      }
+      const duration = Number(sessionMeta?.elapsedSeconds);
+      if (Number.isFinite(duration) && duration > 0) {
+        elapsedSeconds += duration;
+        elapsedSessions += 1;
+        modeItem.elapsedSeconds += duration;
+        modeItem.elapsedSessions += 1;
+      }
+
+      for (const detail of details) {
+        const questionId = String(detail.questionId || '');
+        const currentQuestion = questionById.get(questionId);
+        const snapshot = detail.questionSnapshot && typeof detail.questionSnapshot === 'object'
+          ? detail.questionSnapshot : null;
+        const question = snapshot || currentQuestion || {};
+        const topic = getQuestionTopic(question, detail);
+        const type = getExamQuestionType(question, detail);
+        const answered = detail.answered !== false;
+        const correct = answered && detail.correct === true;
+        const outcome = { ...detail, answered, correct };
+
+        if (!subjectMap.has(subject)) subjectMap.set(subject, createExamBreakdownItem({ name: subject }));
+        if (!topicMap.has(subject + '::' + topic)) {
+          topicMap.set(subject + '::' + topic, createExamBreakdownItem({ subject, topic }));
+        }
+        if (!typeMap.has(type)) typeMap.set(type, createExamBreakdownItem({ name: type }));
+        recordExamOutcome(subjectMap.get(subject), outcome, attemptId);
+        recordExamOutcome(topicMap.get(subject + '::' + topic), outcome, attemptId);
+        recordExamOutcome(typeMap.get(type), outcome, attemptId);
+
+        if (answered) {
+          answeredCount += 1;
+          if (correct) {
+            correctCount += 1;
+            modeItem.correct += 1;
+          } else {
+            wrongCount += 1;
+            modeItem.wrong += 1;
+          }
+          modeItem.answered += 1;
+        } else {
+          unansweredCount += 1;
+          modeItem.unanswered += 1;
+        }
+
+        const prompt = String(question.prompt || detail.prompt || '').trim();
+        if (!prompt) continue;
+        const questionKey = [subject, topic, type, questionId || prompt].join('::');
+        if (!questionMap.has(questionKey)) {
+          questionMap.set(questionKey, createExamBreakdownItem({
+            questionId: questionId || null,
+            prompt,
+            subject,
+            topic,
+            type
+          }));
+        }
+        recordExamOutcome(questionMap.get(questionKey), outcome, attemptId);
+      }
+    });
+
+    const modes = [...modeMap.values()].map((item) => ({
+      ...item,
+      averageScore: item.scoreCount ? Math.round(item.scoreSum / item.scoreCount) : null,
+      accuracy: item.answered ? Math.round(item.correct / item.answered * 100) : null,
+      averageElapsedMinutes: item.elapsedSessions
+        ? Math.round(item.elapsedSeconds / item.elapsedSessions / 60 * 10) / 10
+        : null
+    })).sort((a, b) => b.attempts - a.attempts || a.name.localeCompare(b.name, 'th'));
+    const frequentMisses = finalizeExamBreakdown(questionMap)
+      .filter((item) => item.answered >= 2 && item.wrong >= 2)
+      .sort((a, b) => b.wrong - a.wrong || (a.accuracy ?? 101) - (b.accuracy ?? 101) || b.answered - a.answered)
+      .slice(0, 10);
+
+    return {
+      attempts: (attempts || []).length,
+      detailedAttempts: detailedAttemptIds.size,
+      summaryOnlyAttempts: Math.max(0, (attempts || []).length - detailedAttemptIds.size),
+      shownCount: answeredCount + unansweredCount,
+      answeredCount,
+      correctCount,
+      wrongCount,
+      unansweredCount,
+      accuracy: answeredCount ? Math.round(correctCount / answeredCount * 100) : null,
+      averageElapsedMinutes: elapsedSessions
+        ? Math.round(elapsedSeconds / elapsedSessions / 60 * 10) / 10
+        : null,
+      elapsedSessions,
+      subjects: finalizeExamBreakdown(subjectMap),
+      topics: finalizeExamBreakdown(topicMap),
+      types: finalizeExamBreakdown(typeMap),
+      modes,
+      frequentMisses
+    };
+  }
+
   function buildLearningAnalytics({
     attempts = [],
     questions = [],
@@ -199,6 +396,7 @@
     const modeRows = [...modeMap.values()]
       .map((item) => ({ ...item, averagePercent: item.total ? Math.round(item.scoreSum / item.total) : null }))
       .sort((a, b) => b.attempts - a.attempts);
+    const exam = buildExamAnalytics({ attempts: selected, questions });
 
     const weeklyStart = getWeekStart(now) - 7 * WEEK_MS;
     const weeks = Array.from({ length: 8 }, (_, index) => {
@@ -283,9 +481,13 @@
       subjects: subjectRows,
       topics: topicRows,
       modes: modeRows,
-      spaced
+      spaced,
+      exam
     };
   }
 
-  return Object.freeze({ DAY_MS, WEEK_MS, buildLearningAnalytics, getQuestionTopic, getMode, getSessionMeta });
+  return Object.freeze({
+    DAY_MS, WEEK_MS, buildLearningAnalytics, buildExamAnalytics,
+    getQuestionTopic, getExamQuestionType, getMode, getSessionMeta
+  });
 });
