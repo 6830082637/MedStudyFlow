@@ -94,6 +94,12 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 
 ไฟล์ PDF ถูกอ่านในเบราว์เซอร์และไม่ถูกอัปโหลดไป Supabase โดยอัตโนมัติ การคัดลอก Prompt ออกไปยังบริการ AI เป็นการกระทำที่ผู้ใช้เลือกเอง ฟังก์ชันนี้รองรับ PDF ที่มี text layer เท่านั้น ยังไม่รองรับ OCR สำหรับ PDF สแกนภาพ
 
+## Cloud Sync behavior
+
+Cloud Sync keeps the app local-first and reconciles changes through the account's owner-scoped rows. The sync-hardening work adds owner-filtered Realtime notifications for inserts and updates; each notification triggers a fresh Cloud read and the existing three-way merge/conflict safeguards rather than applying event payloads directly to local data. Deletes are detected through a safe 30-second refresh while the app is visible and when the app regains focus, because Supabase does not apply RLS to Realtime DELETE events.
+
+Local edits made while offline are marked in an account-specific pending queue and retained on the device with a local backup. Transient network failures retry with backoff after connectivity returns; non-network errors pause automatic retries for review. This does not make Practice Exam drafts cloud-synced: unfinished exam drafts remain local to the device until their separate cloud-storage and conflict policy is implemented.
+
 ## ขอบเขตและข้อจำกัดที่ตั้งใจไว้
 
 - ข้อมูลบันทึกใน Local Storage ของเบราว์เซอร์ และซิงก์กับ Supabase Cloud เมื่อเข้าสู่ระบบ
