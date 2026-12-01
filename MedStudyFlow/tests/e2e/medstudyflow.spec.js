@@ -1901,6 +1901,8 @@ test('Exam question picker hides the annotation toolbar and fullscreen scratchpa
   const dockToolbar = dock.locator('.exam-annotation-toolbar');
   await expect(dock).toBeVisible();
   await expect(dockToolbar).toBeVisible();
+  await expect(dockToolbar.locator('[data-tool="transform"]')).toBeVisible();
+  await expect(dockToolbar.locator('[data-tool="pen"]')).toBeVisible();
   await expect(page.locator('#pageContent > .exam-annotation-toolbar')).toHaveCount(0);
   const dockBounds = await dock.boundingBox();
   const toolbarBounds = await dockToolbar.boundingBox();
