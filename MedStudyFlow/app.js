@@ -255,6 +255,7 @@
       saved.annotationColor = /^#[0-9a-f]{6}$/i.test(String(saved.annotationColor || '')) ? saved.annotationColor : '#c36b63';
       saved.scratchpadOpen = Boolean(saved.scratchpadOpen);
       saved.scratchpadMaximized = Boolean(saved.scratchpadMaximized);
+      saved.examMenuOpen = false;
       saved.index = Math.max(0, Math.min(total - 1, Number(saved.index) || 0));
       saved.startedAt = Number(saved.startedAt) || Date.now();
       saved.timerId = null;
@@ -293,6 +294,7 @@
       delete snapshot.timerId;
       delete snapshot.questionNavPage;
       delete snapshot.showAllQuestions;
+      delete snapshot.examMenuOpen;
       return snapshot;
     } catch (error) {
       console.warn('Could not read exam draft for Cloud Sync:', error);
@@ -360,6 +362,7 @@
       delete snapshot.timerId;
       delete snapshot.questionNavPage;
       delete snapshot.showAllQuestions;
+      delete snapshot.examMenuOpen;
       snapshot.savedAt = Date.now();
       localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(snapshot));
       notifyExamDraftCloudChange();
@@ -1982,10 +1985,11 @@
   }
 
   function formatExamTime(seconds) {
-    const safe = Math.max(0, Number(seconds) || 0);
-    const minutes = Math.floor(safe / 60);
+    const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+    const hours = Math.floor(safe / 3600);
+    const minutes = Math.floor((safe % 3600) / 60);
     const remainder = safe % 60;
-    return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
+    return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
   }
 
   function formatExamElapsed(seconds) {
@@ -2035,7 +2039,7 @@
     const startIndex = requestedQuestionIndex >= 0 ? requestedQuestionIndex : 0;
     activeExamSession = {
       setId: set.id, title: set.title, subjectId: set.subjectId,
-      questions: orderedQuestions, index: startIndex, questionNavPage: Math.floor(startIndex / 15), showAllQuestions: false,
+      questions: orderedQuestions, index: startIndex, questionNavPage: Math.floor(startIndex / 10), showAllQuestions: false,
       startedAt: Date.now(), finishedAt: null, elapsedSeconds: 0, reviewVisible: false,
       answers: Array(set.questions.length).fill(null),
       answerStatus: Array(set.questions.length).fill(false),
@@ -2046,7 +2050,8 @@
       remainingSeconds: isTimed ? minutes * 60 : null,
       timerId: null,
       annotationsByQuestion: {}, scratchpadStrokes: [], annotationTool: 'transform',
-      annotationColor: '#c36b63', scratchpadOpen: false, scratchpadMaximized: false, scratchpadRect: null
+      annotationColor: '#c36b63', scratchpadOpen: false, scratchpadMaximized: false, scratchpadRect: null,
+      examMenuOpen: false
     };
     activeStudySession = null;
     activeQuiz = null;
@@ -2362,9 +2367,13 @@
         examAnswerForm(question, prefix, session.answers[session.index]) +
         (!isTimed ? '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button>' : '') + '</form>'
       : '';
-    const headerActions = isTimed
+    const headerActions = (isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
-      : '';
+      : '') +
+      '<div class="exam-session-actions"><button type="button" class="exam-session-menu-toggle" data-action="exam-session-menu-toggle" aria-label="เมนูข้อสอบ" aria-expanded="' + Boolean(session.examMenuOpen) + '" aria-haspopup="true" title="เมนูข้อสอบ">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 9.5h9.2L12 15.3z" fill="#1f3042"/></svg></button>' +
+      (session.examMenuOpen ? '<div id="examSessionMenu" class="exam-session-menu" role="menu"><button type="button" role="menuitem" data-action="exam-fullscreen-toggle">' +
+        (document.fullscreenElement ? 'ย่อหน้าจอ' : 'เต็มจอ') + '</button><button type="button" role="menuitem" data-action="exam-session-exit">ออกจากข้อสอบ</button></div>' : '') + '</div>';
     const questionBookmark = getQuestionBookmark(question.id);
     const questionFlags = '<div class="exam-question-flags">' +
       '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' + (questionBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.isBookmarked) + '">' +
@@ -2378,13 +2387,8 @@
         : '<button type="button" class="btn btn-primary" data-action="exam-session-submit">' + (isTimed ? 'ส่งข้อสอบและดูคะแนน →' : 'จบการทำข้อสอบและดูคะแนน →') + '</button>') +
       '</div>';
     return '<div class="page-heading exam-page-heading"><div><div class="eyebrow">' + (isTimed ? 'TIMED EXAM' : 'PRACTICE EXAM') +
-      ' · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">' +
-      (isTimed ? 'ทำทีละข้อและย้อนกลับมาแก้คำตอบได้ ระบบจะยังไม่เปิดเฉลยจนกว่าจะส่งข้อสอบหรือหมดเวลา' :
-        'ทำทีละข้อ สามารถย้อนกลับหรือข้ามข้อได้ และดูเฉลยได้ทันทีหลังตรวจคำตอบ') +
-      '</p></div><div class="exam-header-actions">' + headerActions +
-      '<button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button>' +
-      '<button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากข้อสอบ</button></div></div>' +
-      (isTimed ? '<div class="exam-timed-notice">คำตอบจะถูกเก็บไว้เมื่อเลือกหรือพิมพ์ และสามารถกลับมาแก้ไขได้ก่อนส่งข้อสอบ</div>' : '') +
+      ' · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</div><h1>' + escapeHTML(session.title) + '</h1></div>' +
+      '<div class="exam-header-actions">' + headerActions + '</div></div>' +
       renderExamProgress(session) +
       '<section class="panel exam-single-question exam-question-combined"><div class="exam-question-combined-top"><div class="exam-single-question-top"><span>ข้อ ' + (session.index + 1) +
       ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' + meta.type.toLowerCase() + '">' +
@@ -2399,8 +2403,8 @@
     const color = /^#[0-9a-f]{6}$/i.test(String(session.annotationColor || '')) ? session.annotationColor : '#c36b63';
     const toolButton = (name, label, icon) =>
       '<button type="button" class="exam-annotation-tool-button ' + (tool === name ? 'is-active' : '') +
-      '" data-action="exam-annotation-tool" data-tool="' + name + '" aria-pressed="' + (tool === name) + '">' +
-      icon + '<span>' + label + '</span></button>';
+      '" data-action="exam-annotation-tool" data-tool="' + name + '" aria-label="' + label + '" title="' + label + '" aria-pressed="' + (tool === name) + '">' +
+      icon + '</button>';
     const scratchpadRect = session.scratchpadRect || {
       left: Math.max(12, Math.min(Math.round(window.innerWidth * .25), window.innerWidth - Math.max(280, Math.round(window.innerWidth * .5)) - 12)),
       top: Math.max(12, Math.min(Math.round(window.innerHeight * .24), window.innerHeight - Math.max(210, Math.round(window.innerHeight * .46)) - 12)),
@@ -2426,8 +2430,8 @@
       toolButton('highlighter', 'Highlighter', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 8.8-9a2 2 0 0 1 2.8 0l3.4 3.4a2 2 0 0 1 0 2.8L10 21H4v-6Z"/><path d="m8 11 5 5M3 21h18"/></svg>') +
       toolButton('eraser', 'Eraser', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 13-4 4H9L3 15a2 2 0 0 1 0-2.8L7 4Z"/><path d="m9 6 9 9M14 21h7"/></svg>') +
       '</div><div class="exam-annotation-tool-divider"></div><div class="exam-annotation-tool-group">' +
-      '<button type="button" class="exam-annotation-tool-button exam-annotation-color-button" data-action="exam-annotation-color-open" aria-label="เลือกสีปากกาและไฮไลท์">' +
-      '<span class="exam-annotation-color-swatch" style="background:' + color + '"></span><span>เลือกสี</span></button>' +
+      '<button type="button" class="exam-annotation-tool-button exam-annotation-color-button" data-action="exam-annotation-color-open" aria-label="เลือกสีปากกาและไฮไลท์" title="เลือกสี">' +
+      '<span class="exam-annotation-color-swatch" style="background:' + color + '"></span></button>' +
       '<button type="button" class="exam-annotation-tool-button exam-annotation-space-button ' + (session.scratchpadOpen ? 'is-active' : '') +
       '" data-action="exam-add-space" aria-pressed="' + Boolean(session.scratchpadOpen) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4zM8 8h8M8 12h8M8 16h5"/></svg><span>Add Space</span></button>' +
       '</div><input id="examAnnotationColorPicker" class="exam-annotation-color-input" type="color" value="' + color + '" aria-label="เลือกสีปากกาและไฮไลท์"></section>' +
@@ -2745,7 +2749,7 @@
     const total = session.questions.length;
     const answeredCount = session.answerStatus.filter(Boolean).length;
     const percent = total ? Math.round(answeredCount / total * 100) : 0;
-    const pageSize = 15;
+    const pageSize = 10;
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const requestedPage = Number(session.questionNavPage);
     const initialPage = Number.isInteger(requestedPage) ? requestedPage : Math.floor(session.index / pageSize);
@@ -2786,11 +2790,11 @@
         '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div>' +
         '</section></div>'
       : '';
-    return '<section class="exam-navigation-panel"><div class="exam-progress-head"><span>ความคืบหน้าการทำข้อสอบ</span>' +
+    return '<section class="exam-navigation-panel"><div class="exam-progress-head">' +
       '<b id="examAnsweredCount">' + answeredCount + ' / ' + total + ' ข้อที่ตอบแล้ว</b></div>' +
       '<div class="exam-progress-track" role="progressbar" aria-label="ความคืบหน้าการตอบข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '">' +
       '<span id="examProgressFill" style="width:' + percent + '%"></span></div>' +
-      '<div class="exam-progress-meta"><span>กำลังทำข้อ ' + (session.index + 1) + ' จาก ' + total + ' ข้อ</span><b id="examProgressPercent">' + percent + '%</b></div>' +
+      '<div class="exam-progress-percent"><b id="examProgressPercent">' + percent + '%</b></div>' +
       '<div class="exam-question-number-row">' +
       '<button type="button" class="exam-question-page-button" data-action="exam-question-page-prev" aria-label="ชุดก่อนหน้า"' + (page === 0 ? ' disabled' : '') + '>‹</button>' +
       '<div class="exam-question-grid">' + buttons + '</div>' +
@@ -3353,6 +3357,11 @@
     }
     const goButton = event.target.closest('[data-go]');
     if (goButton) { goTo(goButton.dataset.go); return; }
+    if (activeExamSession?.examMenuOpen && !event.target.closest('.exam-session-actions')) {
+      activeExamSession.examMenuOpen = false;
+      $('#examSessionMenu')?.remove();
+      $('[data-action="exam-session-menu-toggle"]')?.setAttribute('aria-expanded', 'false');
+    }
     const actionButton = event.target.closest('[data-action]');
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
@@ -3497,8 +3506,17 @@
       quizGenCreateType = ''; render();
     } else if (action === 'quizgen-filter') {
       quizGenFilter = actionButton.dataset.filter || 'all'; render();
+    } else if (action === 'exam-session-menu-toggle') {
+      if (activeExamSession && !activeExamSession.finished) {
+        activeExamSession.examMenuOpen = !activeExamSession.examMenuOpen;
+        render();
+      }
     } else if (action === 'exam-fullscreen-toggle') {
       toggleExamFullscreen();
+      if (activeExamSession) {
+        activeExamSession.examMenuOpen = false;
+        render();
+      }
     } else if (action === 'quizgen-card-menu') {
       const kind = actionButton.dataset.kind || '';
       quizGenCardMenu = quizGenCardMenu?.id === id && quizGenCardMenu?.kind === kind ? null : { id, kind };
@@ -3660,6 +3678,7 @@
         saveState(); render(); toast('ลบชุดข้อสอบแล้ว');
       }
     } else if (action === 'exam-session-exit') {
+      if (activeExamSession) activeExamSession.examMenuOpen = false;
       if (activeExamSession?.reviewOnly) {
         if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
         clearExamTimer();
@@ -3697,8 +3716,8 @@
       const session = activeExamSession;
       if (session && !session.finished) {
         captureCurrentExamQuestionDraft();
-        const pageCount = Math.max(1, Math.ceil(session.questions.length / 15));
-        const currentPage = Number.isInteger(Number(session.questionNavPage)) ? Number(session.questionNavPage) : Math.floor(session.index / 15);
+        const pageCount = Math.max(1, Math.ceil(session.questions.length / 10));
+        const currentPage = Number.isInteger(Number(session.questionNavPage)) ? Number(session.questionNavPage) : Math.floor(session.index / 10);
         const targetPage = action === 'exam-question-page-prev' ? currentPage - 1 : currentPage + 1;
         if (targetPage >= 0 && targetPage < pageCount) {
           session.questionNavPage = targetPage;
@@ -3715,7 +3734,7 @@
           : action === 'exam-question-next' ? session.index + 1 : Number(actionButton.dataset.index);
         if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < session.questions.length) {
           session.index = targetIndex;
-          session.questionNavPage = Math.floor(targetIndex / 15);
+          session.questionNavPage = Math.floor(targetIndex / 10);
           session.showAllQuestions = false;
           persistExamDraft(session);
           render();
@@ -3740,7 +3759,7 @@
       if (activeExamSession) {
         captureCurrentExamQuestionDraft();
         activeExamSession.index = Math.min(activeExamSession.index + 1, activeExamSession.questions.length - 1);
-        activeExamSession.questionNavPage = Math.floor(activeExamSession.index / 15);
+        activeExamSession.questionNavPage = Math.floor(activeExamSession.index / 10);
         activeExamSession.showAllQuestions = false;
         persistExamDraft(activeExamSession);
         render();
