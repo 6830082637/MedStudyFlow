@@ -1085,7 +1085,7 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
 
 
 
-test('QuizGen hides Flashcard prompt previews and paginates exam question numbers by 15', async ({ page }) => {
+test('QuizGen hides Flashcard prompt previews and paginates exam question numbers by 10', async ({ page }) => {
   const examQuestions = Array.from({ length: 32 }, (_, index) => ({
     id: 'e2e-nav-question-' + (index + 1),
     subjectId: '',
@@ -1130,19 +1130,19 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await examCard.locator('[data-action="exam-set-continue"]').click();
   await page.locator('[data-action="exam-launch-practice"]').click();
 
-  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(10);
   await expect(page.locator('.exam-question-navigation-head')).toHaveCount(0);
   const numberRow = page.locator('.exam-question-number-row');
   await expect(numberRow.locator('[data-action="exam-question-page-prev"]')).toBeVisible();
   await expect(numberRow.locator('[data-action="exam-question-page-next"]')).toBeVisible();
-  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('1 / 3');
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('1 / 4');
   const rowBounds = await numberRow.boundingBox();
   const progressBounds = await page.locator('.exam-progress-track').boundingBox();
   expect(Math.abs(rowBounds.width - progressBounds.width)).toBeLessThan(2);
   const initialAnswer = page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]');
   await initialAnswer.check();
   await page.locator('[data-action="exam-question-page-next"]').click();
-  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(10);
   await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('2 / 3');
   await page.locator('[data-action="exam-question-page-prev"]').click();
   await expect(page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
@@ -1157,7 +1157,7 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await picker.locator('[data-action="exam-question-jump"][data-index="31"]').click();
   await expect(page.locator('.exam-question-picker-modal')).toHaveCount(0);
   await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 32 / 32');
-  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('3 / 3');
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('4 / 4');
 });
 
 test('JSON backup import restores Bookmark and Mark for Review records', async ({ page }) => {
@@ -1669,4 +1669,88 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
 
   await page.locator('[data-action="exam-space-close"]').click();
   await expect(page.locator('#examScratchpadPanel')).toHaveCount(0);
+});
+
+
+test('Flashcard confidence rating buttons align on one row', async ({ page }) => {
+  const card = {
+    id: 'e2e-flashcard-rating-alignment',
+    subjectId: '',
+    topic: '__MSF_SET__|rating-alignment|Rating%20Alignment',
+    prompt: 'What is the main function of neutrophils?',
+    options: [],
+    answer: 0,
+    explanation: 'They are first-line phagocytes in acute inflammation.',
+    createdAt: 1795000001000
+  };
+  await preparePage(page);
+  await page.addInitScript((initialCard) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialCard], attempts: [], bookmarks: []
+    }));
+  }, card);
+  await page.goto('/');
+  await openQuizGen(page);
+  const setCard = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Rating Alignment' });
+  await setCard.locator('[data-action="study-set-start"]').click();
+  if (await page.locator('.study-flashcard').count() === 0) {
+    await page.locator('[data-action="study-set-start-all"]').click();
+  }
+  const ratings = ['again', 'hard', 'good', 'easy'].map((rating) =>
+    page.locator('[data-action="study-card-rate"][data-rating="' + rating + '"]')
+  );
+  const bounds = await Promise.all(ratings.map((button) => button.boundingBox()));
+  expect(bounds.every(Boolean)).toBeTruthy();
+  expect(Math.max(...bounds.map((box) => box.y)) - Math.min(...bounds.map((box) => box.y))).toBeLessThan(1);
+  expect(new Set(bounds.map((box) => Math.round(box.height))).size).toBe(1);
+});
+
+test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-only annotation tools', async ({ page }) => {
+  const questions = Array.from({ length: 12 }, (_, index) => ({
+    id: 'e2e-timed-polish-' + (index + 1),
+    subjectId: '',
+    topic: '__MSF_EXAM__|timed-polish|Timed%20Polish|MCQ',
+    prompt: 'Timed polish question ' + (index + 1),
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Timed polish explanation.',
+    createdAt: 2000 + index
+  }));
+  await preparePage(page);
+  await page.addInitScript((initialQuestions) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: initialQuestions, attempts: [], bookmarks: []
+    }));
+  }, questions);
+  await page.goto('/');
+  await openQuizGen(page);
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Timed Polish' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('#quizgenExamDuration').selectOption('30');
+  await page.locator('[data-action="exam-launch-timed"]').click();
+
+  await expect(page.locator('#examCountdown')).toHaveText(/^\\d{2}:\\d{2}:\\d{2}$/);
+  await expect(page.locator('#pageContent')).not.toContainText('ทำทีละข้อและย้อนกลับมาแก้คำตอบได้');
+  await expect(page.locator('#pageContent')).not.toContainText('คำตอบจะถูกเก็บไว้เมื่อเลือกหรือพิมพ์');
+  await expect(page.locator('#pageContent')).not.toContainText('ความคืบหน้าการทำข้อสอบ');
+  await expect(page.locator('#pageContent')).not.toContainText('กำลังทำข้อ');
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(10);
+
+  const menuToggle = page.locator('[data-action="exam-session-menu-toggle"]');
+  await expect(menuToggle).toBeVisible();
+  await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
+  await menuToggle.click();
+  await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.exam-session-menu')).toContainText('เต็มจอ');
+  await expect(page.locator('.exam-session-menu')).toContainText('ออกจากข้อสอบ');
+
+  const toolbar = page.locator('.exam-annotation-toolbar');
+  await expect(toolbar.locator('[data-tool="transform"]')).toBeVisible();
+  await expect(toolbar.locator('[data-tool="transform"]')).toHaveAttribute('aria-label', 'Transform');
+  await expect(toolbar.locator('[data-tool="transform"]')).toHaveText('');
+  await expect(toolbar.locator('[data-tool="pen"]')).toHaveText('');
+  await expect(toolbar.locator('[data-tool="highlighter"]')).toHaveText('');
+  await expect(toolbar.locator('[data-tool="eraser"]')).toHaveText('');
+  await expect(toolbar.locator('[data-action="exam-annotation-color-open"]')).toHaveText('');
+  await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
 });
