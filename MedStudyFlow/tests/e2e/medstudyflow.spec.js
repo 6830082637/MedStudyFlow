@@ -1143,7 +1143,7 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await initialAnswer.check();
   await page.locator('[data-action="exam-question-page-next"]').click();
   await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(10);
-  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('2 / 3');
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('2 / 4');
   await page.locator('[data-action="exam-question-page-prev"]').click();
   await expect(page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
   await page.locator('[data-action="exam-question-page-next"]').click();
