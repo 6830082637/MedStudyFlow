@@ -1836,7 +1836,7 @@ test('Typed MCQ builder accepts A-E and 1-5 labels, stores five choices, and hid
   }
 });
 
-test('Exam question picker hides the annotation toolbar and fullscreen scratchpad docks it at the top', async ({ page }) => {
+test('Fullscreen scratchpad docks annotation toolbar below its title bar and above the paper', async ({ page }) => {
   const question = {
     id: 'e2e-scratchpad-dock-question',
     subjectId: '',
@@ -1897,18 +1897,25 @@ test('Exam question picker hides the annotation toolbar and fullscreen scratchpa
   expect(Math.abs(maximizedBounds.width - viewport.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(maximizedBounds.height - viewport.height)).toBeLessThanOrEqual(1);
 
-  const dock = page.locator('.exam-scratchpad-toolbar-dock');
+  const titlebar = scratchpad.locator('.exam-scratchpad-titlebar');
+  const dock = scratchpad.locator('.exam-scratchpad-toolbar-dock');
   const dockToolbar = dock.locator('.exam-annotation-toolbar');
+  const paper = scratchpad.locator('.exam-scratchpad-paper');
+  await expect(titlebar).toBeVisible();
   await expect(dock).toBeVisible();
   await expect(dockToolbar).toBeVisible();
   await expect(dockToolbar.locator('[data-tool="transform"]')).toBeVisible();
   await expect(dockToolbar.locator('[data-tool="pen"]')).toBeVisible();
   await expect(page.locator('#pageContent > .exam-annotation-toolbar')).toHaveCount(0);
+  const titlebarBounds = await titlebar.boundingBox();
   const dockBounds = await dock.boundingBox();
   const toolbarBounds = await dockToolbar.boundingBox();
+  const paperBounds = await paper.boundingBox();
   expect(Math.abs((toolbarBounds.x + toolbarBounds.width / 2) - (dockBounds.x + dockBounds.width / 2))).toBeLessThan(3);
+  expect(dockBounds.y).toBeGreaterThanOrEqual(titlebarBounds.y + titlebarBounds.height - 1);
   expect(toolbarBounds.y).toBeGreaterThanOrEqual(dockBounds.y);
   expect(toolbarBounds.y + toolbarBounds.height).toBeLessThanOrEqual(dockBounds.y + dockBounds.height + 1);
+  expect(paperBounds.y).toBeGreaterThanOrEqual(dockBounds.y + dockBounds.height - 1);
 
   await dockToolbar.locator('[data-tool="pen"]').click();
   await expect(dockToolbar.locator('[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
