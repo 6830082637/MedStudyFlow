@@ -1647,3 +1647,114 @@ body.exam-focus-mode .exam-timed-submit{position:sticky;bottom:12px;z-index:5;bo
   .study-plan-day-option span { padding: 7px 9px; font-size: .68rem; }
   .study-plan-generated-heading { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* QuizGen exam question card and annotation workspace */
+.exam-question-combined { padding: 0 !important; overflow: hidden; margin: 12px 0 14px; }
+.exam-question-combined-top { padding: 20px 22px 16px; }
+.exam-question-combined-top .exam-single-question-top { margin: 0 0 10px; }
+.exam-question-combined-top h2 { margin: 0; color: #304b68; font-size: 16px; line-height: 1.75; overflow-wrap: anywhere; }
+.exam-question-combined-top .exam-question-flags { margin-top: 14px; }
+.exam-question-divider { width: calc(100% - 48px); height: 1px; margin: 0 auto; background: #e9eef4; }
+.exam-question-combined .exam-answer-section {
+  display: grid; gap: 13px; margin: 0 !important; padding: 18px 22px 21px !important;
+  border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important;
+}
+.exam-question-combined .exam-answer-section .study-answer-options { gap: 9px; }
+.exam-question-combined .exam-answer-section .study-answer-option { min-height: 48px; padding: 13px 14px; line-height: 1.65; }
+.exam-question-combined .exam-answer-section .btn[type="submit"] { justify-self: start; }
+.exam-question-combined > .study-answer-feedback { margin: 0 22px 20px; }
+.saved-question-review-note,.saved-question-review-complete { margin: 0 22px 18px; color: #71849a; font-size: .75rem; line-height: 1.7; }
+.saved-question-review-complete { padding: 11px 13px; border: 1px solid #d9e9df; border-radius: 10px; background: #f2faf5; color: #477c60; }
+.saved-question-review-complete p { margin: 0; }
+
+.exam-question-jump { position: relative; overflow: visible; }
+.exam-question-jump-number { position: relative; z-index: 1; }
+.exam-question-jump.is-bookmarked { border-color: #e5c46c; }
+.exam-question-star {
+  position: absolute; top: -5px; right: 1px; z-index: 2; color: #f1bd38;
+  font-size: 11px; line-height: 1; text-shadow: 0 1px 2px #ffffff, 0 0 2px #ffffff;
+}
+.exam-question-picker-button { width: 36px; min-width: 36px; height: 36px; padding: 0; }
+.exam-question-picker-icon {
+  display: grid; grid-template-columns: repeat(2,7px); grid-template-rows: repeat(2,7px);
+  gap: 3px; width: 17px; height: 17px;
+}
+.exam-question-picker-icon i { display: block; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 1.5px; }
+
+.exam-header-actions,.exam-navigation-panel,.exam-question-controls { position: relative; z-index: 95; }
+.exam-annotation-toolbar {
+  position: relative; z-index: 130; display: flex; align-items: center; justify-content: center;
+  flex-wrap: wrap; gap: 10px; width: fit-content; max-width: 100%; margin: 14px auto 18px;
+  padding: 9px 12px; border: 1px solid #dce6f0; border-radius: 14px;
+  background: rgba(255,255,255,.97); box-shadow: 0 7px 22px rgba(32,62,91,.08);
+}
+.exam-annotation-tool-group { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.exam-annotation-tool-divider { width: 1px; height: 30px; background: #e6edf4; }
+.exam-annotation-tool-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 68px; min-height: 40px;
+  padding: 7px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent;
+  color: #5c7188; font: 600 11px 'IBM Plex Sans Thai',sans-serif; cursor: pointer;
+  transition: background .15s,border-color .15s,color .15s,box-shadow .15s;
+}
+.exam-annotation-tool-button svg { width: 19px; height: 19px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.exam-annotation-tool-button:hover { border-color: #d7e4f0; background: #f7fafd; color: #356f9e; }
+.exam-annotation-tool-button.is-active { border-color: #9abce0; background: #eaf3fc; color: #2f70a9; box-shadow: inset 0 0 0 1px rgba(85,143,195,.08); }
+.exam-annotation-color-button { min-width: 76px; }
+.exam-annotation-color-swatch { display: inline-block; width: 18px; height: 18px; flex: 0 0 18px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #cbd8e5; }
+.exam-annotation-space-button { border-color: #e0eaf3; background: #f8fbfe; }
+.exam-annotation-space-button svg { width: 18px; height: 18px; }
+.exam-annotation-color-input { position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.exam-annotation-canvas-host { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.exam-annotation-canvas-host.is-drawing { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.exam-annotation-canvas-host canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+body.exam-annotation-drawing { cursor: crosshair; }
+.exam-scratchpad-panel {
+  position: fixed; z-index: 140; display: flex; flex-direction: column; min-width: 280px; min-height: 210px;
+  max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: hidden; resize: both;
+  border: 1px solid #cfdbe7; border-radius: 14px; background: #fff; box-shadow: 0 18px 55px rgba(20,43,66,.24);
+}
+.exam-scratchpad-panel.is-maximized {
+  inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none; max-height: none;
+  min-width: 0; min-height: 0; border-radius: 0; resize: none;
+}
+.exam-scratchpad-titlebar {
+  display: flex; flex: 0 0 46px; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 7px 11px 7px 15px; border-bottom: 1px solid #e5ebf2; background: #f7fafd;
+  color: #425d78; cursor: move; touch-action: none; user-select: none;
+}
+.exam-scratchpad-titlebar > span { display: grid; gap: 1px; }
+.exam-scratchpad-titlebar b { font-size: 11px; }
+.exam-scratchpad-titlebar small { color: #8b9bae; font-size: 9px; }
+.exam-scratchpad-titlebar > div { display: flex; align-items: center; gap: 5px; }
+.exam-scratchpad-titlebar button {
+  display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center;
+  border: 1px solid #dce6ef; border-radius: 7px; background: #fff; color: #637d97; font-size: 17px; cursor: pointer;
+}
+.exam-scratchpad-titlebar button:hover { border-color: #a9c6df; background: #edf6fd; color: #316f9f; }
+.exam-scratchpad-paper {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background-color: #fff;
+  background-image: linear-gradient(#f5f7fa 1px,transparent 1px); background-size: 100% 28px;
+}
+.exam-scratchpad-paper canvas { display: block; width: 100%; height: 100%; pointer-events: none; touch-action: none; }
+body.exam-annotation-drawing .exam-scratchpad-paper canvas { pointer-events: auto; }
+@media (max-width:680px) {
+  .exam-question-combined-top { padding: 16px 16px 14px; }
+  .exam-question-divider { width: calc(100% - 32px); }
+  .exam-question-combined .exam-answer-section { padding: 15px 16px 17px !important; }
+  .exam-question-combined > .study-answer-feedback { margin: 0 16px 16px; }
+  .exam-annotation-toolbar { width: 100%; gap: 5px; padding: 8px 6px; border-radius: 12px; }
+  .exam-annotation-tool-group { gap: 2px; }
+  .exam-annotation-tool-button { min-width: 55px; min-height: 38px; padding: 6px 7px; gap: 5px; font-size: 9px; }
+  .exam-annotation-tool-button svg { width: 17px; height: 17px; }
+  .exam-annotation-tool-divider { height: 25px; }
+  .exam-scratchpad-panel { min-width: 260px; }
+  .exam-scratchpad-panel.is-maximized { min-width: 0; }
+}
+@media (max-width:420px) {
+  .exam-annotation-tool-button { min-width: 48px; padding: 6px 5px; font-size: 8px; }
+  .exam-annotation-color-button { min-width: 60px; }
+  .exam-question-number-row { gap: 4px; }
+  .exam-question-picker-button { min-width: 32px; width: 32px; height: 34px; }
+  .exam-question-picker-icon { transform: scale(.9); }
+}
