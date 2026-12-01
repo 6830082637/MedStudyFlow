@@ -2447,7 +2447,7 @@
     const scratchpadStyle = 'left:' + Math.round(Number(scratchpadRect.left) || 12) + 'px;top:' +
       Math.round(Number(scratchpadRect.top) || 12) + 'px;width:' + Math.max(280, Math.round(Number(scratchpadRect.width) || 320)) +
       'px;height:' + Math.max(210, Math.round(Number(scratchpadRect.height) || 260)) + 'px;';
-    const scratchpad = session.scratchpadOpen
+    let scratchpad = session.scratchpadOpen
       ? '<aside id="examScratchpadPanel" class="exam-scratchpad-panel' + (session.scratchpadMaximized ? ' is-maximized' : '') +
         '" style="' + (session.scratchpadMaximized ? '' : scratchpadStyle) + '" aria-label="กระดาษทด">' +
         '<header class="exam-scratchpad-titlebar" data-scratchpad-drag-handle><span><b>กระดาษทด</b><small>พื้นที่เขียนอิสระ</small></span>' +
