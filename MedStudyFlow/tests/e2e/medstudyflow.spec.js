@@ -1502,6 +1502,7 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+  await expect(page.locator('.saved-question-review-complete')).toContainText('ถอนเครื่องหมาย “ต้องทบทวน” แล้ว');
   await expect(page.locator('.saved-question-review-complete')).toContainText('ไม่บันทึกเป็นประวัติการสอบ');
 
   const afterAnswer = await page.evaluate(() => ({
