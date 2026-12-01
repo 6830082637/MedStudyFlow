@@ -2470,10 +2470,10 @@
       '</div><input id="examAnnotationColorPicker" class="exam-annotation-color-input" type="color" value="' + color + '" aria-label="เลือกสีปากกาและไฮไลท์"></section>';
     const annotationCanvasMarkup = '<div id="examAnnotationCanvasHost" class="exam-annotation-canvas-host' + (tool === 'transform' ? '' : ' is-drawing') + '" aria-hidden="true"><canvas id="examAnnotationCanvas"></canvas></div>';
     if (session.scratchpadMaximized && session.scratchpadOpen) {
-      const scratchpadHeader = '<header class="exam-scratchpad-titlebar"';
-      if (scratchpad.includes(scratchpadHeader)) {
-        scratchpad = scratchpad.replace(scratchpadHeader,
-          '<div class="exam-scratchpad-toolbar-dock">' + toolbarMarkup + '</div>' + scratchpadHeader);
+      const scratchpadPaper = '<div class="exam-scratchpad-paper">';
+      if (scratchpad.includes(scratchpadPaper)) {
+        scratchpad = scratchpad.replace(scratchpadPaper,
+          '<div class="exam-scratchpad-toolbar-dock">' + toolbarMarkup + '</div>' + scratchpadPaper);
       }
     }
     return (session.scratchpadMaximized && session.scratchpadOpen ? '' : toolbarMarkup) +
