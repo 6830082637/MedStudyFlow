@@ -1975,3 +1975,72 @@ body.exam-annotation-drawing .exam-scratchpad-paper canvas { pointer-events: aut
     padding: 5px 8px;
   }
 }
+
+
+/* Scratchpad viewport overlay and shared Exam Result dropdown */
+body.exam-scratchpad-maximized {
+  overflow: hidden !important;
+}
+body.exam-scratchpad-maximized #examScratchpadPanel,
+.exam-scratchpad-panel.is-maximized {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  resize: none !important;
+  z-index: 10000 !important;
+}
+body.exam-scratchpad-maximized .exam-scratchpad-toolbar-dock {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  min-height: 62px;
+}
+body.exam-scratchpad-maximized .exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  max-width: calc(100vw - 20px);
+  margin: 0 auto;
+}
+body.exam-scratchpad-maximized .exam-scratchpad-titlebar {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 42px;
+}
+body.exam-scratchpad-maximized .exam-scratchpad-paper {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.exam-result-page-heading {
+  position: relative;
+  z-index: 190;
+}
+.exam-result-page-heading .exam-session-actions {
+  position: relative;
+  z-index: 195;
+}
+.exam-result-page-heading .exam-session-menu {
+  z-index: 220;
+}
+@media (max-width: 680px) {
+  body.exam-scratchpad-maximized .exam-scratchpad-toolbar-dock {
+    min-height: 56px;
+    padding: 7px 5px;
+  }
+  body.exam-scratchpad-maximized .exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
+    max-width: calc(100vw - 10px);
+  }
+}
