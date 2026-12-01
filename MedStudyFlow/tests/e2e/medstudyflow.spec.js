@@ -1430,7 +1430,7 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
 });
 
 
-test('saved exam-question review contains only one question and never creates attempts or drafts', async ({ page }) => {
+test('saved exam-question review clears only Mark for Review and keeps Bookmark without creating attempts or drafts', async ({ page }) => {
   const targetId = 'e2e-saved-review-target';
   const localState = {
     subjects: [],
@@ -1509,14 +1509,18 @@ test('saved exam-question review contains only one question and never creates at
     draft: localStorage.getItem('medstudyflow-exam-draft-v1')
   }));
   expect(afterAnswer.state.attempts).toHaveLength(0);
-  expect(afterAnswer.state.bookmarks).toHaveLength(0);
+  expect(afterAnswer.state.bookmarks).toHaveLength(1);
+  expect(afterAnswer.state.bookmarks[0].isBookmarked).toBeTruthy();
+  expect(afterAnswer.state.bookmarks[0].markedForReview).toBeFalsy();
   expect(afterAnswer.draft).toBeNull();
 
   await page.locator('[data-action="exam-session-exit"]').click();
-  await expect(page.locator('.saved-question-card')).toHaveCount(0);
+  await expect(savedItem).toBeVisible();
+  await expect(savedItem).toContainText('Bookmark');
+  await expect(savedItem).not.toContainText('ต้องทบทวน');
 });
 
-test('saved Flashcard review opens only the selected card and clears both saved flags after rating', async ({ page }) => {
+test('saved Flashcard review opens only the selected card and clears Mark for Review while keeping Bookmark', async ({ page }) => {
   const targetId = 'e2e-saved-flashcard-target';
   const localState = {
     subjects: [],
@@ -1575,9 +1579,93 @@ test('saved Flashcard review opens only the selected card and clears both saved 
     draft: localStorage.getItem('medstudyflow-exam-draft-v1')
   }));
   expect(afterRating.state.attempts).toHaveLength(0);
-  expect(afterRating.state.bookmarks).toHaveLength(0);
+  expect(afterRating.state.bookmarks).toHaveLength(1);
+  expect(afterRating.state.bookmarks[0].isBookmarked).toBeTruthy();
+  expect(afterRating.state.bookmarks[0].markedForReview).toBeFalsy();
   expect(afterRating.draft).toBeNull();
 
   await page.locator('[data-action="study-session-exit"]').click();
-  await expect(page.locator('.saved-question-card')).toHaveCount(0);
+  await expect(savedCard).toBeVisible();
+  await expect(savedCard).toContainText('Bookmark');
+  await expect(savedCard).not.toContainText('ต้องทบทวน');
+});
+
+
+test('exam question workspace combines prompt and choices, shows Bookmark stars, and saves drawing tools and scratchpad strokes', async ({ page }) => {
+  const questionId = 'e2e-annotation-question';
+  const examQuestion = {
+    id: questionId,
+    subjectId: '',
+    topic: '__MSF_EXAM__|exam-annotation-tools|Annotation%20Exam|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000000000
+  };
+  await preparePage(page);
+  await page.addInitScript((question) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [question], attempts: [], bookmarks: []
+    }));
+  }, examQuestion);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const examSet = page.locator('.quizgen-exam-card').filter({ hasText: 'Annotation Exam' });
+  await examSet.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  const questionPanel = page.locator('.exam-question-combined');
+  await expect(questionPanel).toContainText('Which cell produces antibodies?');
+  await expect(questionPanel.locator('.study-answer-option')).toHaveCount(4);
+  await expect(page.locator('.exam-annotation-toolbar')).toBeVisible();
+  await expect(page.locator('[data-tool="transform"]')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('[data-action="question-bookmark-toggle"]').click();
+  await expect(page.locator('.exam-question-jump.is-bookmarked .exam-question-star')).toHaveText('★');
+
+  await page.locator('[data-tool="highlighter"]').click();
+  await expect(page.locator('[data-tool="highlighter"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-tool="eraser"]').click();
+  await expect(page.locator('[data-tool="eraser"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-tool="transform"]').click();
+  await expect(page.locator('#examAnnotationCanvasHost')).not.toHaveClass(/is-drawing/);
+
+  await page.locator('#examAnnotationColorPicker').evaluate((input) => {
+    input.value = '#ff0000';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('.exam-annotation-color-swatch')).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+
+  await page.locator('[data-tool="pen"]').click();
+  const mainCanvasBox = await page.locator('#examAnnotationCanvas').boundingBox();
+  await page.mouse.move(mainCanvasBox.x + 70, mainCanvasBox.y + 150);
+  await page.mouse.down();
+  await page.mouse.move(mainCanvasBox.x + 170, mainCanvasBox.y + 190, { steps: 5 });
+  await page.mouse.up();
+
+  await page.locator('[data-action="exam-add-space"]').click();
+  const scratchpadPanel = page.locator('#examScratchpadPanel');
+  await expect(scratchpadPanel).toBeVisible();
+  await page.locator('[data-action="exam-space-maximize"]').click();
+  await expect(scratchpadPanel).toHaveClass(/is-maximized/);
+  await page.locator('[data-action="exam-space-maximize"]').click();
+  await expect(scratchpadPanel).not.toHaveClass(/is-maximized/);
+
+  const scratchCanvasBox = await page.locator('#examScratchpadCanvas').boundingBox();
+  await page.mouse.move(scratchCanvasBox.x + 50, scratchCanvasBox.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(scratchCanvasBox.x + 140, scratchCanvasBox.y + 100, { steps: 5 });
+  await page.mouse.up();
+
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
+  expect(draft.annotationTool).toBe('pen');
+  expect(draft.annotationColor).toBe('#ff0000');
+  expect(draft.annotationsByQuestion[questionId]).toHaveLength(1);
+  expect(draft.scratchpadStrokes).toHaveLength(1);
+  expect(draft.scratchpadOpen).toBeTruthy();
+
+  await page.locator('[data-action="exam-space-close"]').click();
+  await expect(page.locator('#examScratchpadPanel')).toHaveCount(0);
 });
