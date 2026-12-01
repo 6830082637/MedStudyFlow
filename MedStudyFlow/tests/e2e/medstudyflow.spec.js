@@ -18,6 +18,14 @@ async function openQuizGen(page) {
   await expect(page.locator('.quizgen-library')).toBeVisible();
 }
 
+async function exitExamSession(page) {
+  const exitAction = page.locator('[data-action="exam-session-exit"]').last();
+  if (await exitAction.count() === 0) {
+    await page.locator('[data-action="exam-session-menu-toggle"]').last().click();
+  }
+  await page.locator('[data-action="exam-session-exit"]').last().click();
+}
+
 async function installMockSupabase(page, { localState = null, remoteRows = null } = {}) {
   await preparePage(page);
   await page.addInitScript(({ localState: initialLocal, remoteRows: initialRemote }) => {
@@ -436,7 +444,7 @@ test('typed exam submission is saved and reviewable from Exam History after relo
   await expect(page.locator('.study-result-panel')).toContainText('100%');
   await page.locator('[data-action="exam-session-review-toggle"]').click();
   await expect(page.locator('.exam-result-review')).toContainText('Which cell produces antibodies?');
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
 
   await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
   await expect(page.locator('.exam-history-row')).toContainText('E2E WBC Exam');
@@ -714,7 +722,7 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
 
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await expect(page.locator('.welcome-row')).toBeVisible();
 
   const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
@@ -762,7 +770,7 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await page.locator('[data-action="exam-launch-practice"]').click();
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
 
   await openQuizGen(page);
   const draftCenter = page.locator('.exam-draft-center');
@@ -804,7 +812,7 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
   const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Draft Center Discard' });
   await examCard.locator('[data-action="exam-set-continue"]').click();
   await page.locator('[data-action="exam-launch-practice"]').click();
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await openQuizGen(page);
 
   const draftCenter = page.locator('.exam-draft-center');
@@ -863,7 +871,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.answerStatus?.[0]
   )).toBe(true);
 
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.length)).toBe(1);
   const cloudState = await page.evaluate(() => ({
     drafts: window.__MSF_E2E_CLOUD__.exam_drafts.map((row) => ({ ...row })),
@@ -1052,7 +1060,7 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   expect(examBookmark.is_bookmarked).toBeTruthy();
   expect(examBookmark.marked_for_review).toBeTruthy();
 
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await openQuizGen(page);
   await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
   await expect(page.locator('.saved-question-card')).toHaveCount(2);
@@ -1075,7 +1083,7 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   );
   expect(draftDuringReview).toEqual(normalExamDraft);
 
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await expect(page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' })).toBeVisible();
   const draftAfterReviewExit = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
@@ -1490,7 +1498,7 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
   expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
 
   // Leaving without checking the answer keeps both saved flags and creates no draft.
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await expect(savedItem).toBeVisible();
   let afterExit = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1')));
   expect(afterExit.bookmarks).toHaveLength(1);
@@ -1515,7 +1523,7 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
   expect(afterAnswer.state.bookmarks[0].markedForReview).toBeFalsy();
   expect(afterAnswer.draft).toBeNull();
 
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await expect(savedItem).toBeVisible();
   await expect(savedItem).toContainText('Bookmark');
   await expect(savedItem).not.toContainText('ต้องทบทวน');
@@ -1959,6 +1967,12 @@ test('Fullscreen scratchpad keeps annotation toolbar inside the paper frame with
   await expect(scratchpad).not.toHaveClass(/is-maximized/);
   await expect(page.locator('body')).not.toHaveClass(/exam-scratchpad-maximized/);
   await expect(page.locator('#pageContent > .exam-annotation-toolbar')).toBeVisible();
+  // The scratchpad remains open after leaving maximized mode.
+  await expect(scratchpad).toBeVisible();
+  await page.locator('[data-action="exam-space-close"]').click();
+  await expect(page.locator('#examScratchpadPanel')).toHaveCount(0);
+
+  // Add Space opens it again once it has been closed.
   await page.locator('[data-action="exam-add-space"]').click();
   await expect(page.locator('#examScratchpadPanel')).toBeVisible();
   await page.locator('[data-action="exam-space-close"]').click();
