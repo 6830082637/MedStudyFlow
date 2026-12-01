@@ -1919,12 +1919,42 @@ test('Fullscreen scratchpad keeps annotation toolbar inside the paper frame with
   expect(paperBounds.y).toBeGreaterThanOrEqual(titlebarBounds.y + titlebarBounds.height - 1);
   expect(dockBounds.y).toBeGreaterThanOrEqual(paperBounds.y);
   expect(dockBounds.y + dockBounds.height).toBeLessThanOrEqual(paperBounds.y + paperBounds.height + 1);
-  expect(canvasBounds.y).toBeGreaterThanOrEqual(dockBounds.y + dockBounds.height - 1);
-  expect(canvasBounds.y + canvasBounds.height).toBeLessThanOrEqual(paperBounds.y + paperBounds.height + 1);
+
+  // The canvas spans the full paper, including the toolbar's vertical band.
+  expect(Math.abs(canvasBounds.x - paperBounds.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(canvasBounds.y - paperBounds.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(canvasBounds.width - paperBounds.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(canvasBounds.height - paperBounds.height)).toBeLessThanOrEqual(1);
+  expect(toolbarBounds.y).toBeGreaterThanOrEqual(canvasBounds.y);
+  expect(toolbarBounds.y + toolbarBounds.height).toBeLessThanOrEqual(canvasBounds.y + canvasBounds.height + 1);
+  expect(await dock.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe('none');
+  expect(await dockToolbar.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe('auto');
+  expect(await dockToolbar.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
   expect(await dock.evaluate((element) => getComputedStyle(element).borderBottomWidth)).toBe('0px');
 
   await dockToolbar.locator('[data-tool="pen"]').click();
   await expect(dockToolbar.locator('[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
+
+  const sameLevelY = toolbarBounds.y + toolbarBounds.height / 2;
+  const exposedCanvasPoint = { x: paperBounds.x + 12, y: sameLevelY };
+  const toolbarHit = await page.evaluate(({ x, y }) =>
+    Boolean(document.elementFromPoint(x, y)?.closest('.exam-annotation-toolbar')),
+    { x: toolbarBounds.x + toolbarBounds.width / 2, y: sameLevelY }
+  );
+  const canvasHit = await page.evaluate(({ x, y }) =>
+    document.elementFromPoint(x, y)?.id === 'examScratchpadCanvas',
+    exposedCanvasPoint
+  );
+  expect(toolbarHit).toBeTruthy();
+  expect(canvasHit).toBeTruthy();
+
+  await page.mouse.move(exposedCanvasPoint.x, exposedCanvasPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(exposedCanvasPoint.x + 55, exposedCanvasPoint.y + 18, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.scratchpadStrokes?.length || 0
+  )).toBe(1);
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpad).not.toHaveClass(/is-maximized/);
   await expect(page.locator('body')).not.toHaveClass(/exam-scratchpad-maximized/);
