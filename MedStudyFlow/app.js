@@ -427,6 +427,7 @@
   }
   function render() {
     document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
+    document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
     const container = $('#pageContent');
     const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
     const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
@@ -2323,8 +2324,8 @@
       : '';
     const reviewButton = '<button class="btn btn-outline" data-action="exam-session-review-toggle">' +
       (session.reviewVisible ? 'ซ่อนเฉลยและคำตอบ' : 'ดูเฉลยและตรวจสอบคำตอบ') + '</button>';
-    return '<div class="page-heading"><div><div class="eyebrow">EXAM RESULT</div><h1>ผลการทำข้อสอบ</h1><p class="muted">' +
-      escapeHTML(session.title) + '</p></div><button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button></div>' +
+    return '<div class="page-heading exam-result-page-heading"><div><div class="eyebrow">EXAM RESULT</div><h1>ผลการทำข้อสอบ</h1><p class="muted">' +
+      escapeHTML(session.title) + '</p></div>' + renderExamSessionActionMenu(session, { resultPage: true }) + '</div>' +
       '<section class="panel study-result-panel"><div class="study-result-ring"><strong>' +
       result.percent + '%</strong><span>คะแนน</span></div><div><h2>' + result.score + ' จาก ' + result.total + ' ข้อ</h2>' +
       '<p>' + (isTimed ? escapeHTML(finishText) : 'ระบบบันทึกผลไว้ในประวัติและ Learning Analytics แล้ว') + '</p></div></section>' +
@@ -2335,8 +2336,7 @@
       '<div class="exam-result-stat is-unanswered"><span>ไม่ตอบ</span><b>' + unansweredCount + ' ข้อ</b></div>' +
       '</section>' +
       '<div class="exam-result-actions">' + reviewButton +
-      '<button class="btn btn-primary" data-action="exam-session-restart">ทำชุดนี้อีกครั้ง</button>' +
-      '<button class="btn btn-outline" data-action="exam-session-exit">กลับไปหน้าข้อสอบ</button></div>' +
+      '<button class="btn btn-primary" data-action="exam-session-restart">ทำชุดนี้อีกครั้ง</button></div>' +
       review;
   }
 
@@ -2375,6 +2375,16 @@
       answerForm + feedback + completion + '</section>';
   }
 
+  function renderExamSessionActionMenu(session, { resultPage = false } = {}) {
+    const returnLabel = resultPage ? 'กลับไปหน้าข้อสอบ' : 'ออกจากข้อสอบ';
+    return '<div class="exam-session-actions"><button type="button" class="exam-session-menu-toggle" data-action="exam-session-menu-toggle" aria-label="เมนูข้อสอบ" aria-expanded="' +
+      Boolean(session.examMenuOpen) + '" aria-haspopup="true" title="เมนูข้อสอบ">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 9.5h9.2L12 15.3z" fill="#1f3042"/></svg></button>' +
+      (session.examMenuOpen ? '<div id="examSessionMenu" class="exam-session-menu" role="menu"><button type="button" role="menuitem" data-action="exam-fullscreen-toggle">' +
+        (document.fullscreenElement ? 'ย่อหน้าจอ' : 'เต็มจอ') + '</button><button type="button" role="menuitem" data-action="exam-session-exit">' +
+        returnLabel + '</button></div>' : '') + '</div>';
+  }
+
   function renderExamSession() {
     const session = activeExamSession;
     if (!session) return '';
@@ -2396,11 +2406,7 @@
       : '';
     const headerActions = (isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
-      : '') +
-      '<div class="exam-session-actions"><button type="button" class="exam-session-menu-toggle" data-action="exam-session-menu-toggle" aria-label="เมนูข้อสอบ" aria-expanded="' + Boolean(session.examMenuOpen) + '" aria-haspopup="true" title="เมนูข้อสอบ">' +
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 9.5h9.2L12 15.3z" fill="#1f3042"/></svg></button>' +
-      (session.examMenuOpen ? '<div id="examSessionMenu" class="exam-session-menu" role="menu"><button type="button" role="menuitem" data-action="exam-fullscreen-toggle">' +
-        (document.fullscreenElement ? 'ย่อหน้าจอ' : 'เต็มจอ') + '</button><button type="button" role="menuitem" data-action="exam-session-exit">ออกจากข้อสอบ</button></div>' : '') + '</div>';
+      : '') + renderExamSessionActionMenu(session);
     const questionBookmark = getQuestionBookmark(question.id);
     const questionFlags = '<div class="exam-question-flags">' +
       '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' + (questionBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.isBookmarked) + '">' +
@@ -3428,15 +3434,20 @@
         render();
       }
     } else if (action === 'exam-space-maximize') {
-      if (activeExamSession?.scratchpadOpen) {
-        activeExamSession.scratchpadMaximized = !activeExamSession.scratchpadMaximized;
-        persistExamDraft(activeExamSession);
+      const session = activeExamSession;
+      if (session?.scratchpadOpen && !session.finished) {
+        session.scratchpadMaximized = !session.scratchpadMaximized;
+        document.body.classList.toggle('exam-scratchpad-maximized', session.scratchpadMaximized);
+        const panel = $('#examScratchpadPanel');
+        panel?.classList.toggle('is-maximized', session.scratchpadMaximized);
+        persistExamDraft(session);
         render();
       }
     } else if (action === 'exam-space-close') {
       if (activeExamSession) {
         activeExamSession.scratchpadOpen = false;
         activeExamSession.scratchpadMaximized = false;
+        document.body.classList.remove('exam-scratchpad-maximized');
         persistExamDraft(activeExamSession);
         render();
       }
@@ -3542,7 +3553,7 @@
     } else if (action === 'quizgen-filter') {
       quizGenFilter = actionButton.dataset.filter || 'all'; render();
     } else if (action === 'exam-session-menu-toggle') {
-      if (activeExamSession && !activeExamSession.finished) {
+      if (activeExamSession && !activeExamSession.reviewOnly) {
         activeExamSession.examMenuOpen = !activeExamSession.examMenuOpen;
         render();
       }
