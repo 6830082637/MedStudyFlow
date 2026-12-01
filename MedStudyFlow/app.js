@@ -239,7 +239,7 @@
   function readSavedExamDraft() {
     try {
       const saved = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
-      if (!saved || typeof saved !== 'object' || saved.finished ||
+      if (!saved || typeof saved !== 'object' || saved.finished || saved.reviewOnly ||
           !Array.isArray(saved.questions) || !saved.questions.length) return null;
       const total = saved.questions.length;
       saved.answers = Array.from({ length: total }, (_, index) =>
@@ -267,7 +267,7 @@
   }
 
   function getResumeExamDraft() {
-    if (activeExamSession && !activeExamSession.finished) return activeExamSession;
+    if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) return activeExamSession;
     return readSavedExamDraft();
   }
 
@@ -280,7 +280,7 @@
   function readRawExamDraftForSync() {
     try {
       const saved = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
-      if (!saved || typeof saved !== 'object' || saved.finished === true ||
+      if (!saved || typeof saved !== 'object' || saved.finished === true || saved.reviewOnly ||
           !Array.isArray(saved.questions) || !saved.questions.length) return null;
       const snapshot = JSON.parse(JSON.stringify(saved));
       delete snapshot.timerId;
@@ -319,7 +319,7 @@
   function applyExamDraftFromCloud(records) {
     const record = Array.isArray(records) ? records[0] : null;
     const hasValidDraft = Boolean(record?.draft && typeof record.draft === 'object' &&
-      !Array.isArray(record.draft) && record.draft.finished !== true &&
+      !Array.isArray(record.draft) && record.draft.finished !== true && !record.draft.reviewOnly &&
       Array.isArray(record.draft.questions) && record.draft.questions.length);
     if (record && !hasValidDraft) {
       console.warn('Cloud exam draft has an unsupported payload; preserving the local copy.');
@@ -347,7 +347,7 @@
   }
 
   function persistExamDraft(session = activeExamSession) {
-    if (!session || session.finished) return;
+    if (!session || session.finished || session.reviewOnly) return;
     try {
       const snapshot = JSON.parse(JSON.stringify(session));
       delete snapshot.timerId;
@@ -369,7 +369,7 @@
   }
 
   function resumeSavedExam() {
-    if (!activeExamSession || activeExamSession.finished) {
+    if (!activeExamSession || activeExamSession.finished || activeExamSession.reviewOnly) {
       activeExamSession = readSavedExamDraft();
     }
     if (!activeExamSession) {
@@ -1365,6 +1365,14 @@
       : (next.markedForReview ? 'ทำเครื่องหมายว่าต้องทบทวนแล้ว' : 'ยกเลิกเครื่องหมายทบทวนแล้ว'));
   }
 
+  function clearSavedQuestionFlags(questionId, persist = true) {
+    const previousLength = (state.bookmarks || []).length;
+    state.bookmarks = (state.bookmarks || []).filter((item) => String(item.id) !== String(questionId));
+    const removed = state.bookmarks.length !== previousLength;
+    if (removed && persist) saveState();
+    return removed;
+  }
+
   function renderSavedQuestions() {
     const questionsById = new Map(state.questions.map((question) => [String(question.id), question]));
     const savedItems = (state.bookmarks || []).map((bookmark) => {
@@ -1698,6 +1706,7 @@
           setId, title: set.title, subjectId: set.subjectId, mode,
           cards: reviewCards,
           cardIds: selectedCardIds ? [...selectedCardIds] : null,
+          savedQuestionReview: Boolean(options.savedQuestionReview),
           index: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
           flipped: false, knownIds: [],
           reviewedCount: 0, includeAll, dueAtStart: stats.due
@@ -2017,6 +2026,49 @@
     if (isTimed) startExamTimer();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+  function startSavedQuestionReview(questionId) {
+    const question = state.questions.find((item) => String(item.id) === String(questionId));
+    const meta = question ? getExamQuestionMeta(question) : null;
+    if (!question || !meta) { toast('ไม่พบข้อสอบที่ต้องการทบทวน'); return; }
+    const set = getExamSets().find((item) => String(item.id) === String(meta.id));
+    const savedFlags = getQuestionBookmark(question.id);
+
+    clearExamTimer();
+    activeExamSession = {
+      setId: meta.id,
+      title: set?.title || meta.title || 'ทบทวนรายข้อ',
+      subjectId: question.subjectId || set?.subjectId || '',
+      questions: [question],
+      index: 0,
+      questionNavPage: 0,
+      showAllQuestions: false,
+      startedAt: Date.now(),
+      finishedAt: null,
+      elapsedSeconds: 0,
+      reviewVisible: false,
+      answers: [null],
+      answerStatus: [false],
+      results: [null],
+      finished: false,
+      mode: 'review',
+      durationMinutes: null,
+      deadlineAt: null,
+      remainingSeconds: null,
+      timerId: null,
+      reviewOnly: true,
+      savedQuestionId: String(question.id),
+      savedWasBookmarked: Boolean(savedFlags?.isBookmarked),
+      savedWasMarkedForReview: Boolean(savedFlags?.markedForReview)
+    };
+    activeStudySession = null;
+    activeQuiz = null;
+    quizGenView = 'saved';
+    viewingAttemptId = '';
+    attemptReviewVisible = false;
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function matchingDataForQuestion(question) {
     try {
       const data = JSON.parse(Array.isArray(question.options) ? question.options[0] : '');
@@ -2103,7 +2155,7 @@
 
   function saveExamSessionResult() {
     const session = activeExamSession;
-    if (!session || session.finished) return;
+    if (!session || session.finished || session.reviewOnly) return;
     session.results = session.questions.map((question, index) => session.results[index] || (() => {
       const graded = gradeStoredExamAnswer(question, session.answers[index]);
       return { question, correct: graded.correct, selected: graded.selected, answered: graded.answered };
@@ -2227,9 +2279,42 @@
       review;
   }
 
+  function renderSavedQuestionReviewSession() {
+    const session = activeExamSession;
+    const question = session?.questions?.[0];
+    if (!session || !question) return '';
+    const meta = getExamQuestionMeta(question);
+    if (!meta) return '';
+    const result = session.results?.[0] || null;
+    const savedFlags = getQuestionBookmark(question.id);
+    const savedLabels = [
+      savedFlags?.isBookmarked ? '★ Bookmark' : '',
+      savedFlags?.markedForReview ? '↻ ต้องทบทวน' : ''
+    ].filter(Boolean).join(' · ');
+    const answerForm = result ? '' :
+      '<form id="examQuestionAnswerForm" class="panel study-answer-form saved-question-review-form" data-question-index="0">' +
+      examAnswerForm(question, '', session.answers?.[0]) +
+      '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button></form>';
+    const feedback = result ? renderExamFeedback(question, result) : '';
+    const completion = result
+      ? '<section class="panel saved-question-review-complete"><p>ตรวจคำตอบแล้ว · นำข้อนี้ออกจาก Bookmark และ “ต้องทบทวน” เรียบร้อยแล้ว โดยไม่บันทึกเป็นประวัติการสอบ</p>' +
+        '<button type="button" class="btn btn-primary" data-action="exam-session-exit">กลับไปยังรายการที่บันทึกไว้</button></section>'
+      : '<p class="saved-question-review-note">โหมดนี้ใช้ทบทวนเฉพาะข้อนี้เท่านั้น เมื่อกดตรวจคำตอบ ระบบจะถอนทั้ง Bookmark และ “ต้องทบทวน” ออกโดยอัตโนมัติ และไม่นับเป็นประวัติการสอบ</p>';
+
+    return '<div class="page-heading exam-page-heading saved-question-review-heading"><div>' +
+      '<div class="eyebrow">SINGLE QUESTION REVIEW · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type] || 'ข้อสอบ') + '</div>' +
+      '<h1>ทบทวนรายข้อ</h1><p class="muted">' + escapeHTML(session.title) + ' · ' +
+      (savedLabels ? 'เปิดจาก ' + escapeHTML(savedLabels) : 'ทบทวนข้อที่เลือก') + '</p></div>' +
+      '<div class="exam-header-actions"><button type="button" class="btn btn-outline btn-small" data-action="exam-session-exit">← กลับไปรายการที่บันทึกไว้</button></div></div>' +
+      '<section class="panel exam-single-question saved-question-review-card"><div class="exam-single-question-top"><span>ข้อ 1 / 1 · ทบทวนเฉพาะข้อนี้</span>' +
+      '<span class="exam-type-pill type-' + String(meta.type).toLowerCase() + '">' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div>' +
+      '<h2>' + escapeHTML(question.prompt) + '</h2></section>' + answerForm + feedback + completion;
+  }
+
   function renderExamSession() {
     const session = activeExamSession;
     if (!session) return '';
+    if (session.reviewOnly) return renderSavedQuestionReviewSession();
     if (session.finished) return renderExamSessionResult();
     const isTimed = session.mode === 'timed';
     const question = session.questions[session.index];
@@ -2457,7 +2542,7 @@
 
   function finishPracticeExam() {
     const session = activeExamSession;
-    if (!session || session.mode === 'timed' || session.finished) return;
+    if (!session || session.reviewOnly || session.mode === 'timed' || session.finished) return;
     captureCurrentExamQuestionDraft();
     session.results = session.questions.map((question, index) => {
       const existing = session.results[index];
@@ -2496,6 +2581,15 @@
     session.answers[index] = result.selected;
     session.answerStatus[index] = true;
     session.results[index] = { question, correct: result.correct, selected: result.selected, answered: true };
+    if (session.reviewOnly) {
+      const removedSavedFlags = clearSavedQuestionFlags(question.id);
+      render();
+      toast(removedSavedFlags
+        ? 'ตรวจคำตอบแล้ว · ถอน Bookmark และ “ต้องทบทวน” ออกแล้ว'
+        : 'ตรวจคำตอบเรียบร้อยแล้ว');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     persistExamDraft(session);
     render();
   }
@@ -3068,8 +3162,10 @@
     } else if (action === 'saved-question-open') {
       const kind = actionButton.dataset.kind;
       const setId = actionButton.dataset.setId || '';
-      if (kind === 'flashcards') startStudyMode(setId, 'flashcards', { includeAll: true, startCardId: id });
-      else if (kind === 'exams') startExamSet(setId, 'practice', 30, { startQuestionId: id });
+      if (kind === 'flashcards') startStudyMode(setId, 'flashcards', {
+        includeAll: true, startCardId: id, cardIds: [id], savedQuestionReview: true
+      });
+      else if (kind === 'exams') startSavedQuestionReview(id);
     } else if (action === 'saved-question-unbookmark') {
       updateQuestionBookmark(id, 'isBookmarked', false);
     } else if (action === 'saved-question-unreview') {
@@ -3207,11 +3303,15 @@
           if ((rating === 'good' || rating === 'easy') && !session.knownIds.includes(card.id)) session.knownIds.push(card.id);
           session.lastRating = rating;
           session.lastDueAt = scheduled.state.dueAt;
+          const removedSavedFlags = session.savedQuestionReview
+            ? clearSavedQuestionFlags(card.id, false)
+            : false;
           saveState();
           if (session.index >= session.cards.length - 1) session.finished = true;
           else session.index += 1;
           session.flipped = false;
           render();
+          if (removedSavedFlags) toast('ทบทวนบัตรแล้ว · ถอน Bookmark และ “ต้องทบทวน” ออกแล้ว');
         }
       }
     } else if (action === 'study-session-next') {
@@ -3250,19 +3350,30 @@
         saveState(); render(); toast('ลบชุดข้อสอบแล้ว');
       }
     } else if (action === 'exam-session-exit') {
-      const isFinished = Boolean(activeExamSession?.finished);
-      const shouldExit = isFinished || confirm('ต้องการออกจากหน้าข้อสอบหรือไม่? ระบบจะบันทึกความคืบหน้าไว้ในเบราว์เซอร์นี้ และสามารถกลับมาทำต่อได้ภายหลัง');
-      if (shouldExit) {
+      if (activeExamSession?.reviewOnly) {
         if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-        if (isFinished) {
-          clearExamTimer();
-          activeExamSession = null;
-          quizGenView = 'library';
-          viewingAttemptId = '';
-          goTo('quizgen');
-        } else {
-          goTo('dashboard');
-          toast('บันทึกข้อสอบที่ทำค้างไว้แล้ว · กลับมาทำต่อได้จากภาพรวม');
+        clearExamTimer();
+        activeExamSession = null;
+        quizGenView = 'saved';
+        savedQuestionFilter = 'all';
+        viewingAttemptId = '';
+        attemptReviewVisible = false;
+        goTo('quizgen');
+      } else {
+        const isFinished = Boolean(activeExamSession?.finished);
+        const shouldExit = isFinished || confirm('ต้องการออกจากหน้าข้อสอบหรือไม่? ระบบจะบันทึกความคืบหน้าไว้ในเบราว์เซอร์นี้ และสามารถกลับมาทำต่อได้ภายหลัง');
+        if (shouldExit) {
+          if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+          if (isFinished) {
+            clearExamTimer();
+            activeExamSession = null;
+            quizGenView = 'library';
+            viewingAttemptId = '';
+            goTo('quizgen');
+          } else {
+            goTo('dashboard');
+            toast('บันทึกข้อสอบที่ทำค้างไว้แล้ว · กลับมาทำต่อได้จากภาพรวม');
+          }
         }
       }
     } else if (action === 'exam-question-picker-open' || action === 'exam-question-picker-close') {
