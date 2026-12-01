@@ -2327,7 +2327,7 @@
     const feedback = result ? renderExamFeedback(question, result) : '';
     const completion = result
       ? '<div class="saved-question-review-complete"><p>ตรวจคำตอบแล้ว' +
-        (savedFlags?.markedForReview ? ' · ถอนเครื่องหมาย “ต้องทบทวน” แล้ว' : '') +
+        (session.savedWasMarkedForReview ? ' · ถอนเครื่องหมาย “ต้องทบทวน” แล้ว' : '') +
         (savedFlags?.isBookmarked ? ' · Bookmark ยังคงอยู่ในรายการที่บันทึกไว้' : '') +
         ' · ไม่บันทึกเป็นประวัติการสอบ</p></div>'
       : '<p class="saved-question-review-note">โหมดนี้ใช้ทบทวนเฉพาะข้อนี้เท่านั้น เมื่อกดตรวจคำตอบ ระบบจะถอนเฉพาะเครื่องหมาย “ต้องทบทวน” ส่วน Bookmark จะยังคงอยู่หากบันทึกไว้ และไม่นับเป็นประวัติการสอบ</p>';
@@ -2575,6 +2575,16 @@
         });
         panelObserver.observe(scratchpadPanel);
         examAnnotationResizeObservers.push(panelObserver);
+      }
+      if (!scratchpadPanel.dataset.resizeSaveReady) {
+        scratchpadPanel.dataset.resizeSaveReady = 'true';
+        scratchpadPanel.addEventListener('pointerup', () => {
+          const current = activeExamSession;
+          if (!current || current.scratchpadMaximized) return;
+          const rect = scratchpadPanel.getBoundingClientRect();
+          current.scratchpadRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+          persistExamDraft(current);
+        });
       }
       const dragHandle = scratchpadPanel.querySelector('[data-scratchpad-drag-handle]');
       if (dragHandle && !dragHandle.dataset.dragReady) {
