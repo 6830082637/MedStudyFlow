@@ -1729,7 +1729,7 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await page.locator('#quizgenExamDuration').selectOption('30');
   await page.locator('[data-action="exam-launch-timed"]').click();
 
-  await expect(page.locator('#examCountdown')).toHaveText(/^\\d{2}:\\d{2}:\\d{2}$/);
+  await expect(page.locator('#examCountdown')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
   await expect(page.locator('#pageContent')).not.toContainText('ทำทีละข้อและย้อนกลับมาแก้คำตอบได้');
   await expect(page.locator('#pageContent')).not.toContainText('คำตอบจะถูกเก็บไว้เมื่อเลือกหรือพิมพ์');
   await expect(page.locator('#pageContent')).not.toContainText('ความคืบหน้าการทำข้อสอบ');
