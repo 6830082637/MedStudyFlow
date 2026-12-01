@@ -3354,7 +3354,6 @@
         clearExamTimer();
         activeExamSession = null;
         quizGenView = 'saved';
-        savedQuestionFilter = 'all';
         viewingAttemptId = '';
         attemptReviewVisible = false;
         goTo('quizgen');
