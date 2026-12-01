@@ -1888,6 +1888,14 @@ test('Exam question picker hides the annotation toolbar and fullscreen scratchpa
   await expect(scratchpad).toBeVisible();
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpad).toHaveClass(/is-maximized/);
+  await expect(page.locator('body')).toHaveClass(/exam-scratchpad-maximized/);
+  const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  const maximizedBounds = await scratchpad.boundingBox();
+  expect(maximizedBounds).toBeTruthy();
+  expect(Math.abs(maximizedBounds.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(maximizedBounds.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(maximizedBounds.width - viewport.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(maximizedBounds.height - viewport.height)).toBeLessThanOrEqual(1);
 
   const dock = page.locator('.exam-scratchpad-toolbar-dock');
   const dockToolbar = dock.locator('.exam-annotation-toolbar');
@@ -1902,6 +1910,12 @@ test('Exam question picker hides the annotation toolbar and fullscreen scratchpa
 
   await dockToolbar.locator('[data-tool="pen"]').click();
   await expect(dockToolbar.locator('[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-action="exam-space-maximize"]').click();
+  await expect(scratchpad).not.toHaveClass(/is-maximized/);
+  await expect(page.locator('body')).not.toHaveClass(/exam-scratchpad-maximized/);
+  await expect(page.locator('#pageContent > .exam-annotation-toolbar')).toBeVisible();
+  await page.locator('[data-action="exam-add-space"]').click();
+  await expect(page.locator('#examScratchpadPanel')).toBeVisible();
   await page.locator('[data-action="exam-space-close"]').click();
   await expect(page.locator('#examScratchpadPanel')).toHaveCount(0);
 });
@@ -1942,4 +1956,48 @@ test('Exam dropdown menu remains above navigation and its actions are clickable'
   expect(topElementIsMenu).toBeTruthy();
   await actionItem.click();
   await expect(menu).toHaveCount(0);
+});
+
+
+test('Exam Result replaces standalone Back and Fullscreen buttons with one circular dropdown', async ({ page }) => {
+  const question = {
+    id: 'e2e-exam-result-dropdown',
+    subjectId: '',
+    topic: '__MSF_EXAM__|result-dropdown|Result%20Dropdown|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000004000
+  };
+  await preparePage(page);
+  await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
+    }));
+  }, question);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Result Dropdown' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await page.locator('[data-action="exam-session-submit"]').click();
+  await expect(page.locator('.exam-result-page-heading')).toBeVisible();
+
+  const resultHeading = page.locator('.exam-result-page-heading');
+  await expect(resultHeading.locator('[data-action="exam-fullscreen-toggle"]')).toHaveCount(0);
+  await expect(page.locator('.exam-result-actions [data-action="exam-session-exit"]')).toHaveCount(0);
+  const menuToggle = resultHeading.locator('[data-action="exam-session-menu-toggle"]');
+  await expect(menuToggle).toBeVisible();
+  await menuToggle.click();
+
+  const menu = page.locator('.exam-result-page-heading .exam-session-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-action="exam-fullscreen-toggle"]')).toContainText('เต็มจอ');
+  await expect(menu.locator('[data-action="exam-session-exit"]')).toContainText('กลับไปหน้าข้อสอบ');
+  await menu.locator('[data-action="exam-session-exit"]').click();
+  await expect(page.locator('.quizgen-exam-card').filter({ hasText: 'Result Dropdown' })).toBeVisible();
 });
