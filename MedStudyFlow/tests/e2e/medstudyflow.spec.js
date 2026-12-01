@@ -1059,9 +1059,28 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   const savedExam = page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' });
   await expect(savedExam).toContainText('Bookmark');
   await expect(savedExam).toContainText('ต้องทบทวน');
+  const normalExamDraft = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+  );
+  expect(normalExamDraft).toBeTruthy();
+
   await savedExam.locator('[data-action="saved-question-open"]').click();
-  await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
+  await expect(page.locator('.exam-page-heading')).toContainText('SINGLE QUESTION REVIEW');
   await expect(page.locator('.exam-single-question')).toContainText('Which cell produces antibodies?');
+  await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 1 / 1');
+  await expect(page.locator('[data-action="exam-question-next"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="exam-session-submit"]')).toHaveCount(0);
+  const draftDuringReview = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+  );
+  expect(draftDuringReview).toEqual(normalExamDraft);
+
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await expect(page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' })).toBeVisible();
+  const draftAfterReviewExit = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+  );
+  expect(draftAfterReviewExit).toEqual(normalExamDraft);
 });
 
 
@@ -1408,4 +1427,157 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
   await page.locator('.nav-item[data-page="planner"]').click();
   await expect(page.locator('.study-plan-task')).toHaveCount(2);
   await expect(page.locator('.study-plan-generated')).toContainText('รายการตามแผน');
+});
+
+
+test('saved exam-question review contains only one question and never creates attempts or drafts', async ({ page }) => {
+  const targetId = 'e2e-saved-review-target';
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      {
+        id: targetId,
+        subjectId: '',
+        topic: '__MSF_EXAM__|single-review-exam|Review%20Only%20Exam|MCQ',
+        prompt: 'Which cell produces antibodies?',
+        options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+        answer: 1,
+        explanation: 'Plasma cells produce antibodies.',
+        createdAt: 1795000000000
+      },
+      {
+        id: 'e2e-saved-review-other',
+        subjectId: '',
+        topic: '__MSF_EXAM__|single-review-exam|Review%20Only%20Exam|MCQ',
+        prompt: 'This second question must not appear in a single-question review.',
+        options: ['A', 'B', 'C', 'D'],
+        answer: 0,
+        explanation: 'Second question explanation.',
+        createdAt: 1795000000001
+      }
+    ],
+    attempts: [],
+    bookmarks: [{
+      id: targetId,
+      isBookmarked: true,
+      markedForReview: true,
+      createdAt: 1795000000002,
+      updatedAt: 1795000000002
+    }]
+  };
+
+  await preparePage(page);
+  await page.addInitScript((initialState) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(initialState));
+  }, localState);
+  await page.goto('/');
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+
+  const savedItem = page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' });
+  await expect(savedItem).toContainText('Bookmark');
+  await expect(savedItem).toContainText('ต้องทบทวน');
+  await savedItem.locator('[data-action="saved-question-open"]').click();
+
+  await expect(page.locator('.exam-page-heading')).toContainText('SINGLE QUESTION REVIEW');
+  await expect(page.locator('.exam-single-question')).toHaveCount(1);
+  await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 1 / 1');
+  await expect(page.locator('#pageContent')).not.toContainText('This second question must not appear');
+  await expect(page.locator('[data-action="exam-question-next"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="exam-session-submit"]')).toHaveCount(0);
+  await expect(page.locator('.exam-draft-center')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
+
+  // Leaving without checking the answer keeps both saved flags and creates no draft.
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await expect(savedItem).toBeVisible();
+  let afterExit = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1')));
+  expect(afterExit.bookmarks).toHaveLength(1);
+  expect(afterExit.bookmarks[0].isBookmarked).toBeTruthy();
+  expect(afterExit.bookmarks[0].markedForReview).toBeTruthy();
+  expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
+
+  await savedItem.locator('[data-action="saved-question-open"]').click();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+  await expect(page.locator('.saved-question-review-complete')).toContainText('ไม่บันทึกเป็นประวัติการสอบ');
+
+  const afterAnswer = await page.evaluate(() => ({
+    state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
+    draft: localStorage.getItem('medstudyflow-exam-draft-v1')
+  }));
+  expect(afterAnswer.state.attempts).toHaveLength(0);
+  expect(afterAnswer.state.bookmarks).toHaveLength(0);
+  expect(afterAnswer.draft).toBeNull();
+
+  await page.locator('[data-action="exam-session-exit"]').click();
+  await expect(page.locator('.saved-question-card')).toHaveCount(0);
+});
+
+test('saved Flashcard review opens only the selected card and clears both saved flags after rating', async ({ page }) => {
+  const targetId = 'e2e-saved-flashcard-target';
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      {
+        id: targetId,
+        subjectId: '',
+        topic: '__MSF_SET__|single-review-cards|Single%20Review%20Cards',
+        prompt: 'What is a target cell?',
+        options: [],
+        answer: 0,
+        explanation: 'A red cell with a central bullseye appearance.',
+        createdAt: 1795000000000
+      },
+      {
+        id: 'e2e-saved-flashcard-other',
+        subjectId: '',
+        topic: '__MSF_SET__|single-review-cards|Single%20Review%20Cards',
+        prompt: 'This second flashcard must not appear in the saved review.',
+        options: [],
+        answer: 0,
+        explanation: 'Second flashcard answer.',
+        createdAt: 1795000000001
+      }
+    ],
+    attempts: [],
+    bookmarks: [{
+      id: targetId,
+      isBookmarked: true,
+      markedForReview: true,
+      createdAt: 1795000000002,
+      updatedAt: 1795000000002
+    }]
+  };
+
+  await preparePage(page);
+  await page.addInitScript((initialState) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(initialState));
+  }, localState);
+  await page.goto('/');
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+
+  const savedCard = page.locator('.saved-question-card').filter({ hasText: 'What is a target cell?' });
+  await savedCard.locator('[data-action="saved-question-open"]').click();
+  await expect(page.locator('.study-session-progress')).toContainText('บัตร 1 / 1');
+  await expect(page.locator('#pageContent')).not.toContainText('This second flashcard must not appear');
+
+  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+
+  const afterRating = await page.evaluate(() => ({
+    state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
+    draft: localStorage.getItem('medstudyflow-exam-draft-v1')
+  }));
+  expect(afterRating.state.attempts).toHaveLength(0);
+  expect(afterRating.state.bookmarks).toHaveLength(0);
+  expect(afterRating.draft).toBeNull();
+
+  await page.locator('[data-action="study-session-exit"]').click();
+  await expect(page.locator('.saved-question-card')).toHaveCount(0);
 });
