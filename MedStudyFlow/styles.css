@@ -1871,3 +1871,107 @@ body.exam-annotation-drawing .exam-scratchpad-paper canvas { pointer-events: aut
   .exam-annotation-tool-button { width: 36px; min-width: 36px; padding: 5px; }
   .exam-annotation-color-button { width: 36px; min-width: 36px; }
 }
+
+
+/* Follow-up polish: toolbar clipping, scratchpad dock, and dropdown layering */
+.exam-annotation-tool-button svg {
+  display: block;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.exam-annotation-tool-button[data-tool="transform"] svg {
+  width: 21px;
+  height: 21px;
+  overflow: visible;
+}
+.exam-annotation-space-button {
+  width: auto;
+  min-width: 104px;
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 7px 12px;
+  white-space: nowrap;
+  overflow: visible;
+}
+.exam-annotation-space-button svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+.exam-annotation-space-button span {
+  display: inline-block;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.exam-page-heading {
+  position: relative;
+  z-index: 190;
+}
+.exam-page-heading .exam-header-actions {
+  position: relative;
+  z-index: 195;
+}
+.exam-session-actions {
+  isolation: isolate;
+}
+.exam-session-menu {
+  z-index: 220;
+}
+.exam-scratchpad-toolbar-dock {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e5ebf2;
+  background: rgba(247, 250, 253, .97);
+}
+.exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
+  width: fit-content;
+  max-width: min(100%, 620px);
+  margin: 0;
+  padding: 7px 10px;
+  box-shadow: 0 3px 12px rgba(32, 62, 91, .07);
+}
+.exam-scratchpad-panel.is-maximized .exam-scratchpad-toolbar-dock .exam-annotation-tool-button {
+  min-height: 38px;
+}
+.exam-scratchpad-panel.is-maximized .exam-scratchpad-titlebar {
+  flex-basis: 42px;
+}
+@media (max-width: 680px) {
+  .exam-annotation-space-button {
+    width: auto;
+    min-width: 98px;
+    padding: 6px 9px;
+    gap: 6px;
+  }
+  .exam-scratchpad-toolbar-dock {
+    padding: 8px 6px;
+  }
+  .exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
+    max-width: 100%;
+    gap: 4px;
+    padding: 6px;
+  }
+  .exam-scratchpad-toolbar-dock .exam-annotation-tool-button {
+    width: 36px;
+    min-width: 36px;
+    padding: 5px;
+  }
+  .exam-scratchpad-toolbar-dock .exam-annotation-space-button {
+    width: auto;
+    min-width: 94px;
+    padding: 5px 8px;
+  }
+}
+@media (max-width: 420px) {
+  .exam-annotation-space-button {
+    min-width: 94px;
+    padding: 5px 8px;
+  }
+}
