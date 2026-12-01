@@ -2297,8 +2297,7 @@
       '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button></form>';
     const feedback = result ? renderExamFeedback(question, result) : '';
     const completion = result
-      ? '<section class="panel saved-question-review-complete"><p>ตรวจคำตอบแล้ว · นำข้อนี้ออกจาก Bookmark และ “ต้องทบทวน” เรียบร้อยแล้ว โดยไม่บันทึกเป็นประวัติการสอบ</p>' +
-        '<button type="button" class="btn btn-primary" data-action="exam-session-exit">กลับไปยังรายการที่บันทึกไว้</button></section>'
+      ? '<section class="panel saved-question-review-complete"><p>ตรวจคำตอบแล้ว · นำข้อนี้ออกจาก Bookmark และ “ต้องทบทวน” เรียบร้อยแล้ว โดยไม่บันทึกเป็นประวัติการสอบ</p></section>'
       : '<p class="saved-question-review-note">โหมดนี้ใช้ทบทวนเฉพาะข้อนี้เท่านั้น เมื่อกดตรวจคำตอบ ระบบจะถอนทั้ง Bookmark และ “ต้องทบทวน” ออกโดยอัตโนมัติ และไม่นับเป็นประวัติการสอบ</p>';
 
     return '<div class="page-heading exam-page-heading saved-question-review-heading"><div>' +
