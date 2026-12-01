@@ -49,6 +49,7 @@
   let quizGenExamDuration = 30;
   let quizGenExamDurationCustom = false;
   let examDraftCenterCollapsed = false;
+  let examAnnotationResizeObservers = [];
   let quizGenExamCustomMinutes = 90;
   let calculatorTab = 'dilution';
   let editingSubjectId = null;
@@ -248,6 +249,12 @@
         Array.isArray(saved.answerStatus) ? Boolean(saved.answerStatus[index]) : false);
       saved.results = Array.from({ length: total }, (_, index) =>
         Array.isArray(saved.results) ? saved.results[index] || null : null);
+      saved.annotationsByQuestion = saved.annotationsByQuestion && typeof saved.annotationsByQuestion === 'object' && !Array.isArray(saved.annotationsByQuestion) ? saved.annotationsByQuestion : {};
+      saved.scratchpadStrokes = Array.isArray(saved.scratchpadStrokes) ? saved.scratchpadStrokes : [];
+      saved.annotationTool = ['transform', 'pen', 'highlighter', 'eraser'].includes(saved.annotationTool) ? saved.annotationTool : 'transform';
+      saved.annotationColor = /^#[0-9a-f]{6}$/i.test(String(saved.annotationColor || '')) ? saved.annotationColor : '#c36b63';
+      saved.scratchpadOpen = Boolean(saved.scratchpadOpen);
+      saved.scratchpadMaximized = Boolean(saved.scratchpadMaximized);
       saved.index = Math.max(0, Math.min(total - 1, Number(saved.index) || 0));
       saved.startedAt = Number(saved.startedAt) || Date.now();
       saved.timerId = null;
@@ -420,9 +427,16 @@
     const container = $('#pageContent');
     const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
     const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
+    examAnnotationResizeObservers.forEach((observer) => observer.disconnect());
+    examAnnotationResizeObservers = [];
     container.innerHTML = (pages[currentPage] || renderDashboard)();
     const legacyDetails = container.querySelector('.legacy-quiz-details');
     if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
+    if (currentPage === 'quizgen' && activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      initializeExamAnnotationTools();
+    } else {
+      document.body.classList.remove('exam-annotation-drawing');
+    }
   }
 
   function renderDashboard() {
@@ -1373,6 +1387,19 @@
     return removed;
   }
 
+  function clearSavedReviewFlag(questionId, persist = true) {
+    const existing = getQuestionBookmark(questionId);
+    if (!existing?.markedForReview) return false;
+    if (existing.isBookmarked) {
+      const next = { ...existing, markedForReview: false, updatedAt: Date.now() };
+      state.bookmarks = (state.bookmarks || []).map((item) => String(item.id) === String(questionId) ? next : item);
+    } else {
+      state.bookmarks = (state.bookmarks || []).filter((item) => String(item.id) !== String(questionId));
+    }
+    if (persist) saveState();
+    return true;
+  }
+
   function renderSavedQuestions() {
     const questionsById = new Map(state.questions.map((question) => [String(question.id), question]));
     const savedItems = (state.bookmarks || []).map((bookmark) => {
@@ -2017,7 +2044,9 @@
       durationMinutes: isTimed ? minutes : null,
       deadlineAt: isTimed ? Date.now() + minutes * 60000 : null,
       remainingSeconds: isTimed ? minutes * 60 : null,
-      timerId: null
+      timerId: null,
+      annotationsByQuestion: {}, scratchpadStrokes: [], annotationTool: 'transform',
+      annotationColor: '#c36b63', scratchpadOpen: false, scratchpadMaximized: false, scratchpadRect: null
     };
     activeStudySession = null;
     activeQuiz = null;
@@ -2292,22 +2321,26 @@
       savedFlags?.markedForReview ? '↻ ต้องทบทวน' : ''
     ].filter(Boolean).join(' · ');
     const answerForm = result ? '' :
-      '<form id="examQuestionAnswerForm" class="panel study-answer-form saved-question-review-form" data-question-index="0">' +
+      '<form id="examQuestionAnswerForm" class="study-answer-form exam-answer-section saved-question-review-form" data-question-index="0">' +
       examAnswerForm(question, '', session.answers?.[0]) +
       '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button></form>';
     const feedback = result ? renderExamFeedback(question, result) : '';
     const completion = result
-      ? '<section class="panel saved-question-review-complete"><p>ตรวจคำตอบแล้ว · นำข้อนี้ออกจาก Bookmark และ “ต้องทบทวน” เรียบร้อยแล้ว โดยไม่บันทึกเป็นประวัติการสอบ</p></section>'
-      : '<p class="saved-question-review-note">โหมดนี้ใช้ทบทวนเฉพาะข้อนี้เท่านั้น เมื่อกดตรวจคำตอบ ระบบจะถอนทั้ง Bookmark และ “ต้องทบทวน” ออกโดยอัตโนมัติ และไม่นับเป็นประวัติการสอบ</p>';
+      ? '<div class="saved-question-review-complete"><p>ตรวจคำตอบแล้ว' +
+        (session.savedWasMarkedForReview ? ' · ถอนเครื่องหมาย “ต้องทบทวน” แล้ว' : '') +
+        (savedFlags?.isBookmarked ? ' · Bookmark ยังคงอยู่ในรายการที่บันทึกไว้' : '') +
+        ' · ไม่บันทึกเป็นประวัติการสอบ</p></div>'
+      : '<p class="saved-question-review-note">โหมดนี้ใช้ทบทวนเฉพาะข้อนี้เท่านั้น เมื่อกดตรวจคำตอบ ระบบจะถอนเฉพาะเครื่องหมาย “ต้องทบทวน” ส่วน Bookmark จะยังคงอยู่หากบันทึกไว้ และไม่นับเป็นประวัติการสอบ</p>';
 
     return '<div class="page-heading exam-page-heading saved-question-review-heading"><div>' +
       '<div class="eyebrow">SINGLE QUESTION REVIEW · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type] || 'ข้อสอบ') + '</div>' +
       '<h1>ทบทวนรายข้อ</h1><p class="muted">' + escapeHTML(session.title) + ' · ' +
       (savedLabels ? 'เปิดจาก ' + escapeHTML(savedLabels) : 'ทบทวนข้อที่เลือก') + '</p></div>' +
       '<div class="exam-header-actions"><button type="button" class="btn btn-outline btn-small" data-action="exam-session-exit">← กลับไปรายการที่บันทึกไว้</button></div></div>' +
-      '<section class="panel exam-single-question saved-question-review-card"><div class="exam-single-question-top"><span>ข้อ 1 / 1 · ทบทวนเฉพาะข้อนี้</span>' +
+      '<section class="panel exam-single-question exam-question-combined saved-question-review-card"><div class="exam-question-combined-top"><div class="exam-single-question-top"><span>ข้อ 1 / 1 · ทบทวนเฉพาะข้อนี้</span>' +
       '<span class="exam-type-pill type-' + String(meta.type).toLowerCase() + '">' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div>' +
-      '<h2>' + escapeHTML(question.prompt) + '</h2></section>' + answerForm + feedback + completion;
+      '<h2>' + escapeHTML(question.prompt) + '</h2></div><div class="exam-question-divider"></div>' +
+      answerForm + feedback + completion + '</section>';
   }
 
   function renderExamSession() {
@@ -2324,7 +2357,7 @@
     const result = session.results[session.index];
     const feedback = !isTimed && result ? renderExamFeedback(question, result) : '';
     const answerForm = (!result || isTimed)
-      ? '<form id="examQuestionAnswerForm" class="panel study-answer-form" data-question-index="' + session.index +
+      ? '<form id="examQuestionAnswerForm" class="study-answer-form exam-answer-section" data-question-index="' + session.index +
         '" data-answer-prefix="' + escapeHTML(prefix) + '">' +
         examAnswerForm(question, prefix, session.answers[session.index]) +
         (!isTimed ? '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button>' : '') + '</form>'
@@ -2353,10 +2386,242 @@
       '<button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากข้อสอบ</button></div></div>' +
       (isTimed ? '<div class="exam-timed-notice">คำตอบจะถูกเก็บไว้เมื่อเลือกหรือพิมพ์ และสามารถกลับมาแก้ไขได้ก่อนส่งข้อสอบ</div>' : '') +
       renderExamProgress(session) +
-      '<section class="panel exam-single-question"><div class="exam-single-question-top"><span>ข้อ ' + (session.index + 1) +
+      '<section class="panel exam-single-question exam-question-combined"><div class="exam-question-combined-top"><div class="exam-single-question-top"><span>ข้อ ' + (session.index + 1) +
       ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' + meta.type.toLowerCase() + '">' +
-      escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2>' + questionFlags + '</section>' +
-      answerForm + feedback + navigation;
+      escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2>' + questionFlags + '</div>' +
+      '<div class="exam-question-divider"></div>' + answerForm + feedback + '</section>' +
+      renderExamAnnotationToolbar(session) + navigation;
+  }
+
+
+  function renderExamAnnotationToolbar(session) {
+    const tool = ['transform', 'pen', 'highlighter', 'eraser'].includes(session.annotationTool) ? session.annotationTool : 'transform';
+    const color = /^#[0-9a-f]{6}$/i.test(String(session.annotationColor || '')) ? session.annotationColor : '#c36b63';
+    const toolButton = (name, label, icon) =>
+      '<button type="button" class="exam-annotation-tool-button ' + (tool === name ? 'is-active' : '') +
+      '" data-action="exam-annotation-tool" data-tool="' + name + '" aria-pressed="' + (tool === name) + '">' +
+      icon + '<span>' + label + '</span></button>';
+    const scratchpadRect = session.scratchpadRect || {
+      left: Math.max(12, Math.min(Math.round(window.innerWidth * .25), window.innerWidth - Math.max(280, Math.round(window.innerWidth * .5)) - 12)),
+      top: Math.max(12, Math.min(Math.round(window.innerHeight * .24), window.innerHeight - Math.max(210, Math.round(window.innerHeight * .46)) - 12)),
+      width: Math.max(280, Math.round(window.innerWidth * .5)),
+      height: Math.max(210, Math.round(window.innerHeight * .46))
+    };
+    const scratchpadStyle = 'left:' + Math.round(Number(scratchpadRect.left) || 12) + 'px;top:' +
+      Math.round(Number(scratchpadRect.top) || 12) + 'px;width:' + Math.max(280, Math.round(Number(scratchpadRect.width) || 320)) +
+      'px;height:' + Math.max(210, Math.round(Number(scratchpadRect.height) || 260)) + 'px;';
+    const scratchpad = session.scratchpadOpen
+      ? '<aside id="examScratchpadPanel" class="exam-scratchpad-panel' + (session.scratchpadMaximized ? ' is-maximized' : '') +
+        '" style="' + (session.scratchpadMaximized ? '' : scratchpadStyle) + '" aria-label="กระดาษทด">' +
+        '<header class="exam-scratchpad-titlebar" data-scratchpad-drag-handle><span><b>กระดาษทด</b><small>พื้นที่เขียนอิสระ</small></span>' +
+        '<div><button type="button" data-action="exam-space-maximize" aria-label="' + (session.scratchpadMaximized ? 'คืนขนาดกระดาษทด' : 'ขยายกระดาษทดเต็มจอ') +
+        '" title="' + (session.scratchpadMaximized ? 'คืนขนาด' : 'เต็มหน้าจอ') + '">' + (session.scratchpadMaximized ? '⤢' : '⛶') + '</button>' +
+        '<button type="button" data-action="exam-space-close" aria-label="ปิดกระดาษทด" title="ปิด">×</button></div></header>' +
+        '<div class="exam-scratchpad-paper"><canvas id="examScratchpadCanvas" aria-label="พื้นที่วาดเขียนบนกระดาษทด"></canvas></div></aside>'
+      : '';
+    return '<section class="exam-annotation-toolbar" role="toolbar" aria-label="เครื่องมือเขียนบนข้อสอบ">' +
+      '<div class="exam-annotation-tool-group">' +
+      toolButton('transform', 'Transform', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M12 2l-3 3m3-3 3 3M12 22l-3-3m3 3 3-3M2 12l3-3m-3 3 3 3m13-3 3-3m-3 3 3 3"/></svg>') +
+      toolButton('pen', 'Pen', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z"/><path d="m14.8 5.7 3.5 3.5M3 22h18"/></svg>') +
+      toolButton('highlighter', 'Highlighter', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 8.8-9a2 2 0 0 1 2.8 0l3.4 3.4a2 2 0 0 1 0 2.8L10 21H4v-6Z"/><path d="m8 11 5 5M3 21h18"/></svg>') +
+      toolButton('eraser', 'Eraser', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 13-4 4H9L3 15a2 2 0 0 1 0-2.8L7 4Z"/><path d="m9 6 9 9M14 21h7"/></svg>') +
+      '</div><div class="exam-annotation-tool-divider"></div><div class="exam-annotation-tool-group">' +
+      '<button type="button" class="exam-annotation-tool-button exam-annotation-color-button" data-action="exam-annotation-color-open" aria-label="เลือกสีปากกาและไฮไลท์">' +
+      '<span class="exam-annotation-color-swatch" style="background:' + color + '"></span><span>เลือกสี</span></button>' +
+      '<button type="button" class="exam-annotation-tool-button exam-annotation-space-button ' + (session.scratchpadOpen ? 'is-active' : '') +
+      '" data-action="exam-add-space" aria-pressed="' + Boolean(session.scratchpadOpen) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4zM8 8h8M8 12h8M8 16h5"/></svg><span>Add Space</span></button>' +
+      '</div><input id="examAnnotationColorPicker" class="exam-annotation-color-input" type="color" value="' + color + '" aria-label="เลือกสีปากกาและไฮไลท์"></section>' +
+      '<div id="examAnnotationCanvasHost" class="exam-annotation-canvas-host' + (tool === 'transform' ? '' : ' is-drawing') + '" aria-hidden="true"><canvas id="examAnnotationCanvas"></canvas></div>' +
+      scratchpad;
+  }
+
+  function drawExamAnnotationStrokes(canvas, strokes) {
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const ratio = Math.max(1, Number(window.devicePixelRatio) || 1);
+    const pixelWidth = Math.max(1, Math.round(width * ratio));
+    const pixelHeight = Math.max(1, Math.round(height * ratio));
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, width, height);
+    (Array.isArray(strokes) ? strokes : []).forEach((stroke) => {
+      const points = Array.isArray(stroke?.points) ? stroke.points.filter((point) =>
+        Number.isFinite(Number(point?.x)) && Number.isFinite(Number(point?.y))) : [];
+      if (!points.length) return;
+      const tool = stroke.tool || 'pen';
+      context.save();
+      context.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+      context.globalAlpha = tool === 'highlighter' ? .24 : 1;
+      context.strokeStyle = stroke.color || '#c36b63';
+      context.fillStyle = stroke.color || '#c36b63';
+      context.lineWidth = Number(stroke.size) || (tool === 'highlighter' ? 18 : tool === 'eraser' ? 26 : 2.6);
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      if (points.length === 1) {
+        context.beginPath();
+        context.arc(Number(points[0].x) * width, Number(points[0].y) * height, context.lineWidth / 2, 0, Math.PI * 2);
+        context.fill();
+      } else {
+        context.beginPath();
+        context.moveTo(Number(points[0].x) * width, Number(points[0].y) * height);
+        points.slice(1).forEach((point) => context.lineTo(Number(point.x) * width, Number(point.y) * height));
+        context.stroke();
+      }
+      context.restore();
+    });
+  }
+
+  function initializeExamAnnotationTools() {
+    const session = activeExamSession;
+    if (!session || session.finished || session.reviewOnly) return;
+    session.annotationsByQuestion = session.annotationsByQuestion && typeof session.annotationsByQuestion === 'object'
+      ? session.annotationsByQuestion : {};
+    session.scratchpadStrokes = Array.isArray(session.scratchpadStrokes) ? session.scratchpadStrokes : [];
+    const tool = ['transform', 'pen', 'highlighter', 'eraser'].includes(session.annotationTool) ? session.annotationTool : 'transform';
+    session.annotationTool = tool;
+    document.body.classList.toggle('exam-annotation-drawing', tool !== 'transform');
+    const canvasHost = $('#examAnnotationCanvasHost');
+    if (canvasHost) canvasHost.classList.toggle('is-drawing', tool !== 'transform');
+
+    const attachCanvas = (canvas, scratchpad = false) => {
+      if (!canvas) return;
+      const getStrokes = () => {
+        const current = activeExamSession;
+        if (!current) return [];
+        if (scratchpad) {
+          current.scratchpadStrokes = Array.isArray(current.scratchpadStrokes) ? current.scratchpadStrokes : [];
+          return current.scratchpadStrokes;
+        }
+        const question = current.questions?.[current.index];
+        if (!question) return [];
+        const key = String(question.id);
+        current.annotationsByQuestion = current.annotationsByQuestion && typeof current.annotationsByQuestion === 'object'
+          ? current.annotationsByQuestion : {};
+        current.annotationsByQuestion[key] = Array.isArray(current.annotationsByQuestion[key]) ? current.annotationsByQuestion[key] : [];
+        return current.annotationsByQuestion[key];
+      };
+      const redraw = () => drawExamAnnotationStrokes(canvas, getStrokes());
+      if (!canvas.dataset.msfDrawingReady) {
+        canvas.dataset.msfDrawingReady = 'true';
+        canvas.addEventListener('pointerdown', (event) => {
+          const current = activeExamSession;
+          const activeTool = current?.annotationTool || 'transform';
+          if (!current || current.finished || activeTool === 'transform' || (event.pointerType === 'mouse' && event.button !== 0)) return;
+          const rect = canvas.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const points = [{ x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+            y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) }];
+          const stroke = {
+            tool: activeTool,
+            color: current.annotationColor || '#c36b63',
+            size: activeTool === 'highlighter' ? 18 : activeTool === 'eraser' ? 26 : 2.6,
+            points
+          };
+          getStrokes().push(stroke);
+          canvas.__msfActiveStroke = stroke;
+          try { canvas.setPointerCapture(event.pointerId); } catch (error) {}
+          redraw();
+        });
+        canvas.addEventListener('pointermove', (event) => {
+          const stroke = canvas.__msfActiveStroke;
+          if (!stroke) return;
+          const rect = canvas.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          event.preventDefault();
+          event.stopPropagation();
+          stroke.points.push({
+            x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+            y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+          });
+          redraw();
+        });
+        const finishStroke = (event) => {
+          if (!canvas.__msfActiveStroke) return;
+          if (event?.cancelable) event.preventDefault();
+          canvas.__msfActiveStroke = null;
+          persistExamDraft(activeExamSession);
+        };
+        canvas.addEventListener('pointerup', finishStroke);
+        canvas.addEventListener('pointercancel', finishStroke);
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(redraw);
+        observer.observe(canvas.parentElement || canvas);
+        examAnnotationResizeObservers.push(observer);
+      }
+      redraw();
+    };
+
+    attachCanvas($('#examAnnotationCanvas'), false);
+    const scratchpadPanel = $('#examScratchpadPanel');
+    const scratchpadCanvas = $('#examScratchpadCanvas');
+    if (scratchpadPanel && scratchpadCanvas) {
+      attachCanvas(scratchpadCanvas, true);
+      if (typeof ResizeObserver !== 'undefined') {
+        const panelObserver = new ResizeObserver(() => {
+          const current = activeExamSession;
+          if (!current || current.scratchpadMaximized) return;
+          const rect = scratchpadPanel.getBoundingClientRect();
+          const previous = current.scratchpadRect || {};
+          current.scratchpadRect = { ...previous, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+        });
+        panelObserver.observe(scratchpadPanel);
+        examAnnotationResizeObservers.push(panelObserver);
+      }
+      if (!scratchpadPanel.dataset.resizeSaveReady) {
+        scratchpadPanel.dataset.resizeSaveReady = 'true';
+        scratchpadPanel.addEventListener('pointerup', () => {
+          const current = activeExamSession;
+          if (!current || current.scratchpadMaximized) return;
+          const rect = scratchpadPanel.getBoundingClientRect();
+          current.scratchpadRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+          persistExamDraft(current);
+        });
+      }
+      const dragHandle = scratchpadPanel.querySelector('[data-scratchpad-drag-handle]');
+      if (dragHandle && !dragHandle.dataset.dragReady) {
+        dragHandle.dataset.dragReady = 'true';
+        dragHandle.addEventListener('pointerdown', (event) => {
+          if (event.target.closest('button') || activeExamSession?.scratchpadMaximized) return;
+          event.preventDefault();
+          const rect = scratchpadPanel.getBoundingClientRect();
+          const originX = event.clientX;
+          const originY = event.clientY;
+          const startLeft = rect.left;
+          const startTop = rect.top;
+          try { dragHandle.setPointerCapture(event.pointerId); } catch (error) {}
+          const move = (moveEvent) => {
+            const left = Math.max(0, Math.min(window.innerWidth - 80, startLeft + moveEvent.clientX - originX));
+            const top = Math.max(0, Math.min(window.innerHeight - 70, startTop + moveEvent.clientY - originY));
+            scratchpadPanel.style.left = left + 'px';
+            scratchpadPanel.style.top = top + 'px';
+            scratchpadPanel.style.right = 'auto';
+            scratchpadPanel.style.bottom = 'auto';
+          };
+          const end = () => {
+            dragHandle.removeEventListener('pointermove', move);
+            dragHandle.removeEventListener('pointerup', end);
+            dragHandle.removeEventListener('pointercancel', end);
+            const finalRect = scratchpadPanel.getBoundingClientRect();
+            if (activeExamSession) {
+              activeExamSession.scratchpadRect = { left: finalRect.left, top: finalRect.top, width: finalRect.width, height: finalRect.height };
+              persistExamDraft(activeExamSession);
+            }
+          };
+          dragHandle.addEventListener('pointermove', move);
+          dragHandle.addEventListener('pointerup', end);
+          dragHandle.addEventListener('pointercancel', end);
+        });
+      }
+    }
   }
 
   function gradeExamQuestion(question, formData, namePrefix = '') {
@@ -2489,18 +2754,22 @@
     const firstIndex = page * pageSize;
     const lastIndex = Math.min(total, firstIndex + pageSize);
     const renderJumpButton = (question, index, extraClass = '') => {
+      const bookmark = getQuestionBookmark(question.id);
+      const bookmarked = Boolean(bookmark?.isBookmarked);
       const classes = [
         'exam-question-jump',
         extraClass,
-        getQuestionBookmark(question.id)?.markedForReview ? 'is-marked-for-review' : '',
+        bookmark?.markedForReview ? 'is-marked-for-review' : '',
+        bookmarked ? 'is-bookmarked' : '',
         index === session.index ? 'is-current' : '',
         session.answerStatus[index] ? 'is-answered' : '',
         session.answers[index] !== null && session.answers[index] !== undefined && session.answers[index] !== '' ? 'is-started' : '',
         session.results[index] ? 'is-reviewed' : ''
       ].filter(Boolean).join(' ');
       return '<button type="button" class="' + classes + '" data-action="exam-question-jump" data-index="' + index +
-        '" aria-label="ไปข้อที่ ' + (index + 1) + '"' + (index === session.index ? ' aria-current="page"' : '') + '>' +
-        (index + 1) + '</button>';
+        '" aria-label="ไปข้อที่ ' + (index + 1) + (bookmarked ? ' มี Bookmark' : '') + '"' +
+        (index === session.index ? ' aria-current="page"' : '') + '><span class="exam-question-jump-number">' + (index + 1) +
+        '</span>' + (bookmarked ? '<span class="exam-question-star" aria-hidden="true">★</span>' : '') + '</button>';
     };
     const buttons = session.questions.slice(firstIndex, lastIndex)
       .map((question, offset) => renderJumpButton(question, firstIndex + offset)).join('');
@@ -2527,7 +2796,7 @@
       '<div class="exam-question-grid">' + buttons + '</div>' +
       '<button type="button" class="exam-question-page-button" data-action="exam-question-page-next" aria-label="ชุดถัดไป"' + (page >= pageCount - 1 ? ' disabled' : '') + '>›</button>' +
       '<span class="exam-question-page-indicator" aria-live="polite">' + (page + 1) + ' / ' + pageCount + '</span>' +
-      '<button type="button" class="exam-question-picker-button" data-action="exam-question-picker-open">ดูทั้งหมด</button>' +
+      '<button type="button" class="exam-question-picker-button" data-action="exam-question-picker-open" aria-label="ดูข้อทั้งหมด" title="ดูข้อทั้งหมด"><span class="exam-question-picker-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>' +
       '</div>' +
       '<div class="exam-navigation-legend"><span><i class="legend-current"></i> ข้อปัจจุบัน</span>' +
       '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div></section>' +
@@ -2581,10 +2850,11 @@
     session.answerStatus[index] = true;
     session.results[index] = { question, correct: result.correct, selected: result.selected, answered: true };
     if (session.reviewOnly) {
-      const removedSavedFlags = clearSavedQuestionFlags(question.id);
+      const clearedReviewFlag = clearSavedReviewFlag(question.id);
+      const bookmarkRemains = Boolean(getQuestionBookmark(question.id)?.isBookmarked);
       render();
-      toast(removedSavedFlags
-        ? 'ตรวจคำตอบแล้ว · ถอน Bookmark และ “ต้องทบทวน” ออกแล้ว'
+      toast(clearedReviewFlag
+        ? (bookmarkRemains ? 'ตรวจคำตอบแล้ว · ถอน “ต้องทบทวน” และเก็บ Bookmark ไว้แล้ว' : 'ตรวจคำตอบแล้ว · ถอน “ต้องทบทวน” ออกแล้ว')
         : 'ตรวจคำตอบเรียบร้อยแล้ว');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -3087,7 +3357,46 @@
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
 
-    if (action === 'analytics-range') {
+    if (action === 'exam-annotation-tool') {
+      const session = activeExamSession;
+      const nextTool = actionButton.dataset.tool || 'transform';
+      if (session && !session.finished && ['transform', 'pen', 'highlighter', 'eraser'].includes(nextTool)) {
+        session.annotationTool = nextTool;
+        persistExamDraft(session);
+        render();
+      }
+    } else if (action === 'exam-annotation-color-open') {
+      $('#examAnnotationColorPicker')?.click();
+    } else if (action === 'exam-add-space') {
+      const session = activeExamSession;
+      if (session && !session.finished && !session.reviewOnly) {
+        if (!session.scratchpadRect) {
+          const width = Math.max(280, Math.round(window.innerWidth * .5));
+          const height = Math.max(210, Math.round(window.innerHeight * .46));
+          session.scratchpadRect = {
+            left: Math.max(12, Math.min(Math.round(window.innerWidth * .25), window.innerWidth - width - 12)),
+            top: Math.max(12, Math.min(Math.round(window.innerHeight * .24), window.innerHeight - height - 12)),
+            width, height
+          };
+        }
+        session.scratchpadOpen = !session.scratchpadOpen;
+        persistExamDraft(session);
+        render();
+      }
+    } else if (action === 'exam-space-maximize') {
+      if (activeExamSession?.scratchpadOpen) {
+        activeExamSession.scratchpadMaximized = !activeExamSession.scratchpadMaximized;
+        persistExamDraft(activeExamSession);
+        render();
+      }
+    } else if (action === 'exam-space-close') {
+      if (activeExamSession) {
+        activeExamSession.scratchpadOpen = false;
+        activeExamSession.scratchpadMaximized = false;
+        persistExamDraft(activeExamSession);
+        render();
+      }
+    } else if (action === 'analytics-range') {
       const days = Number(actionButton.dataset.days);
       analyticsRangeDays = [30, 90, 365, 0].includes(days) ? days : 90;
       render();
@@ -3302,15 +3611,17 @@
           if ((rating === 'good' || rating === 'easy') && !session.knownIds.includes(card.id)) session.knownIds.push(card.id);
           session.lastRating = rating;
           session.lastDueAt = scheduled.state.dueAt;
-          const removedSavedFlags = session.savedQuestionReview
-            ? clearSavedQuestionFlags(card.id, false)
+          const clearedReviewFlag = session.savedQuestionReview
+            ? clearSavedReviewFlag(card.id, false)
             : false;
           saveState();
           if (session.index >= session.cards.length - 1) session.finished = true;
           else session.index += 1;
           session.flipped = false;
           render();
-          if (removedSavedFlags) toast('ทบทวนบัตรแล้ว · ถอน Bookmark และ “ต้องทบทวน” ออกแล้ว');
+          if (clearedReviewFlag) toast(getQuestionBookmark(card.id)?.isBookmarked
+            ? 'ทบทวนบัตรแล้ว · ถอน “ต้องทบทวน” และเก็บ Bookmark ไว้แล้ว'
+            : 'ทบทวนบัตรแล้ว · ถอน “ต้องทบทวน” ออกแล้ว');
         }
       }
     } else if (action === 'study-session-next') {
@@ -3708,6 +4019,14 @@
       saveState();
       render();
       toast('ย้ายวันในแผนแล้ว · วันครบกำหนดงานต้นฉบับไม่เปลี่ยน');
+    }
+    if (event.target.id === 'examAnnotationColorPicker') {
+      if (activeExamSession && !activeExamSession.reviewOnly && /^#[0-9a-f]{6}$/i.test(String(event.target.value || ''))) {
+        activeExamSession.annotationColor = event.target.value;
+        persistExamDraft(activeExamSession);
+        render();
+      }
+      return;
     }
     if (event.target.id === 'importFile') importBackup(event.target.files?.[0]);
   });
