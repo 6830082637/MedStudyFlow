@@ -4240,6 +4240,45 @@
     replaceState(nextState, options = {}) {
       const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
       const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
+      // Cloud Sync refreshes the application state regularly. Do not let a remote
+      // snapshot dismiss an in-progress QuizGen creation menu or discard its form.
+      const preserveQuizGenCreateFlow = currentPage === 'quizgen' &&
+        (quizGenCreateMenuOpen || Boolean(quizGenCreateType));
+      if (preserveQuizGenCreateFlow && quizGenCreateType === 'flashcards') {
+        const form = $('#studySetImportForm');
+        if (form) {
+          const data = new FormData(form);
+          const draft = studySetDraft || { setId: '', cards: [], skipped: 0 };
+          studySetDraft = {
+            ...draft,
+            setId: draft.setId || '',
+            title: String(data.get('title') ?? draft.title ?? ''),
+            subjectId: String(data.get('subjectId') ?? draft.subjectId ?? ''),
+            rawText: String(data.get('rawText') ?? draft.rawText ?? ''),
+            delimiter: String(data.get('delimiter') ?? draft.delimiter ?? 'auto'),
+            cards: Array.isArray(draft.cards) ? draft.cards : [],
+            skipped: Number(draft.skipped) || 0
+          };
+        }
+      } else if (preserveQuizGenCreateFlow && quizGenCreateType === 'exam') {
+        const form = $('#examSetImportForm');
+        if (form) {
+          const data = new FormData(form);
+          const previousDraft = examSetDraft;
+          const rawText = String(data.get('rawText') ?? previousDraft?.rawText ?? '');
+          const hadDraft = Boolean(previousDraft);
+          examSetDraft = {
+            ...(previousDraft || {}),
+            setId: previousDraft?.setId || '',
+            title: String(data.get('title') ?? previousDraft?.title ?? ''),
+            subjectId: String(data.get('subjectId') ?? previousDraft?.subjectId ?? ''),
+            rawText,
+            questions: Array.isArray(previousDraft?.questions) ? previousDraft.questions : [],
+            rawTextChanged: Boolean(previousDraft?.rawTextChanged || (!hadDraft && rawText.trim()) ||
+              (hadDraft && rawText !== String(previousDraft?.rawText || '')))
+          };
+        }
+      }
       const clean = nextState && typeof nextState === 'object' ? nextState : {};
       state = {
         subjects: Array.isArray(clean.subjects) ? clean.subjects : [],
@@ -4264,9 +4303,16 @@
       } else {
         activeStudySession = null;
       }
-      studySetDraft = null;
-      examSetDraft = null;
-      quizGenCreateType = ''; quizGenCreateMenuOpen = false; quizGenFilter = 'all'; quizGenSearch = ''; quizGenCardMenu = null; quizGenExamLaunchId = '';
+      if (!preserveQuizGenCreateFlow) {
+        studySetDraft = null;
+        examSetDraft = null;
+        quizGenCreateType = '';
+        quizGenCreateMenuOpen = false;
+        quizGenFilter = 'all';
+        quizGenSearch = '';
+        quizGenCardMenu = null;
+        quizGenExamLaunchId = '';
+      }
       render();
       if (activeExamSession?.mode === 'timed' && !activeExamSession.finished && !activeExamSession.timerId && currentPage === 'quizgen') startExamTimer();
     }
