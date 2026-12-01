@@ -2089,7 +2089,7 @@ test('QuizGen creation menu and unsaved Flashcard and exam forms survive Cloud S
   });
   await expect(page.locator('.quizgen-create-modal')).toBeVisible();
   await expect(flashcardForm.locator('input[name="title"]')).toHaveValue('Cloud Refresh Flashcards');
-  await expect(flashcardForm.locator('textarea[name="rawText"]')).toContainText('Fc receptor');
+  await expect(flashcardForm.locator('textarea[name="rawText"]')).toHaveValue(/Fc receptor/);
   await flashcardForm.locator('button[type="submit"]').click();
   await expect(page.locator('.study-draft-panel')).toContainText('ตรวจสอบรายการก่อนสร้าง');
   await expect(page.locator('.study-draft-row')).toHaveCount(2);
