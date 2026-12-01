@@ -1502,7 +1502,7 @@ test('saved exam-question review contains only one question and never creates at
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
-  await expect(page.locator('.saved-question-review-complete')).toContainText('ไม่นับเป็นประวัติการสอบ');
+  await expect(page.locator('.saved-question-review-complete')).toContainText('ไม่บันทึกเป็นประวัติการสอบ');
 
   const afterAnswer = await page.evaluate(() => ({
     state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
