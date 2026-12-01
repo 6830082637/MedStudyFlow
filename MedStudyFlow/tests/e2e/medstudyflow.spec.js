@@ -1836,7 +1836,7 @@ test('Typed MCQ builder accepts A-E and 1-5 labels, stores five choices, and hid
   }
 });
 
-test('Fullscreen scratchpad docks annotation toolbar below its title bar and above the paper', async ({ page }) => {
+test('Fullscreen scratchpad keeps annotation toolbar inside the paper frame without a separator', async ({ page }) => {
   const question = {
     id: 'e2e-scratchpad-dock-question',
     subjectId: '',
@@ -1898,24 +1898,30 @@ test('Fullscreen scratchpad docks annotation toolbar below its title bar and abo
   expect(Math.abs(maximizedBounds.height - viewport.height)).toBeLessThanOrEqual(1);
 
   const titlebar = scratchpad.locator('.exam-scratchpad-titlebar');
-  const dock = scratchpad.locator('.exam-scratchpad-toolbar-dock');
-  const dockToolbar = dock.locator('.exam-annotation-toolbar');
   const paper = scratchpad.locator('.exam-scratchpad-paper');
+  const dock = paper.locator('.exam-scratchpad-toolbar-dock');
+  const dockToolbar = dock.locator('.exam-annotation-toolbar');
+  const canvasWrap = paper.locator('.exam-scratchpad-canvas-wrap');
   await expect(titlebar).toBeVisible();
+  await expect(paper).toBeVisible();
   await expect(dock).toBeVisible();
   await expect(dockToolbar).toBeVisible();
   await expect(dockToolbar.locator('[data-tool="transform"]')).toBeVisible();
   await expect(dockToolbar.locator('[data-tool="pen"]')).toBeVisible();
+  await expect(canvasWrap).toBeVisible();
   await expect(page.locator('#pageContent > .exam-annotation-toolbar')).toHaveCount(0);
   const titlebarBounds = await titlebar.boundingBox();
+  const paperBounds = await paper.boundingBox();
   const dockBounds = await dock.boundingBox();
   const toolbarBounds = await dockToolbar.boundingBox();
-  const paperBounds = await paper.boundingBox();
+  const canvasBounds = await canvasWrap.boundingBox();
   expect(Math.abs((toolbarBounds.x + toolbarBounds.width / 2) - (dockBounds.x + dockBounds.width / 2))).toBeLessThan(3);
-  expect(dockBounds.y).toBeGreaterThanOrEqual(titlebarBounds.y + titlebarBounds.height - 1);
-  expect(toolbarBounds.y).toBeGreaterThanOrEqual(dockBounds.y);
-  expect(toolbarBounds.y + toolbarBounds.height).toBeLessThanOrEqual(dockBounds.y + dockBounds.height + 1);
-  expect(paperBounds.y).toBeGreaterThanOrEqual(dockBounds.y + dockBounds.height - 1);
+  expect(paperBounds.y).toBeGreaterThanOrEqual(titlebarBounds.y + titlebarBounds.height - 1);
+  expect(dockBounds.y).toBeGreaterThanOrEqual(paperBounds.y);
+  expect(dockBounds.y + dockBounds.height).toBeLessThanOrEqual(paperBounds.y + paperBounds.height + 1);
+  expect(canvasBounds.y).toBeGreaterThanOrEqual(dockBounds.y + dockBounds.height - 1);
+  expect(canvasBounds.y + canvasBounds.height).toBeLessThanOrEqual(paperBounds.y + paperBounds.height + 1);
+  expect(await dock.evaluate((element) => getComputedStyle(element).borderBottomWidth)).toBe('0px');
 
   await dockToolbar.locator('[data-tool="pen"]').click();
   await expect(dockToolbar.locator('[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
