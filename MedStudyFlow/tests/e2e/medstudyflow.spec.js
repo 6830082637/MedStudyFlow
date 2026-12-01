@@ -2060,3 +2060,83 @@ test('Exam Result replaces standalone Back and Fullscreen buttons with one circu
   await menu.locator('[data-action="exam-session-exit"]').click();
   await expect(page.locator('.quizgen-exam-card').filter({ hasText: 'Result Dropdown' })).toBeVisible();
 });
+
+
+test('QuizGen creation menu and unsaved Flashcard and exam forms survive Cloud Sync refreshes', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  // The top-level create menu must remain open if Cloud Sync replaces app state.
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await expect(page.locator('.quizgen-create-menu')).toBeVisible();
+  await page.evaluate(() => {
+    const snapshot = window.MedStudyFlowBridge.getState();
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+  await expect(page.locator('.quizgen-create-menu')).toBeVisible();
+
+  // Flashcard input must survive a background state refresh before preview.
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  const flashcardForm = page.locator('#studySetImportForm');
+  await flashcardForm.locator('input[name="title"]').fill('Cloud Refresh Flashcards');
+  await flashcardForm.locator('textarea[name="rawText"]').fill(
+    'Fc receptor\tAntibody-binding receptor\nPhagocytosis\tCellular ingestion'
+  );
+  await page.evaluate(() => {
+    const snapshot = window.MedStudyFlowBridge.getState();
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+  await expect(page.locator('.quizgen-create-modal')).toBeVisible();
+  await expect(flashcardForm.locator('input[name="title"]')).toHaveValue('Cloud Refresh Flashcards');
+  await expect(flashcardForm.locator('textarea[name="rawText"]')).toHaveValue(/Fc receptor/);
+  await flashcardForm.locator('button[type="submit"]').click();
+  await expect(page.locator('.study-draft-panel')).toContainText('ตรวจสอบรายการก่อนสร้าง');
+  await expect(page.locator('.study-draft-row')).toHaveCount(2);
+
+  // A second refresh must preserve the parsed preview and editable card rows.
+  await page.evaluate(() => {
+    const snapshot = window.MedStudyFlowBridge.getState();
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+  await expect(page.locator('.quizgen-create-modal')).toBeVisible();
+  await expect(page.locator('.study-draft-row')).toHaveCount(2);
+  await expect(flashcardForm.locator('input[name="title"]')).toHaveValue('Cloud Refresh Flashcards');
+  await page.locator('[data-action="study-set-cancel"]').click();
+  await expect(page.locator('.quizgen-create-modal')).toHaveCount(0);
+
+  // Exam form title and typed question text must also survive background refresh.
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  const examForm = page.locator('#examSetImportForm');
+  const examText = [
+    '[MCQ]',
+    'QUESTION: Which cell produces antibodies?',
+    'A: Neutrophil',
+    'B: Plasma cell',
+    'C: Basophil',
+    'D: Eosinophil',
+    'ANSWER: B',
+    'EXPLANATION: Plasma cells produce antibodies.'
+  ].join('\n');
+  await examForm.locator('input[name="title"]').fill('Cloud Refresh Exam');
+  await examForm.locator('textarea[name="rawText"]').fill(examText);
+  await page.evaluate(() => {
+    const snapshot = window.MedStudyFlowBridge.getState();
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+  await expect(page.locator('.quizgen-create-modal')).toBeVisible();
+  await expect(examForm.locator('input[name="title"]')).toHaveValue('Cloud Refresh Exam');
+  await expect(examForm.locator('textarea[name="rawText"]')).toHaveValue(examText);
+  await examForm.locator('button[type="submit"]').click();
+  await expect(page.locator('.exam-draft-panel')).toContainText('ตรวจสอบข้อสอบก่อนบันทึก');
+  await expect(page.locator('.exam-draft-card')).toHaveCount(1);
+
+  await page.evaluate(() => {
+    const snapshot = window.MedStudyFlowBridge.getState();
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+  await expect(page.locator('.quizgen-create-modal')).toBeVisible();
+  await expect(page.locator('.exam-draft-card')).toHaveCount(1);
+  await expect(examForm.locator('input[name="title"]')).toHaveValue('Cloud Refresh Exam');
+});
