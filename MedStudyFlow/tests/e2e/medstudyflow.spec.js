@@ -18,6 +18,14 @@ async function openQuizGen(page) {
   await expect(page.locator('.quizgen-library')).toBeVisible();
 }
 
+async function exitExamSession(page) {
+  const exitAction = page.locator('[data-action="exam-session-exit"]').last();
+  if (await exitAction.count() === 0) {
+    await page.locator('[data-action="exam-session-menu-toggle"]').last().click();
+  }
+  await page.locator('[data-action="exam-session-exit"]').last().click();
+}
+
 async function installMockSupabase(page, { localState = null, remoteRows = null } = {}) {
   await preparePage(page);
   await page.addInitScript(({ localState: initialLocal, remoteRows: initialRemote }) => {
@@ -436,7 +444,7 @@ test('typed exam submission is saved and reviewable from Exam History after relo
   await expect(page.locator('.study-result-panel')).toContainText('100%');
   await page.locator('[data-action="exam-session-review-toggle"]').click();
   await expect(page.locator('.exam-result-review')).toContainText('Which cell produces antibodies?');
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
 
   await page.locator('[data-action="quizgen-view"][data-view="history"]').click();
   await expect(page.locator('.exam-history-row')).toContainText('E2E WBC Exam');
@@ -714,7 +722,7 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
 
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await expect(page.locator('.welcome-row')).toBeVisible();
 
   const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
@@ -762,7 +770,7 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await page.locator('[data-action="exam-launch-practice"]').click();
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
 
   await openQuizGen(page);
   const draftCenter = page.locator('.exam-draft-center');
@@ -804,7 +812,7 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
   const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'E2E Draft Center Discard' });
   await examCard.locator('[data-action="exam-set-continue"]').click();
   await page.locator('[data-action="exam-launch-practice"]').click();
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await openQuizGen(page);
 
   const draftCenter = page.locator('.exam-draft-center');
@@ -863,7 +871,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.answerStatus?.[0]
   )).toBe(true);
 
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.length)).toBe(1);
   const cloudState = await page.evaluate(() => ({
     drafts: window.__MSF_E2E_CLOUD__.exam_drafts.map((row) => ({ ...row })),
@@ -1052,21 +1060,40 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   expect(examBookmark.is_bookmarked).toBeTruthy();
   expect(examBookmark.marked_for_review).toBeTruthy();
 
-  await page.locator('[data-action="exam-session-exit"]').click();
+  await exitExamSession(page);
   await openQuizGen(page);
   await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
   await expect(page.locator('.saved-question-card')).toHaveCount(2);
   const savedExam = page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' });
   await expect(savedExam).toContainText('Bookmark');
   await expect(savedExam).toContainText('ต้องทบทวน');
+  const normalExamDraft = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+  );
+  expect(normalExamDraft).toBeTruthy();
+
   await savedExam.locator('[data-action="saved-question-open"]').click();
-  await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
+  await expect(page.locator('.exam-page-heading')).toContainText('SINGLE QUESTION REVIEW');
   await expect(page.locator('.exam-single-question')).toContainText('Which cell produces antibodies?');
+  await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 1 / 1');
+  await expect(page.locator('[data-action="exam-question-next"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="exam-session-submit"]')).toHaveCount(0);
+  const draftDuringReview = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+  );
+  expect(draftDuringReview).toEqual(normalExamDraft);
+
+  await exitExamSession(page);
+  await expect(page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' })).toBeVisible();
+  const draftAfterReviewExit = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+  );
+  expect(draftAfterReviewExit).toEqual(normalExamDraft);
 });
 
 
 
-test('QuizGen hides Flashcard prompt previews and paginates exam question numbers by 15', async ({ page }) => {
+test('QuizGen hides Flashcard prompt previews and paginates exam question numbers by 10', async ({ page }) => {
   const examQuestions = Array.from({ length: 32 }, (_, index) => ({
     id: 'e2e-nav-question-' + (index + 1),
     subjectId: '',
@@ -1111,20 +1138,20 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await examCard.locator('[data-action="exam-set-continue"]').click();
   await page.locator('[data-action="exam-launch-practice"]').click();
 
-  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(10);
   await expect(page.locator('.exam-question-navigation-head')).toHaveCount(0);
   const numberRow = page.locator('.exam-question-number-row');
   await expect(numberRow.locator('[data-action="exam-question-page-prev"]')).toBeVisible();
   await expect(numberRow.locator('[data-action="exam-question-page-next"]')).toBeVisible();
-  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('1 / 3');
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('1 / 4');
   const rowBounds = await numberRow.boundingBox();
   const progressBounds = await page.locator('.exam-progress-track').boundingBox();
   expect(Math.abs(rowBounds.width - progressBounds.width)).toBeLessThan(2);
   const initialAnswer = page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]');
   await initialAnswer.check();
   await page.locator('[data-action="exam-question-page-next"]').click();
-  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(15);
-  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('2 / 3');
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(10);
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('2 / 4');
   await page.locator('[data-action="exam-question-page-prev"]').click();
   await expect(page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
   await page.locator('[data-action="exam-question-page-next"]').click();
@@ -1138,7 +1165,7 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await picker.locator('[data-action="exam-question-jump"][data-index="31"]').click();
   await expect(page.locator('.exam-question-picker-modal')).toHaveCount(0);
   await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 32 / 32');
-  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('3 / 3');
+  await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('4 / 4');
 });
 
 test('JSON backup import restores Bookmark and Mark for Review records', async ({ page }) => {
@@ -1408,4 +1435,628 @@ test('Intelligent Study Planner creates evidence-based sessions and keeps source
   await page.locator('.nav-item[data-page="planner"]').click();
   await expect(page.locator('.study-plan-task')).toHaveCount(2);
   await expect(page.locator('.study-plan-generated')).toContainText('รายการตามแผน');
+});
+
+
+test('saved exam-question review clears only Mark for Review and keeps Bookmark without creating attempts or drafts', async ({ page }) => {
+  const targetId = 'e2e-saved-review-target';
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      {
+        id: targetId,
+        subjectId: '',
+        topic: '__MSF_EXAM__|single-review-exam|Review%20Only%20Exam|MCQ',
+        prompt: 'Which cell produces antibodies?',
+        options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+        answer: 1,
+        explanation: 'Plasma cells produce antibodies.',
+        createdAt: 1795000000000
+      },
+      {
+        id: 'e2e-saved-review-other',
+        subjectId: '',
+        topic: '__MSF_EXAM__|single-review-exam|Review%20Only%20Exam|MCQ',
+        prompt: 'This second question must not appear in a single-question review.',
+        options: ['A', 'B', 'C', 'D'],
+        answer: 0,
+        explanation: 'Second question explanation.',
+        createdAt: 1795000000001
+      }
+    ],
+    attempts: [],
+    bookmarks: [{
+      id: targetId,
+      isBookmarked: true,
+      markedForReview: true,
+      createdAt: 1795000000002,
+      updatedAt: 1795000000002
+    }]
+  };
+
+  await preparePage(page);
+  await page.addInitScript((initialState) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(initialState));
+  }, localState);
+  await page.goto('/');
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+
+  const savedItem = page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' });
+  await expect(savedItem).toContainText('Bookmark');
+  await expect(savedItem).toContainText('ต้องทบทวน');
+  await savedItem.locator('[data-action="saved-question-open"]').click();
+
+  await expect(page.locator('.exam-page-heading')).toContainText('SINGLE QUESTION REVIEW');
+  await expect(page.locator('.exam-single-question')).toHaveCount(1);
+  await expect(page.locator('.exam-single-question-top')).toContainText('ข้อ 1 / 1');
+  await expect(page.locator('#pageContent')).not.toContainText('This second question must not appear');
+  await expect(page.locator('[data-action="exam-question-next"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="exam-session-submit"]')).toHaveCount(0);
+  await expect(page.locator('.exam-draft-center')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
+
+  // Leaving without checking the answer keeps both saved flags and creates no draft.
+  await exitExamSession(page);
+  await expect(savedItem).toBeVisible();
+  let afterExit = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1')));
+  expect(afterExit.bookmarks).toHaveLength(1);
+  expect(afterExit.bookmarks[0].isBookmarked).toBeTruthy();
+  expect(afterExit.bookmarks[0].markedForReview).toBeTruthy();
+  expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
+
+  await savedItem.locator('[data-action="saved-question-open"]').click();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+  await expect(page.locator('.saved-question-review-complete')).toContainText('ถอนเครื่องหมาย “ต้องทบทวน” แล้ว');
+  await expect(page.locator('.saved-question-review-complete')).toContainText('ไม่บันทึกเป็นประวัติการสอบ');
+
+  const afterAnswer = await page.evaluate(() => ({
+    state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
+    draft: localStorage.getItem('medstudyflow-exam-draft-v1')
+  }));
+  expect(afterAnswer.state.attempts).toHaveLength(0);
+  expect(afterAnswer.state.bookmarks).toHaveLength(1);
+  expect(afterAnswer.state.bookmarks[0].isBookmarked).toBeTruthy();
+  expect(afterAnswer.state.bookmarks[0].markedForReview).toBeFalsy();
+  expect(afterAnswer.draft).toBeNull();
+
+  await exitExamSession(page);
+  await expect(savedItem).toBeVisible();
+  await expect(savedItem).toContainText('Bookmark');
+  await expect(savedItem).not.toContainText('ต้องทบทวน');
+});
+
+test('saved Flashcard review opens only the selected card and clears Mark for Review while keeping Bookmark', async ({ page }) => {
+  const targetId = 'e2e-saved-flashcard-target';
+  const localState = {
+    subjects: [],
+    tasks: [],
+    questions: [
+      {
+        id: targetId,
+        subjectId: '',
+        topic: '__MSF_SET__|single-review-cards|Single%20Review%20Cards',
+        prompt: 'What is a target cell?',
+        options: [],
+        answer: 0,
+        explanation: 'A red cell with a central bullseye appearance.',
+        createdAt: 1795000000000
+      },
+      {
+        id: 'e2e-saved-flashcard-other',
+        subjectId: '',
+        topic: '__MSF_SET__|single-review-cards|Single%20Review%20Cards',
+        prompt: 'This second flashcard must not appear in the saved review.',
+        options: [],
+        answer: 0,
+        explanation: 'Second flashcard answer.',
+        createdAt: 1795000000001
+      }
+    ],
+    attempts: [],
+    bookmarks: [{
+      id: targetId,
+      isBookmarked: true,
+      markedForReview: true,
+      createdAt: 1795000000002,
+      updatedAt: 1795000000002
+    }]
+  };
+
+  await preparePage(page);
+  await page.addInitScript((initialState) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(initialState));
+  }, localState);
+  await page.goto('/');
+  await openQuizGen(page);
+  await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
+
+  const savedCard = page.locator('.saved-question-card').filter({ hasText: 'What is a target cell?' });
+  await savedCard.locator('[data-action="saved-question-open"]').click();
+  await expect(page.locator('.study-session-progress')).toContainText('บัตร 1 / 1');
+  await expect(page.locator('#pageContent')).not.toContainText('This second flashcard must not appear');
+
+  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+
+  const afterRating = await page.evaluate(() => ({
+    state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
+    draft: localStorage.getItem('medstudyflow-exam-draft-v1')
+  }));
+  expect(afterRating.state.attempts).toHaveLength(0);
+  expect(afterRating.state.bookmarks).toHaveLength(1);
+  expect(afterRating.state.bookmarks[0].isBookmarked).toBeTruthy();
+  expect(afterRating.state.bookmarks[0].markedForReview).toBeFalsy();
+  expect(afterRating.draft).toBeNull();
+
+  await page.locator('[data-action="study-session-exit"]').click();
+  await expect(savedCard).toBeVisible();
+  await expect(savedCard).toContainText('Bookmark');
+  await expect(savedCard).not.toContainText('ต้องทบทวน');
+});
+
+
+test('exam question workspace combines prompt and choices, shows Bookmark stars, and saves drawing tools and scratchpad strokes', async ({ page }) => {
+  const questionId = 'e2e-annotation-question';
+  const examQuestion = {
+    id: questionId,
+    subjectId: '',
+    topic: '__MSF_EXAM__|exam-annotation-tools|Annotation%20Exam|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000000000
+  };
+  await preparePage(page);
+  await page.addInitScript((question) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [question], attempts: [], bookmarks: []
+    }));
+  }, examQuestion);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const examSet = page.locator('.quizgen-exam-card').filter({ hasText: 'Annotation Exam' });
+  await examSet.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  const questionPanel = page.locator('.exam-question-combined');
+  await expect(questionPanel).toContainText('Which cell produces antibodies?');
+  await expect(questionPanel.locator('.study-answer-option')).toHaveCount(4);
+  await expect(page.locator('.exam-annotation-toolbar')).toBeVisible();
+  await expect(page.locator('[data-tool="transform"]')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('[data-action="question-bookmark-toggle"]').click();
+  await expect(page.locator('.exam-question-jump.is-bookmarked .exam-question-star')).toHaveText('★');
+
+  await page.locator('[data-tool="highlighter"]').click();
+  await expect(page.locator('[data-tool="highlighter"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-tool="eraser"]').click();
+  await expect(page.locator('[data-tool="eraser"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-tool="transform"]').click();
+  await expect(page.locator('#examAnnotationCanvasHost')).not.toHaveClass(/is-drawing/);
+
+  await page.locator('#examAnnotationColorPicker').evaluate((input) => {
+    input.value = '#ff0000';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('.exam-annotation-color-swatch')).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+
+  await page.locator('[data-tool="pen"]').click();
+  const mainCanvasBox = await page.locator('#examAnnotationCanvas').boundingBox();
+  await page.mouse.move(mainCanvasBox.x + 70, mainCanvasBox.y + 150);
+  await page.mouse.down();
+  await page.mouse.move(mainCanvasBox.x + 170, mainCanvasBox.y + 190, { steps: 5 });
+  await page.mouse.up();
+
+  await page.locator('[data-action="exam-add-space"]').click();
+  const scratchpadPanel = page.locator('#examScratchpadPanel');
+  await expect(scratchpadPanel).toBeVisible();
+  await page.locator('[data-action="exam-space-maximize"]').click();
+  await expect(scratchpadPanel).toHaveClass(/is-maximized/);
+  await page.locator('[data-action="exam-space-maximize"]').click();
+  await expect(scratchpadPanel).not.toHaveClass(/is-maximized/);
+
+  const scratchCanvasBox = await page.locator('#examScratchpadCanvas').boundingBox();
+  await page.mouse.move(scratchCanvasBox.x + 50, scratchCanvasBox.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(scratchCanvasBox.x + 140, scratchCanvasBox.y + 100, { steps: 5 });
+  await page.mouse.up();
+
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
+  expect(draft.annotationTool).toBe('pen');
+  expect(draft.annotationColor).toBe('#ff0000');
+  expect(draft.annotationsByQuestion[questionId]).toHaveLength(1);
+  expect(draft.scratchpadStrokes).toHaveLength(1);
+  expect(draft.scratchpadOpen).toBeTruthy();
+
+  await page.locator('[data-action="exam-space-close"]').click();
+  await expect(page.locator('#examScratchpadPanel')).toHaveCount(0);
+});
+
+
+test('Flashcard confidence rating buttons align on one row', async ({ page }) => {
+  const card = {
+    id: 'e2e-flashcard-rating-alignment',
+    subjectId: '',
+    topic: '__MSF_SET__|rating-alignment|Rating%20Alignment',
+    prompt: 'What is the main function of neutrophils?',
+    options: [],
+    answer: 0,
+    explanation: 'They are first-line phagocytes in acute inflammation.',
+    createdAt: 1795000001000
+  };
+  await preparePage(page);
+  await page.addInitScript((initialCard) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialCard], attempts: [], bookmarks: []
+    }));
+  }, card);
+  await page.goto('/');
+  await openQuizGen(page);
+  const setCard = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Rating Alignment' });
+  await setCard.locator('[data-action="study-set-start"]').click();
+  if (await page.locator('.study-flashcard').count() === 0) {
+    await page.locator('[data-action="study-set-start-all"]').click();
+  }
+  const ratings = ['again', 'hard', 'good', 'easy'].map((rating) =>
+    page.locator('[data-action="study-card-rate"][data-rating="' + rating + '"]')
+  );
+  const bounds = await Promise.all(ratings.map((button) => button.boundingBox()));
+  expect(bounds.every(Boolean)).toBeTruthy();
+  expect(Math.max(...bounds.map((box) => box.y)) - Math.min(...bounds.map((box) => box.y))).toBeLessThan(1);
+  expect(new Set(bounds.map((box) => Math.round(box.height))).size).toBe(1);
+});
+
+test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-only annotation tools', async ({ page }) => {
+  const questions = Array.from({ length: 12 }, (_, index) => ({
+    id: 'e2e-timed-polish-' + (index + 1),
+    subjectId: '',
+    topic: '__MSF_EXAM__|timed-polish|Timed%20Polish|MCQ',
+    prompt: 'Timed polish question ' + (index + 1),
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    answer: 0,
+    explanation: 'Timed polish explanation.',
+    createdAt: 2000 + index
+  }));
+  await preparePage(page);
+  await page.addInitScript((initialQuestions) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: initialQuestions, attempts: [], bookmarks: []
+    }));
+  }, questions);
+  await page.goto('/');
+  await openQuizGen(page);
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Timed Polish' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('#quizgenExamDuration').selectOption('30');
+  await page.locator('[data-action="exam-launch-timed"]').click();
+
+  await expect(page.locator('#examCountdown')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  await expect(page.locator('#pageContent')).not.toContainText('ทำทีละข้อและย้อนกลับมาแก้คำตอบได้');
+  await expect(page.locator('#pageContent')).not.toContainText('คำตอบจะถูกเก็บไว้เมื่อเลือกหรือพิมพ์');
+  await expect(page.locator('#pageContent')).not.toContainText('ความคืบหน้าการทำข้อสอบ');
+  await expect(page.locator('#pageContent')).not.toContainText('กำลังทำข้อ');
+  await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(10);
+
+  const menuToggle = page.locator('[data-action="exam-session-menu-toggle"]');
+  await expect(menuToggle).toBeVisible();
+  await expect(menuToggle).toHaveAttribute('aria-expanded', 'false');
+  await menuToggle.click();
+  await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.exam-session-menu')).toContainText('เต็มจอ');
+  await expect(page.locator('.exam-session-menu')).toContainText('ออกจากข้อสอบ');
+
+  const toolbar = page.locator('.exam-annotation-toolbar');
+  await expect(toolbar.locator('[data-tool="transform"]')).toBeVisible();
+  await expect(toolbar.locator('[data-tool="transform"]')).toHaveAttribute('aria-label', 'Transform');
+  await expect(toolbar.locator('[data-tool="transform"]')).toHaveText('');
+  await expect(toolbar.locator('[data-tool="pen"]')).toHaveText('');
+  await expect(toolbar.locator('[data-tool="highlighter"]')).toHaveText('');
+  await expect(toolbar.locator('[data-tool="eraser"]')).toHaveText('');
+  await expect(toolbar.locator('[data-action="exam-annotation-color-open"]')).toHaveText('');
+  await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
+});
+
+
+test('Typed MCQ builder accepts A-E and 1-5 labels, stores five choices, and hides choice prefixes during exams', async ({ page }) => {
+  const rawText = [
+    '[MCQ]',
+    'QUESTION: Which cell is the main antibody-producing cell?',
+    'A: Neutrophil',
+    'B: Plasma cell',
+    'C: Basophil',
+    'D: Eosinophil',
+    'E: Monocyte',
+    'ANSWER: B',
+    'EXPLANATION: Plasma cells produce antibodies.',
+    '',
+    '[MCQ]',
+    'QUESTION: Which cell is the main antibody-producing cell in numeric format?',
+    '1: Neutrophil',
+    '2: Plasma cell',
+    '3: Basophil',
+    '4: Eosinophil',
+    '5: Monocyte',
+    'ANSWER: 2',
+    'EXPLANATION: Plasma cells produce antibodies.'
+  ].join('\n');
+  const expected = {
+    'Which cell is the main antibody-producing cell?': {
+      options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil', 'Monocyte'],
+      answer: 1
+    },
+    'Which cell is the main antibody-producing cell in numeric format?': {
+      options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil', 'Monocyte'],
+      answer: 1
+    }
+  };
+
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('Five Choice Formats');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(rawText);
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+
+  const draftCards = page.locator('.exam-draft-card');
+  await expect(draftCards).toHaveCount(2);
+  await expect(draftCards.nth(0).locator('.exam-preview-options li')).toHaveCount(5);
+  await expect(draftCards.nth(1).locator('.exam-preview-options li')).toHaveCount(5);
+  await page.locator('[data-action="exam-set-save"]').click();
+
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}'));
+  const storedByPrompt = Object.fromEntries((stored.questions || []).map((question) => [question.prompt, question]));
+  for (const [prompt, detail] of Object.entries(expected)) {
+    expect(storedByPrompt[prompt].options).toEqual(detail.options);
+    expect(storedByPrompt[prompt].answer).toBe(detail.answer);
+  }
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Five Choice Formats' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  for (let index = 0; index < 2; index += 1) {
+    const prompt = (await page.locator('.exam-question-combined-top h2').textContent()).trim();
+    const detail = expected[prompt];
+    expect(detail).toBeTruthy();
+    const choiceTexts = await page.locator('.study-answer-option span').allTextContents();
+    expect(choiceTexts).toEqual(detail.options);
+    expect(choiceTexts.every((choice) => !/^[A-E1-5][.):]\s/.test(choice))).toBeTruthy();
+
+    await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="' + detail.answer + '"]').check();
+    await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+    const feedback = page.locator('.study-answer-feedback');
+    await expect(feedback).toContainText(detail.options[detail.answer]);
+    await expect(feedback).not.toContainText('B. ' + detail.options[detail.answer]);
+    await expect(feedback).not.toContainText('2. ' + detail.options[detail.answer]);
+
+    if (index === 0) {
+      await page.locator('[data-action="exam-question-next"]').click();
+    }
+  }
+});
+
+test('Fullscreen scratchpad keeps annotation toolbar inside the paper frame without a separator', async ({ page }) => {
+  const question = {
+    id: 'e2e-scratchpad-dock-question',
+    subjectId: '',
+    topic: '__MSF_EXAM__|scratchpad-dock|Scratchpad%20Dock|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000002000
+  };
+  await preparePage(page);
+  await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
+    }));
+  }, question);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Scratchpad Dock' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  await expect(page.locator('.exam-annotation-toolbar')).toBeVisible();
+  await page.locator('[data-action="exam-question-picker-open"]').click();
+  await expect(page.locator('.exam-question-picker-modal')).toBeVisible();
+  await expect(page.locator('.exam-annotation-toolbar')).toHaveCount(0);
+  await expect(page.locator('#examAnnotationCanvasHost')).toHaveCount(0);
+  await page.locator('[data-action="exam-question-picker-close"]').click();
+  await expect(page.locator('.exam-annotation-toolbar')).toBeVisible();
+
+  const toolbar = page.locator('.exam-annotation-toolbar');
+  const transformButton = toolbar.locator('[data-tool="transform"]');
+  const transformBounds = await transformButton.boundingBox();
+  const transformIconBounds = await transformButton.locator('svg').boundingBox();
+  expect(transformBounds).toBeTruthy();
+  expect(transformIconBounds).toBeTruthy();
+  expect(transformIconBounds.x).toBeGreaterThanOrEqual(transformBounds.x);
+  expect(transformIconBounds.y).toBeGreaterThanOrEqual(transformBounds.y);
+  expect(transformIconBounds.x + transformIconBounds.width).toBeLessThanOrEqual(transformBounds.x + transformBounds.width + 0.5);
+  expect(transformIconBounds.y + transformIconBounds.height).toBeLessThanOrEqual(transformBounds.y + transformBounds.height + 0.5);
+
+  const addSpaceButton = toolbar.locator('[data-action="exam-add-space"]');
+  const addSpaceBounds = await addSpaceButton.boundingBox();
+  expect(addSpaceBounds.width / addSpaceBounds.height).toBeGreaterThan(1.8);
+  await addSpaceButton.click();
+
+  const scratchpad = page.locator('#examScratchpadPanel');
+  await expect(scratchpad).toBeVisible();
+  await page.locator('[data-action="exam-space-maximize"]').click();
+  await expect(scratchpad).toHaveClass(/is-maximized/);
+  await expect(page.locator('body')).toHaveClass(/exam-scratchpad-maximized/);
+  const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  const maximizedBounds = await scratchpad.boundingBox();
+  expect(maximizedBounds).toBeTruthy();
+  expect(Math.abs(maximizedBounds.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(maximizedBounds.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(maximizedBounds.width - viewport.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(maximizedBounds.height - viewport.height)).toBeLessThanOrEqual(1);
+
+  const titlebar = scratchpad.locator('.exam-scratchpad-titlebar');
+  const paper = scratchpad.locator('.exam-scratchpad-paper');
+  const dock = paper.locator('.exam-scratchpad-toolbar-dock');
+  const dockToolbar = dock.locator('.exam-annotation-toolbar');
+  const canvasWrap = paper.locator('.exam-scratchpad-canvas-wrap');
+  await expect(titlebar).toBeVisible();
+  await expect(paper).toBeVisible();
+  await expect(dock).toBeVisible();
+  await expect(dockToolbar).toBeVisible();
+  await expect(dockToolbar.locator('[data-tool="transform"]')).toBeVisible();
+  await expect(dockToolbar.locator('[data-tool="pen"]')).toBeVisible();
+  await expect(canvasWrap).toBeVisible();
+  await expect(page.locator('#pageContent > .exam-annotation-toolbar')).toHaveCount(0);
+  const titlebarBounds = await titlebar.boundingBox();
+  const paperBounds = await paper.boundingBox();
+  const dockBounds = await dock.boundingBox();
+  const toolbarBounds = await dockToolbar.boundingBox();
+  const canvasBounds = await canvasWrap.boundingBox();
+  expect(Math.abs((toolbarBounds.x + toolbarBounds.width / 2) - (dockBounds.x + dockBounds.width / 2))).toBeLessThan(3);
+  expect(paperBounds.y).toBeGreaterThanOrEqual(titlebarBounds.y + titlebarBounds.height - 1);
+  expect(dockBounds.y).toBeGreaterThanOrEqual(paperBounds.y);
+  expect(dockBounds.y + dockBounds.height).toBeLessThanOrEqual(paperBounds.y + paperBounds.height + 1);
+
+  // The canvas spans the full paper, including the toolbar's vertical band.
+  expect(Math.abs(canvasBounds.x - paperBounds.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(canvasBounds.y - paperBounds.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(canvasBounds.width - paperBounds.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(canvasBounds.height - paperBounds.height)).toBeLessThanOrEqual(1);
+  expect(toolbarBounds.y).toBeGreaterThanOrEqual(canvasBounds.y);
+  expect(toolbarBounds.y + toolbarBounds.height).toBeLessThanOrEqual(canvasBounds.y + canvasBounds.height + 1);
+  expect(await dock.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe('none');
+  expect(await dockToolbar.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe('auto');
+  expect(await dockToolbar.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  expect(await dock.evaluate((element) => getComputedStyle(element).borderBottomWidth)).toBe('0px');
+
+  await dockToolbar.locator('[data-tool="pen"]').click();
+  await expect(dockToolbar.locator('[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
+
+  const sameLevelY = toolbarBounds.y + toolbarBounds.height / 2;
+  const exposedCanvasPoint = { x: paperBounds.x + 12, y: sameLevelY };
+  const toolbarHit = await page.evaluate(({ x, y }) =>
+    Boolean(document.elementFromPoint(x, y)?.closest('.exam-annotation-toolbar')),
+    { x: toolbarBounds.x + toolbarBounds.width / 2, y: sameLevelY }
+  );
+  const canvasHit = await page.evaluate(({ x, y }) =>
+    document.elementFromPoint(x, y)?.id === 'examScratchpadCanvas',
+    exposedCanvasPoint
+  );
+  expect(toolbarHit).toBeTruthy();
+  expect(canvasHit).toBeTruthy();
+
+  await page.mouse.move(exposedCanvasPoint.x, exposedCanvasPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(exposedCanvasPoint.x + 55, exposedCanvasPoint.y + 18, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.scratchpadStrokes?.length || 0
+  )).toBe(1);
+  await page.locator('[data-action="exam-space-maximize"]').click();
+  await expect(scratchpad).not.toHaveClass(/is-maximized/);
+  await expect(page.locator('body')).not.toHaveClass(/exam-scratchpad-maximized/);
+  await expect(page.locator('#pageContent > .exam-annotation-toolbar')).toBeVisible();
+  // The scratchpad remains open after leaving maximized mode.
+  await expect(scratchpad).toBeVisible();
+  await page.locator('[data-action="exam-space-close"]').click();
+  await expect(page.locator('#examScratchpadPanel')).toHaveCount(0);
+
+  // Add Space opens it again once it has been closed.
+  await page.locator('[data-action="exam-add-space"]').click();
+  await expect(page.locator('#examScratchpadPanel')).toBeVisible();
+  await page.locator('[data-action="exam-space-close"]').click();
+  await expect(page.locator('#examScratchpadPanel')).toHaveCount(0);
+});
+
+test('Exam dropdown menu remains above navigation and its actions are clickable', async ({ page }) => {
+  const question = {
+    id: 'e2e-exam-dropdown-layering',
+    subjectId: '',
+    topic: '__MSF_EXAM__|dropdown-layering|Dropdown%20Layering|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000003000
+  };
+  await preparePage(page);
+  await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
+    }));
+  }, question);
+  await page.goto('/');
+  await openQuizGen(page);
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Dropdown Layering' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  const toggle = page.locator('[data-action="exam-session-menu-toggle"]');
+  await toggle.click();
+  const menu = page.locator('.exam-session-menu');
+  await expect(menu).toBeVisible();
+  const actionItem = menu.locator('[data-action="exam-fullscreen-toggle"]');
+  const bounds = await actionItem.boundingBox();
+  const topElementIsMenu = await page.evaluate(({ x, y }) => {
+    const element = document.elementFromPoint(x, y);
+    return Boolean(element?.closest('.exam-session-menu'));
+  }, { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
+  expect(topElementIsMenu).toBeTruthy();
+  await actionItem.click();
+  await expect(menu).toHaveCount(0);
+});
+
+
+test('Exam Result replaces standalone Back and Fullscreen buttons with one circular dropdown', async ({ page }) => {
+  const question = {
+    id: 'e2e-exam-result-dropdown',
+    subjectId: '',
+    topic: '__MSF_EXAM__|result-dropdown|Result%20Dropdown|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000004000
+  };
+  await preparePage(page);
+  await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
+    }));
+  }, question);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Result Dropdown' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await page.locator('[data-action="exam-session-submit"]').click();
+  await expect(page.locator('.exam-result-page-heading')).toBeVisible();
+
+  const resultHeading = page.locator('.exam-result-page-heading');
+  await expect(resultHeading.locator('[data-action="exam-fullscreen-toggle"]')).toHaveCount(0);
+  await expect(page.locator('.exam-result-actions [data-action="exam-session-exit"]')).toHaveCount(0);
+  const menuToggle = resultHeading.locator('[data-action="exam-session-menu-toggle"]');
+  await expect(menuToggle).toBeVisible();
+  await menuToggle.click();
+
+  const menu = page.locator('.exam-result-page-heading .exam-session-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-action="exam-fullscreen-toggle"]')).toContainText('เต็มจอ');
+  await expect(menu.locator('[data-action="exam-session-exit"]')).toContainText('กลับไปหน้าข้อสอบ');
+  await menu.locator('[data-action="exam-session-exit"]').click();
+  await expect(page.locator('.quizgen-exam-card').filter({ hasText: 'Result Dropdown' })).toBeVisible();
 });
