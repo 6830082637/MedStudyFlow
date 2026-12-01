@@ -1243,18 +1243,21 @@
       const end = sectionIndex + 1 < starts.length ? starts[sectionIndex + 1].index : source.length;
       const lines = source.slice(start.end, end).split('\n').map((line) => line.trim()).filter((line) => line && line !== '---');
       const item = {
-        type: start.type, question: '', options: [], answer: 0, explanation: '',
+        type: start.type, question: '', options: [], answer: -1, explanation: '',
         answerText: '', acceptedAnswers: [], left: [], right: [], pairs: {}
       };
       let listMode = '';
       let answerMode = false;
+      let optionStyle = '';
+      let mixedOptionStyles = false;
+      let duplicateOptionLabels = false;
       lines.forEach((line) => {
         if (/^LEFT:\s*$/i.test(line)) { listMode = 'left'; answerMode = false; return; }
         if (/^RIGHT:\s*$/i.test(line)) { listMode = 'right'; answerMode = false; return; }
         if (/^ANSWER:\s*$/i.test(line) && item.type === 'MATCHING') { answerMode = true; listMode = ''; return; }
         const pairMatch = line.match(/^(L\d+)\s*=\s*(R\d+)$/i);
         if (answerMode && pairMatch) { item.pairs[pairMatch[1].toUpperCase()] = pairMatch[2].toUpperCase(); return; }
-        const keyed = line.match(/^([A-D]|QUESTION|ANSWER|EXPLANATION|ACCEPTED_ANSWERS|L\d+|R\d+)\s*:\s*(.*)$/i);
+        const keyed = line.match(/^([A-E]|[1-5]|QUESTION|ANSWER|EXPLANATION|ACCEPTED_ANSWERS|L\d+|R\d+)\s*:\s*(.*)$/i);
         if (!keyed) return;
         const key = keyed[1].toUpperCase();
         const value = keyed[2].trim();
@@ -1263,16 +1266,28 @@
         else if (key === 'ACCEPTED_ANSWERS') {
           item.acceptedAnswers = value.split(/[;|]/).map((part) => part.trim()).filter(Boolean);
           listMode = ''; answerMode = false;
-        } else if (item.type === 'MCQ' && /^[A-D]$/.test(key)) {
-          item.options['ABCD'.indexOf(key)] = value;
+        } else if (item.type === 'MCQ' && /^[A-E]$/.test(key)) {
+          if (optionStyle && optionStyle !== 'letter') mixedOptionStyles = true;
+          optionStyle = 'letter';
+          const optionIndex = key.charCodeAt(0) - 65;
+          if (Object.prototype.hasOwnProperty.call(item.options, optionIndex)) duplicateOptionLabels = true;
+          item.options[optionIndex] = value;
+        } else if (item.type === 'MCQ' && /^[1-5]$/.test(key)) {
+          if (optionStyle && optionStyle !== 'number') mixedOptionStyles = true;
+          optionStyle = 'number';
+          const optionIndex = Number(key) - 1;
+          if (Object.prototype.hasOwnProperty.call(item.options, optionIndex)) duplicateOptionLabels = true;
+          item.options[optionIndex] = value;
         } else if (item.type === 'MATCHING' && /^L\d+$/.test(key)) {
           item.left.push({ id: key, text: value });
         } else if (item.type === 'MATCHING' && /^R\d+$/.test(key)) {
           item.right.push({ id: key, text: value });
         } else if (key === 'ANSWER' && item.type !== 'MATCHING') {
           if (item.type === 'MCQ') {
-            const letter = value.toUpperCase().replace(/[^A-D]/g, '');
-            item.answer = 'ABCD'.indexOf(letter);
+            const token = value.toUpperCase();
+            if (/^[A-E]$/.test(token)) item.answer = token.charCodeAt(0) - 65;
+            else if (/^[1-5]$/.test(token)) item.answer = Number(token) - 1;
+            else item.answer = -1;
           } else if (item.type === 'TRUE_FALSE') {
             const normalized = value.toUpperCase();
             if (['TRUE', 'T', '1', 'ถูก', 'จริง'].includes(normalized)) item.answer = 1;
@@ -1286,10 +1301,23 @@
       const number = sectionIndex + 1;
       if (!item.question) errors.push('ข้อ ' + number + ': ไม่พบ QUESTION');
       if (item.type === 'MCQ') {
-        item.options = ['A', 'B', 'C', 'D'].map((letter, index) => item.options[index] || '');
-        if (item.options.some((option) => !option)) errors.push('ข้อ ' + number + ': MCQ ต้องมีตัวเลือก A, B, C และ D ครบ');
-        if (new Set(item.options.map((option) => String(option).normalize('NFKC').trim().toLocaleLowerCase())).size !== 4) errors.push('ข้อ ' + number + ': ตัวเลือก A–D ต้องไม่ซ้ำกัน');
-        if (item.answer < 0 || item.answer > 3) errors.push('ข้อ ' + number + ': ANSWER ของ MCQ ต้องเป็น A, B, C หรือ D');
+        const optionIndexes = Object.keys(item.options).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+        const optionCount = optionIndexes.length ? optionIndexes[optionIndexes.length - 1] + 1 : 0;
+        const expectedCount = Array.from({ length: optionCount }, (_, index) => index);
+        const optionsAreContiguous = optionIndexes.length === optionCount &&
+          optionIndexes.every((index, position) => index === expectedCount[position]);
+        item.options = Array.from({ length: optionCount }, (_, index) => item.options[index] || '');
+        if (mixedOptionStyles) errors.push('ข้อ ' + number + ': กรุณาใช้ตัวระบุตัวเลือกแบบตัวอักษร A–E หรือแบบตัวเลข 1–5 เพียงรูปแบบเดียวต่อข้อ');
+        if (duplicateOptionLabels) errors.push('ข้อ ' + number + ': พบตัวระบุตัวเลือกซ้ำกัน');
+        if (optionCount < 4 || optionCount > 5 || !optionsAreContiguous || item.options.some((option) => !option)) {
+          errors.push('ข้อ ' + number + ': MCQ ต้องมีตัวเลือกต่อเนื่องอย่างน้อย 4 และไม่เกิน 5 ข้อ เช่น A–D, A–E, 1–4 หรือ 1–5');
+        }
+        if (new Set(item.options.map((option) => String(option).normalize('NFKC').trim().toLocaleLowerCase())).size !== optionCount) {
+          errors.push('ข้อ ' + number + ': ตัวเลือก MCQ ต้องไม่ซ้ำกัน');
+        }
+        if (item.answer < 0 || item.answer >= optionCount) {
+          errors.push('ข้อ ' + number + ': ANSWER ของ MCQ ต้องระบุตัวเลือกที่มีอยู่ เช่น B หรือ 2');
+        }
       } else if (item.type === 'TRUE_FALSE') {
         if (![0, 1].includes(item.answer)) errors.push('ข้อ ' + number + ': ANSWER ของ TRUE_FALSE ต้องเป็น TRUE หรือ FALSE');
       } else if (item.type === 'MATCHING') {
@@ -1311,7 +1339,6 @@
     if (errors.length) throw new Error(errors.join('\n'));
     return questions;
   }
-
 
   function renderStudySetBuilder() {
     const draft = studySetDraft;
@@ -1909,7 +1936,7 @@
       if (!meta) return '';
       const lines = ['[' + meta.type + ']', 'QUESTION: ' + String(question.prompt || '')];
       if (meta.type === 'MCQ') {
-        (question.options || []).slice(0, 4).forEach((option, index) => lines.push(String.fromCharCode(65 + index) + ': ' + option));
+        (question.options || []).slice(0, 5).forEach((option, index) => lines.push(String.fromCharCode(65 + index) + ': ' + option));
         lines.push('ANSWER: ' + String.fromCharCode(65 + Number(question.answer || 0)));
       } else if (meta.type === 'TRUE_FALSE') {
         lines.push('ANSWER: ' + (Number(question.answer) === 1 ? 'TRUE' : 'FALSE'));
@@ -1958,7 +1985,7 @@
     const records = examSetDraft.questions.map((question) => {
       let options = [];
       const answer = Number(question.answer || 0);
-      if (question.type === 'MCQ') options = question.options.slice(0, 4);
+      if (question.type === 'MCQ') options = question.options.slice(0, 5);
       if (question.type === 'TRUE_FALSE') options = ['FALSE', 'TRUE'];
       if (question.type === 'MATCHING') options = [JSON.stringify({ left: question.left, right: question.right, pairs: question.pairs })];
       if (question.type === 'SHORT_ANSWER') options = [...new Set([question.answerText, ...(question.acceptedAnswers || [])].filter(Boolean))];
@@ -2121,7 +2148,7 @@
       return '<div class="study-answer-options">' + question.options.map((option, index) =>
         '<label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="' + index + '"' +
         (selected !== null && selected !== undefined && Number(selected) === index ? ' checked' : '') + ' required><span>' +
-        String.fromCharCode(65 + index) + '. ' + escapeHTML(option) + '</span></label>').join('') + '</div>';
+        escapeHTML(option) + '</span></label>').join('') + '</div>';
     }
     if (meta.type === 'TRUE_FALSE') {
       return '<div class="study-answer-options"><label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="1"' +
@@ -2152,7 +2179,7 @@
     if (meta.type === 'MCQ') {
       const index = Number(selected);
       return Number.isInteger(index) && question.options[index] !== undefined
-        ? String.fromCharCode(65 + index) + '. ' + question.options[index] : 'ไม่ได้ตอบ';
+        ? question.options[index] : 'ไม่ได้ตอบ';
     }
     if (meta.type === 'TRUE_FALSE') return Number(selected) === 1 ? 'TRUE / ถูก' : 'FALSE / ผิด';
     if (meta.type === 'MATCHING') {
@@ -2169,7 +2196,7 @@
   function renderExamFeedback(question, result) {
     const meta = getExamQuestionMeta(question);
     let correctText = '';
-    if (meta.type === 'MCQ') correctText = String.fromCharCode(65 + question.answer) + '. ' + question.options[question.answer];
+    if (meta.type === 'MCQ') correctText = question.options[question.answer] || '';
     else if (meta.type === 'TRUE_FALSE') correctText = question.answer === 1 ? 'TRUE / ถูก' : 'FALSE / ผิด';
     else if (meta.type === 'MATCHING') {
       const data = matchingDataForQuestion(question);
@@ -2394,7 +2421,7 @@
       ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' + meta.type.toLowerCase() + '">' +
       escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2>' + questionFlags + '</div>' +
       '<div class="exam-question-divider"></div>' + answerForm + feedback + '</section>' +
-      renderExamAnnotationToolbar(session) + navigation;
+      (session.showAllQuestions ? '' : renderExamAnnotationToolbar(session)) + navigation;
   }
 
 
@@ -2423,9 +2450,9 @@
         '<button type="button" data-action="exam-space-close" aria-label="ปิดกระดาษทด" title="ปิด">×</button></div></header>' +
         '<div class="exam-scratchpad-paper"><canvas id="examScratchpadCanvas" aria-label="พื้นที่วาดเขียนบนกระดาษทด"></canvas></div></aside>'
       : '';
-    return '<section class="exam-annotation-toolbar" role="toolbar" aria-label="เครื่องมือเขียนบนข้อสอบ">' +
+    const toolbarMarkup = '<section class="exam-annotation-toolbar" role="toolbar" aria-label="เครื่องมือเขียนบนข้อสอบ">' +
       '<div class="exam-annotation-tool-group">' +
-      toolButton('transform', 'Transform', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M12 2l-3 3m3-3 3 3M12 22l-3-3m3 3 3-3M2 12l3-3m-3 3 3 3m13-3 3-3m-3 3 3 3"/></svg>') +
+      toolButton('transform', 'Transform', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16M12 4 9 7m3-3 3 3M12 20l-3-3m3 3 3-3M4 12l3-3m-3 3 3 3M20 12l-3-3m3 3-3 3"/></svg>') +
       toolButton('pen', 'Pen', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z"/><path d="m14.8 5.7 3.5 3.5M3 22h18"/></svg>') +
       toolButton('highlighter', 'Highlighter', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 8.8-9a2 2 0 0 1 2.8 0l3.4 3.4a2 2 0 0 1 0 2.8L10 21H4v-6Z"/><path d="m8 11 5 5M3 21h18"/></svg>') +
       toolButton('eraser', 'Eraser', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 13-4 4H9L3 15a2 2 0 0 1 0-2.8L7 4Z"/><path d="m9 6 9 9M14 21h7"/></svg>') +
@@ -2434,9 +2461,17 @@
       '<span class="exam-annotation-color-swatch" style="background:' + color + '"></span></button>' +
       '<button type="button" class="exam-annotation-tool-button exam-annotation-space-button ' + (session.scratchpadOpen ? 'is-active' : '') +
       '" data-action="exam-add-space" aria-pressed="' + Boolean(session.scratchpadOpen) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4zM8 8h8M8 12h8M8 16h5"/></svg><span>Add Space</span></button>' +
-      '</div><input id="examAnnotationColorPicker" class="exam-annotation-color-input" type="color" value="' + color + '" aria-label="เลือกสีปากกาและไฮไลท์"></section>' +
-      '<div id="examAnnotationCanvasHost" class="exam-annotation-canvas-host' + (tool === 'transform' ? '' : ' is-drawing') + '" aria-hidden="true"><canvas id="examAnnotationCanvas"></canvas></div>' +
-      scratchpad;
+      '</div><input id="examAnnotationColorPicker" class="exam-annotation-color-input" type="color" value="' + color + '" aria-label="เลือกสีปากกาและไฮไลท์"></section>';
+    const annotationCanvasMarkup = '<div id="examAnnotationCanvasHost" class="exam-annotation-canvas-host' + (tool === 'transform' ? '' : ' is-drawing') + '" aria-hidden="true"><canvas id="examAnnotationCanvas"></canvas></div>';
+    if (session.scratchpadMaximized && session.scratchpadOpen) {
+      const scratchpadHeader = '<header class="exam-scratchpad-titlebar"';
+      if (scratchpad.includes(scratchpadHeader)) {
+        scratchpad = scratchpad.replace(scratchpadHeader,
+          '<div class="exam-scratchpad-toolbar-dock">' + toolbarMarkup + '</div>' + scratchpadHeader);
+      }
+    }
+    return (session.scratchpadMaximized && session.scratchpadOpen ? '' : toolbarMarkup) +
+      annotationCanvasMarkup + scratchpad;
   }
 
   function drawExamAnnotationStrokes(canvas, strokes) {
