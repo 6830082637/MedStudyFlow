@@ -2454,7 +2454,9 @@
         '<div><button type="button" data-action="exam-space-maximize" aria-label="' + (session.scratchpadMaximized ? 'คืนขนาดกระดาษทด' : 'ขยายกระดาษทดเต็มจอ') +
         '" title="' + (session.scratchpadMaximized ? 'คืนขนาด' : 'เต็มหน้าจอ') + '">' + (session.scratchpadMaximized ? '⤢' : '⛶') + '</button>' +
         '<button type="button" data-action="exam-space-close" aria-label="ปิดกระดาษทด" title="ปิด">×</button></div></header>' +
-        '<div class="exam-scratchpad-paper"><canvas id="examScratchpadCanvas" aria-label="พื้นที่วาดเขียนบนกระดาษทด"></canvas></div></aside>'
+        '<div class="exam-scratchpad-paper">' +
+        (session.scratchpadMaximized ? '<div class="exam-scratchpad-toolbar-dock"></div>' : '') +
+        '<div class="exam-scratchpad-canvas-wrap"><canvas id="examScratchpadCanvas" aria-label="พื้นที่วาดเขียนบนกระดาษทด"></canvas></div></div></aside>'
       : '';
     const toolbarMarkup = '<section class="exam-annotation-toolbar" role="toolbar" aria-label="เครื่องมือเขียนบนข้อสอบ">' +
       '<div class="exam-annotation-tool-group">' +
@@ -2470,10 +2472,10 @@
       '</div><input id="examAnnotationColorPicker" class="exam-annotation-color-input" type="color" value="' + color + '" aria-label="เลือกสีปากกาและไฮไลท์"></section>';
     const annotationCanvasMarkup = '<div id="examAnnotationCanvasHost" class="exam-annotation-canvas-host' + (tool === 'transform' ? '' : ' is-drawing') + '" aria-hidden="true"><canvas id="examAnnotationCanvas"></canvas></div>';
     if (session.scratchpadMaximized && session.scratchpadOpen) {
-      const scratchpadPaper = '<div class="exam-scratchpad-paper">';
-      if (scratchpad.includes(scratchpadPaper)) {
-        scratchpad = scratchpad.replace(scratchpadPaper,
-          '<div class="exam-scratchpad-toolbar-dock">' + toolbarMarkup + '</div>' + scratchpadPaper);
+      const toolbarDockPlaceholder = '<div class="exam-scratchpad-toolbar-dock"></div>';
+      if (scratchpad.includes(toolbarDockPlaceholder)) {
+        scratchpad = scratchpad.replace(toolbarDockPlaceholder,
+          '<div class="exam-scratchpad-toolbar-dock">' + toolbarMarkup + '</div>');
       }
     }
     return (session.scratchpadMaximized && session.scratchpadOpen ? '' : toolbarMarkup) +
