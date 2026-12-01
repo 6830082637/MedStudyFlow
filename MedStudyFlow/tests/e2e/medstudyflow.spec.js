@@ -2081,7 +2081,7 @@ test('QuizGen creation menu and unsaved Flashcard and exam forms survive Cloud S
   const flashcardForm = page.locator('#studySetImportForm');
   await flashcardForm.locator('input[name="title"]').fill('Cloud Refresh Flashcards');
   await flashcardForm.locator('textarea[name="rawText"]').fill(
-    'Fc receptor\\tAntibody-binding receptor\\nPhagocytosis\\tCellular ingestion'
+    'Fc receptor\tAntibody-binding receptor\nPhagocytosis\tCellular ingestion'
   );
   await page.evaluate(() => {
     const snapshot = window.MedStudyFlowBridge.getState();
@@ -2118,7 +2118,7 @@ test('QuizGen creation menu and unsaved Flashcard and exam forms survive Cloud S
     'D: Eosinophil',
     'ANSWER: B',
     'EXPLANATION: Plasma cells produce antibodies.'
-  ].join('\\n');
+  ].join('\n');
   await examForm.locator('input[name="title"]').fill('Cloud Refresh Exam');
   await examForm.locator('textarea[name="rawText"]').fill(examText);
   await page.evaluate(() => {
