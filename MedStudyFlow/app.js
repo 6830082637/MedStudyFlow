@@ -255,6 +255,7 @@
       saved.annotationColor = /^#[0-9a-f]{6}$/i.test(String(saved.annotationColor || '')) ? saved.annotationColor : '#c36b63';
       saved.scratchpadOpen = Boolean(saved.scratchpadOpen);
       saved.scratchpadMaximized = Boolean(saved.scratchpadMaximized);
+      saved.examMenuOpen = false;
       saved.index = Math.max(0, Math.min(total - 1, Number(saved.index) || 0));
       saved.startedAt = Number(saved.startedAt) || Date.now();
       saved.timerId = null;
@@ -293,6 +294,7 @@
       delete snapshot.timerId;
       delete snapshot.questionNavPage;
       delete snapshot.showAllQuestions;
+      delete snapshot.examMenuOpen;
       return snapshot;
     } catch (error) {
       console.warn('Could not read exam draft for Cloud Sync:', error);
@@ -360,6 +362,7 @@
       delete snapshot.timerId;
       delete snapshot.questionNavPage;
       delete snapshot.showAllQuestions;
+      delete snapshot.examMenuOpen;
       snapshot.savedAt = Date.now();
       localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(snapshot));
       notifyExamDraftCloudChange();
@@ -424,6 +427,7 @@
   }
   function render() {
     document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
+    document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
     const container = $('#pageContent');
     const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
     const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
@@ -1240,18 +1244,21 @@
       const end = sectionIndex + 1 < starts.length ? starts[sectionIndex + 1].index : source.length;
       const lines = source.slice(start.end, end).split('\n').map((line) => line.trim()).filter((line) => line && line !== '---');
       const item = {
-        type: start.type, question: '', options: [], answer: 0, explanation: '',
+        type: start.type, question: '', options: [], answer: -1, explanation: '',
         answerText: '', acceptedAnswers: [], left: [], right: [], pairs: {}
       };
       let listMode = '';
       let answerMode = false;
+      let optionStyle = '';
+      let mixedOptionStyles = false;
+      let duplicateOptionLabels = false;
       lines.forEach((line) => {
         if (/^LEFT:\s*$/i.test(line)) { listMode = 'left'; answerMode = false; return; }
         if (/^RIGHT:\s*$/i.test(line)) { listMode = 'right'; answerMode = false; return; }
         if (/^ANSWER:\s*$/i.test(line) && item.type === 'MATCHING') { answerMode = true; listMode = ''; return; }
         const pairMatch = line.match(/^(L\d+)\s*=\s*(R\d+)$/i);
         if (answerMode && pairMatch) { item.pairs[pairMatch[1].toUpperCase()] = pairMatch[2].toUpperCase(); return; }
-        const keyed = line.match(/^([A-D]|QUESTION|ANSWER|EXPLANATION|ACCEPTED_ANSWERS|L\d+|R\d+)\s*:\s*(.*)$/i);
+        const keyed = line.match(/^([A-E]|[1-5]|QUESTION|ANSWER|EXPLANATION|ACCEPTED_ANSWERS|L\d+|R\d+)\s*:\s*(.*)$/i);
         if (!keyed) return;
         const key = keyed[1].toUpperCase();
         const value = keyed[2].trim();
@@ -1260,16 +1267,28 @@
         else if (key === 'ACCEPTED_ANSWERS') {
           item.acceptedAnswers = value.split(/[;|]/).map((part) => part.trim()).filter(Boolean);
           listMode = ''; answerMode = false;
-        } else if (item.type === 'MCQ' && /^[A-D]$/.test(key)) {
-          item.options['ABCD'.indexOf(key)] = value;
+        } else if (item.type === 'MCQ' && /^[A-E]$/.test(key)) {
+          if (optionStyle && optionStyle !== 'letter') mixedOptionStyles = true;
+          optionStyle = 'letter';
+          const optionIndex = key.charCodeAt(0) - 65;
+          if (Object.prototype.hasOwnProperty.call(item.options, optionIndex)) duplicateOptionLabels = true;
+          item.options[optionIndex] = value;
+        } else if (item.type === 'MCQ' && /^[1-5]$/.test(key)) {
+          if (optionStyle && optionStyle !== 'number') mixedOptionStyles = true;
+          optionStyle = 'number';
+          const optionIndex = Number(key) - 1;
+          if (Object.prototype.hasOwnProperty.call(item.options, optionIndex)) duplicateOptionLabels = true;
+          item.options[optionIndex] = value;
         } else if (item.type === 'MATCHING' && /^L\d+$/.test(key)) {
           item.left.push({ id: key, text: value });
         } else if (item.type === 'MATCHING' && /^R\d+$/.test(key)) {
           item.right.push({ id: key, text: value });
         } else if (key === 'ANSWER' && item.type !== 'MATCHING') {
           if (item.type === 'MCQ') {
-            const letter = value.toUpperCase().replace(/[^A-D]/g, '');
-            item.answer = 'ABCD'.indexOf(letter);
+            const token = value.toUpperCase();
+            if (/^[A-E]$/.test(token)) item.answer = token.charCodeAt(0) - 65;
+            else if (/^[1-5]$/.test(token)) item.answer = Number(token) - 1;
+            else item.answer = -1;
           } else if (item.type === 'TRUE_FALSE') {
             const normalized = value.toUpperCase();
             if (['TRUE', 'T', '1', 'ถูก', 'จริง'].includes(normalized)) item.answer = 1;
@@ -1283,10 +1302,23 @@
       const number = sectionIndex + 1;
       if (!item.question) errors.push('ข้อ ' + number + ': ไม่พบ QUESTION');
       if (item.type === 'MCQ') {
-        item.options = ['A', 'B', 'C', 'D'].map((letter, index) => item.options[index] || '');
-        if (item.options.some((option) => !option)) errors.push('ข้อ ' + number + ': MCQ ต้องมีตัวเลือก A, B, C และ D ครบ');
-        if (new Set(item.options.map((option) => String(option).normalize('NFKC').trim().toLocaleLowerCase())).size !== 4) errors.push('ข้อ ' + number + ': ตัวเลือก A–D ต้องไม่ซ้ำกัน');
-        if (item.answer < 0 || item.answer > 3) errors.push('ข้อ ' + number + ': ANSWER ของ MCQ ต้องเป็น A, B, C หรือ D');
+        const optionIndexes = Object.keys(item.options).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+        const optionCount = optionIndexes.length ? optionIndexes[optionIndexes.length - 1] + 1 : 0;
+        const expectedCount = Array.from({ length: optionCount }, (_, index) => index);
+        const optionsAreContiguous = optionIndexes.length === optionCount &&
+          optionIndexes.every((index, position) => index === expectedCount[position]);
+        item.options = Array.from({ length: optionCount }, (_, index) => item.options[index] || '');
+        if (mixedOptionStyles) errors.push('ข้อ ' + number + ': กรุณาใช้ตัวระบุตัวเลือกแบบตัวอักษร A–E หรือแบบตัวเลข 1–5 เพียงรูปแบบเดียวต่อข้อ');
+        if (duplicateOptionLabels) errors.push('ข้อ ' + number + ': พบตัวระบุตัวเลือกซ้ำกัน');
+        if (optionCount < 4 || optionCount > 5 || !optionsAreContiguous || item.options.some((option) => !option)) {
+          errors.push('ข้อ ' + number + ': MCQ ต้องมีตัวเลือกต่อเนื่องอย่างน้อย 4 และไม่เกิน 5 ข้อ เช่น A–D, A–E, 1–4 หรือ 1–5');
+        }
+        if (new Set(item.options.map((option) => String(option).normalize('NFKC').trim().toLocaleLowerCase())).size !== optionCount) {
+          errors.push('ข้อ ' + number + ': ตัวเลือก MCQ ต้องไม่ซ้ำกัน');
+        }
+        if (item.answer < 0 || item.answer >= optionCount) {
+          errors.push('ข้อ ' + number + ': ANSWER ของ MCQ ต้องระบุตัวเลือกที่มีอยู่ เช่น B หรือ 2');
+        }
       } else if (item.type === 'TRUE_FALSE') {
         if (![0, 1].includes(item.answer)) errors.push('ข้อ ' + number + ': ANSWER ของ TRUE_FALSE ต้องเป็น TRUE หรือ FALSE');
       } else if (item.type === 'MATCHING') {
@@ -1308,7 +1340,6 @@
     if (errors.length) throw new Error(errors.join('\n'));
     return questions;
   }
-
 
   function renderStudySetBuilder() {
     const draft = studySetDraft;
@@ -1906,7 +1937,7 @@
       if (!meta) return '';
       const lines = ['[' + meta.type + ']', 'QUESTION: ' + String(question.prompt || '')];
       if (meta.type === 'MCQ') {
-        (question.options || []).slice(0, 4).forEach((option, index) => lines.push(String.fromCharCode(65 + index) + ': ' + option));
+        (question.options || []).slice(0, 5).forEach((option, index) => lines.push(String.fromCharCode(65 + index) + ': ' + option));
         lines.push('ANSWER: ' + String.fromCharCode(65 + Number(question.answer || 0)));
       } else if (meta.type === 'TRUE_FALSE') {
         lines.push('ANSWER: ' + (Number(question.answer) === 1 ? 'TRUE' : 'FALSE'));
@@ -1955,7 +1986,7 @@
     const records = examSetDraft.questions.map((question) => {
       let options = [];
       const answer = Number(question.answer || 0);
-      if (question.type === 'MCQ') options = question.options.slice(0, 4);
+      if (question.type === 'MCQ') options = question.options.slice(0, 5);
       if (question.type === 'TRUE_FALSE') options = ['FALSE', 'TRUE'];
       if (question.type === 'MATCHING') options = [JSON.stringify({ left: question.left, right: question.right, pairs: question.pairs })];
       if (question.type === 'SHORT_ANSWER') options = [...new Set([question.answerText, ...(question.acceptedAnswers || [])].filter(Boolean))];
@@ -1982,10 +2013,11 @@
   }
 
   function formatExamTime(seconds) {
-    const safe = Math.max(0, Number(seconds) || 0);
-    const minutes = Math.floor(safe / 60);
+    const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+    const hours = Math.floor(safe / 3600);
+    const minutes = Math.floor((safe % 3600) / 60);
     const remainder = safe % 60;
-    return String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
+    return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(remainder).padStart(2, '0');
   }
 
   function formatExamElapsed(seconds) {
@@ -2035,7 +2067,7 @@
     const startIndex = requestedQuestionIndex >= 0 ? requestedQuestionIndex : 0;
     activeExamSession = {
       setId: set.id, title: set.title, subjectId: set.subjectId,
-      questions: orderedQuestions, index: startIndex, questionNavPage: Math.floor(startIndex / 15), showAllQuestions: false,
+      questions: orderedQuestions, index: startIndex, questionNavPage: Math.floor(startIndex / 10), showAllQuestions: false,
       startedAt: Date.now(), finishedAt: null, elapsedSeconds: 0, reviewVisible: false,
       answers: Array(set.questions.length).fill(null),
       answerStatus: Array(set.questions.length).fill(false),
@@ -2046,7 +2078,8 @@
       remainingSeconds: isTimed ? minutes * 60 : null,
       timerId: null,
       annotationsByQuestion: {}, scratchpadStrokes: [], annotationTool: 'transform',
-      annotationColor: '#c36b63', scratchpadOpen: false, scratchpadMaximized: false, scratchpadRect: null
+      annotationColor: '#c36b63', scratchpadOpen: false, scratchpadMaximized: false, scratchpadRect: null,
+      examMenuOpen: false
     };
     activeStudySession = null;
     activeQuiz = null;
@@ -2116,7 +2149,7 @@
       return '<div class="study-answer-options">' + question.options.map((option, index) =>
         '<label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="' + index + '"' +
         (selected !== null && selected !== undefined && Number(selected) === index ? ' checked' : '') + ' required><span>' +
-        String.fromCharCode(65 + index) + '. ' + escapeHTML(option) + '</span></label>').join('') + '</div>';
+        escapeHTML(option) + '</span></label>').join('') + '</div>';
     }
     if (meta.type === 'TRUE_FALSE') {
       return '<div class="study-answer-options"><label class="study-answer-option"><input type="radio" name="' + escapeHTML(answerName) + '" value="1"' +
@@ -2147,7 +2180,7 @@
     if (meta.type === 'MCQ') {
       const index = Number(selected);
       return Number.isInteger(index) && question.options[index] !== undefined
-        ? String.fromCharCode(65 + index) + '. ' + question.options[index] : 'ไม่ได้ตอบ';
+        ? question.options[index] : 'ไม่ได้ตอบ';
     }
     if (meta.type === 'TRUE_FALSE') return Number(selected) === 1 ? 'TRUE / ถูก' : 'FALSE / ผิด';
     if (meta.type === 'MATCHING') {
@@ -2164,7 +2197,7 @@
   function renderExamFeedback(question, result) {
     const meta = getExamQuestionMeta(question);
     let correctText = '';
-    if (meta.type === 'MCQ') correctText = String.fromCharCode(65 + question.answer) + '. ' + question.options[question.answer];
+    if (meta.type === 'MCQ') correctText = question.options[question.answer] || '';
     else if (meta.type === 'TRUE_FALSE') correctText = question.answer === 1 ? 'TRUE / ถูก' : 'FALSE / ผิด';
     else if (meta.type === 'MATCHING') {
       const data = matchingDataForQuestion(question);
@@ -2291,8 +2324,8 @@
       : '';
     const reviewButton = '<button class="btn btn-outline" data-action="exam-session-review-toggle">' +
       (session.reviewVisible ? 'ซ่อนเฉลยและคำตอบ' : 'ดูเฉลยและตรวจสอบคำตอบ') + '</button>';
-    return '<div class="page-heading"><div><div class="eyebrow">EXAM RESULT</div><h1>ผลการทำข้อสอบ</h1><p class="muted">' +
-      escapeHTML(session.title) + '</p></div><button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button></div>' +
+    return '<div class="page-heading exam-result-page-heading"><div><div class="eyebrow">EXAM RESULT</div><h1>ผลการทำข้อสอบ</h1><p class="muted">' +
+      escapeHTML(session.title) + '</p></div>' + renderExamSessionActionMenu(session, { resultPage: true }) + '</div>' +
       '<section class="panel study-result-panel"><div class="study-result-ring"><strong>' +
       result.percent + '%</strong><span>คะแนน</span></div><div><h2>' + result.score + ' จาก ' + result.total + ' ข้อ</h2>' +
       '<p>' + (isTimed ? escapeHTML(finishText) : 'ระบบบันทึกผลไว้ในประวัติและ Learning Analytics แล้ว') + '</p></div></section>' +
@@ -2303,8 +2336,7 @@
       '<div class="exam-result-stat is-unanswered"><span>ไม่ตอบ</span><b>' + unansweredCount + ' ข้อ</b></div>' +
       '</section>' +
       '<div class="exam-result-actions">' + reviewButton +
-      '<button class="btn btn-primary" data-action="exam-session-restart">ทำชุดนี้อีกครั้ง</button>' +
-      '<button class="btn btn-outline" data-action="exam-session-exit">กลับไปหน้าข้อสอบ</button></div>' +
+      '<button class="btn btn-primary" data-action="exam-session-restart">ทำชุดนี้อีกครั้ง</button></div>' +
       review;
   }
 
@@ -2343,6 +2375,16 @@
       answerForm + feedback + completion + '</section>';
   }
 
+  function renderExamSessionActionMenu(session, { resultPage = false } = {}) {
+    const returnLabel = resultPage ? 'กลับไปหน้าข้อสอบ' : 'ออกจากข้อสอบ';
+    return '<div class="exam-session-actions"><button type="button" class="exam-session-menu-toggle" data-action="exam-session-menu-toggle" aria-label="เมนูข้อสอบ" aria-expanded="' +
+      Boolean(session.examMenuOpen) + '" aria-haspopup="true" title="เมนูข้อสอบ">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 9.5h9.2L12 15.3z" fill="#1f3042"/></svg></button>' +
+      (session.examMenuOpen ? '<div id="examSessionMenu" class="exam-session-menu" role="menu"><button type="button" role="menuitem" data-action="exam-fullscreen-toggle">' +
+        (document.fullscreenElement ? 'ย่อหน้าจอ' : 'เต็มจอ') + '</button><button type="button" role="menuitem" data-action="exam-session-exit">' +
+        returnLabel + '</button></div>' : '') + '</div>';
+  }
+
   function renderExamSession() {
     const session = activeExamSession;
     if (!session) return '';
@@ -2362,9 +2404,9 @@
         examAnswerForm(question, prefix, session.answers[session.index]) +
         (!isTimed ? '<button class="btn btn-primary" type="submit">ตรวจคำตอบ</button>' : '') + '</form>'
       : '';
-    const headerActions = isTimed
+    const headerActions = (isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
-      : '';
+      : '') + renderExamSessionActionMenu(session);
     const questionBookmark = getQuestionBookmark(question.id);
     const questionFlags = '<div class="exam-question-flags">' +
       '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' + (questionBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.isBookmarked) + '">' +
@@ -2378,19 +2420,14 @@
         : '<button type="button" class="btn btn-primary" data-action="exam-session-submit">' + (isTimed ? 'ส่งข้อสอบและดูคะแนน →' : 'จบการทำข้อสอบและดูคะแนน →') + '</button>') +
       '</div>';
     return '<div class="page-heading exam-page-heading"><div><div class="eyebrow">' + (isTimed ? 'TIMED EXAM' : 'PRACTICE EXAM') +
-      ' · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">' +
-      (isTimed ? 'ทำทีละข้อและย้อนกลับมาแก้คำตอบได้ ระบบจะยังไม่เปิดเฉลยจนกว่าจะส่งข้อสอบหรือหมดเวลา' :
-        'ทำทีละข้อ สามารถย้อนกลับหรือข้ามข้อได้ และดูเฉลยได้ทันทีหลังตรวจคำตอบ') +
-      '</p></div><div class="exam-header-actions">' + headerActions +
-      '<button class="btn btn-outline btn-small" data-action="exam-fullscreen-toggle">⛶ เต็มจอ</button>' +
-      '<button class="btn btn-outline btn-small" data-action="exam-session-exit">ออกจากข้อสอบ</button></div></div>' +
-      (isTimed ? '<div class="exam-timed-notice">คำตอบจะถูกเก็บไว้เมื่อเลือกหรือพิมพ์ และสามารถกลับมาแก้ไขได้ก่อนส่งข้อสอบ</div>' : '') +
+      ' · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</div><h1>' + escapeHTML(session.title) + '</h1></div>' +
+      '<div class="exam-header-actions">' + headerActions + '</div></div>' +
       renderExamProgress(session) +
       '<section class="panel exam-single-question exam-question-combined"><div class="exam-question-combined-top"><div class="exam-single-question-top"><span>ข้อ ' + (session.index + 1) +
       ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' + meta.type.toLowerCase() + '">' +
       escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2>' + questionFlags + '</div>' +
       '<div class="exam-question-divider"></div>' + answerForm + feedback + '</section>' +
-      renderExamAnnotationToolbar(session) + navigation;
+      (session.showAllQuestions ? '' : renderExamAnnotationToolbar(session)) + navigation;
   }
 
 
@@ -2399,8 +2436,8 @@
     const color = /^#[0-9a-f]{6}$/i.test(String(session.annotationColor || '')) ? session.annotationColor : '#c36b63';
     const toolButton = (name, label, icon) =>
       '<button type="button" class="exam-annotation-tool-button ' + (tool === name ? 'is-active' : '') +
-      '" data-action="exam-annotation-tool" data-tool="' + name + '" aria-pressed="' + (tool === name) + '">' +
-      icon + '<span>' + label + '</span></button>';
+      '" data-action="exam-annotation-tool" data-tool="' + name + '" aria-label="' + label + '" title="' + label + '" aria-pressed="' + (tool === name) + '">' +
+      icon + '</button>';
     const scratchpadRect = session.scratchpadRect || {
       left: Math.max(12, Math.min(Math.round(window.innerWidth * .25), window.innerWidth - Math.max(280, Math.round(window.innerWidth * .5)) - 12)),
       top: Math.max(12, Math.min(Math.round(window.innerHeight * .24), window.innerHeight - Math.max(210, Math.round(window.innerHeight * .46)) - 12)),
@@ -2410,29 +2447,39 @@
     const scratchpadStyle = 'left:' + Math.round(Number(scratchpadRect.left) || 12) + 'px;top:' +
       Math.round(Number(scratchpadRect.top) || 12) + 'px;width:' + Math.max(280, Math.round(Number(scratchpadRect.width) || 320)) +
       'px;height:' + Math.max(210, Math.round(Number(scratchpadRect.height) || 260)) + 'px;';
-    const scratchpad = session.scratchpadOpen
+    let scratchpad = session.scratchpadOpen
       ? '<aside id="examScratchpadPanel" class="exam-scratchpad-panel' + (session.scratchpadMaximized ? ' is-maximized' : '') +
         '" style="' + (session.scratchpadMaximized ? '' : scratchpadStyle) + '" aria-label="กระดาษทด">' +
         '<header class="exam-scratchpad-titlebar" data-scratchpad-drag-handle><span><b>กระดาษทด</b><small>พื้นที่เขียนอิสระ</small></span>' +
         '<div><button type="button" data-action="exam-space-maximize" aria-label="' + (session.scratchpadMaximized ? 'คืนขนาดกระดาษทด' : 'ขยายกระดาษทดเต็มจอ') +
         '" title="' + (session.scratchpadMaximized ? 'คืนขนาด' : 'เต็มหน้าจอ') + '">' + (session.scratchpadMaximized ? '⤢' : '⛶') + '</button>' +
         '<button type="button" data-action="exam-space-close" aria-label="ปิดกระดาษทด" title="ปิด">×</button></div></header>' +
-        '<div class="exam-scratchpad-paper"><canvas id="examScratchpadCanvas" aria-label="พื้นที่วาดเขียนบนกระดาษทด"></canvas></div></aside>'
+        '<div class="exam-scratchpad-paper">' +
+        (session.scratchpadMaximized ? '<div class="exam-scratchpad-toolbar-dock"></div>' : '') +
+        '<div class="exam-scratchpad-canvas-wrap"><canvas id="examScratchpadCanvas" aria-label="พื้นที่วาดเขียนบนกระดาษทด"></canvas></div></div></aside>'
       : '';
-    return '<section class="exam-annotation-toolbar" role="toolbar" aria-label="เครื่องมือเขียนบนข้อสอบ">' +
+    const toolbarMarkup = '<section class="exam-annotation-toolbar" role="toolbar" aria-label="เครื่องมือเขียนบนข้อสอบ">' +
       '<div class="exam-annotation-tool-group">' +
-      toolButton('transform', 'Transform', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M12 2l-3 3m3-3 3 3M12 22l-3-3m3 3 3-3M2 12l3-3m-3 3 3 3m13-3 3-3m-3 3 3 3"/></svg>') +
+      toolButton('transform', 'Transform', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16M12 4 9 7m3-3 3 3M12 20l-3-3m3 3 3-3M4 12l3-3m-3 3 3 3M20 12l-3-3m3 3-3 3"/></svg>') +
       toolButton('pen', 'Pen', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z"/><path d="m14.8 5.7 3.5 3.5M3 22h18"/></svg>') +
       toolButton('highlighter', 'Highlighter', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 8.8-9a2 2 0 0 1 2.8 0l3.4 3.4a2 2 0 0 1 0 2.8L10 21H4v-6Z"/><path d="m8 11 5 5M3 21h18"/></svg>') +
       toolButton('eraser', 'Eraser', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 13-4 4H9L3 15a2 2 0 0 1 0-2.8L7 4Z"/><path d="m9 6 9 9M14 21h7"/></svg>') +
       '</div><div class="exam-annotation-tool-divider"></div><div class="exam-annotation-tool-group">' +
-      '<button type="button" class="exam-annotation-tool-button exam-annotation-color-button" data-action="exam-annotation-color-open" aria-label="เลือกสีปากกาและไฮไลท์">' +
-      '<span class="exam-annotation-color-swatch" style="background:' + color + '"></span><span>เลือกสี</span></button>' +
+      '<button type="button" class="exam-annotation-tool-button exam-annotation-color-button" data-action="exam-annotation-color-open" aria-label="เลือกสีปากกาและไฮไลท์" title="เลือกสี">' +
+      '<span class="exam-annotation-color-swatch" style="background:' + color + '"></span></button>' +
       '<button type="button" class="exam-annotation-tool-button exam-annotation-space-button ' + (session.scratchpadOpen ? 'is-active' : '') +
       '" data-action="exam-add-space" aria-pressed="' + Boolean(session.scratchpadOpen) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4zM8 8h8M8 12h8M8 16h5"/></svg><span>Add Space</span></button>' +
-      '</div><input id="examAnnotationColorPicker" class="exam-annotation-color-input" type="color" value="' + color + '" aria-label="เลือกสีปากกาและไฮไลท์"></section>' +
-      '<div id="examAnnotationCanvasHost" class="exam-annotation-canvas-host' + (tool === 'transform' ? '' : ' is-drawing') + '" aria-hidden="true"><canvas id="examAnnotationCanvas"></canvas></div>' +
-      scratchpad;
+      '</div><input id="examAnnotationColorPicker" class="exam-annotation-color-input" type="color" value="' + color + '" aria-label="เลือกสีปากกาและไฮไลท์"></section>';
+    const annotationCanvasMarkup = '<div id="examAnnotationCanvasHost" class="exam-annotation-canvas-host' + (tool === 'transform' ? '' : ' is-drawing') + '" aria-hidden="true"><canvas id="examAnnotationCanvas"></canvas></div>';
+    if (session.scratchpadMaximized && session.scratchpadOpen) {
+      const toolbarDockPlaceholder = '<div class="exam-scratchpad-toolbar-dock"></div>';
+      if (scratchpad.includes(toolbarDockPlaceholder)) {
+        scratchpad = scratchpad.replace(toolbarDockPlaceholder,
+          '<div class="exam-scratchpad-toolbar-dock">' + toolbarMarkup + '</div>');
+      }
+    }
+    return (session.scratchpadMaximized && session.scratchpadOpen ? '' : toolbarMarkup) +
+      annotationCanvasMarkup + scratchpad;
   }
 
   function drawExamAnnotationStrokes(canvas, strokes) {
@@ -2745,7 +2792,7 @@
     const total = session.questions.length;
     const answeredCount = session.answerStatus.filter(Boolean).length;
     const percent = total ? Math.round(answeredCount / total * 100) : 0;
-    const pageSize = 15;
+    const pageSize = 10;
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const requestedPage = Number(session.questionNavPage);
     const initialPage = Number.isInteger(requestedPage) ? requestedPage : Math.floor(session.index / pageSize);
@@ -2786,11 +2833,11 @@
         '<span><i class="legend-answered"></i> ตอบแล้ว</span><span><i class="legend-review"></i> ต้องทบทวน</span><span><i class="legend-empty"></i> ยังไม่ได้ตอบ</span></div>' +
         '</section></div>'
       : '';
-    return '<section class="exam-navigation-panel"><div class="exam-progress-head"><span>ความคืบหน้าการทำข้อสอบ</span>' +
+    return '<section class="exam-navigation-panel"><div class="exam-progress-head">' +
       '<b id="examAnsweredCount">' + answeredCount + ' / ' + total + ' ข้อที่ตอบแล้ว</b></div>' +
       '<div class="exam-progress-track" role="progressbar" aria-label="ความคืบหน้าการตอบข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '">' +
       '<span id="examProgressFill" style="width:' + percent + '%"></span></div>' +
-      '<div class="exam-progress-meta"><span>กำลังทำข้อ ' + (session.index + 1) + ' จาก ' + total + ' ข้อ</span><b id="examProgressPercent">' + percent + '%</b></div>' +
+      '<div class="exam-progress-percent"><b id="examProgressPercent">' + percent + '%</b></div>' +
       '<div class="exam-question-number-row">' +
       '<button type="button" class="exam-question-page-button" data-action="exam-question-page-prev" aria-label="ชุดก่อนหน้า"' + (page === 0 ? ' disabled' : '') + '>‹</button>' +
       '<div class="exam-question-grid">' + buttons + '</div>' +
@@ -3353,6 +3400,11 @@
     }
     const goButton = event.target.closest('[data-go]');
     if (goButton) { goTo(goButton.dataset.go); return; }
+    if (activeExamSession?.examMenuOpen && !event.target.closest('.exam-session-actions')) {
+      activeExamSession.examMenuOpen = false;
+      $('#examSessionMenu')?.remove();
+      $('[data-action="exam-session-menu-toggle"]')?.setAttribute('aria-expanded', 'false');
+    }
     const actionButton = event.target.closest('[data-action]');
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
@@ -3384,15 +3436,20 @@
         render();
       }
     } else if (action === 'exam-space-maximize') {
-      if (activeExamSession?.scratchpadOpen) {
-        activeExamSession.scratchpadMaximized = !activeExamSession.scratchpadMaximized;
-        persistExamDraft(activeExamSession);
+      const session = activeExamSession;
+      if (session?.scratchpadOpen && !session.finished) {
+        session.scratchpadMaximized = !session.scratchpadMaximized;
+        document.body.classList.toggle('exam-scratchpad-maximized', session.scratchpadMaximized);
+        const panel = $('#examScratchpadPanel');
+        panel?.classList.toggle('is-maximized', session.scratchpadMaximized);
+        persistExamDraft(session);
         render();
       }
     } else if (action === 'exam-space-close') {
       if (activeExamSession) {
         activeExamSession.scratchpadOpen = false;
         activeExamSession.scratchpadMaximized = false;
+        document.body.classList.remove('exam-scratchpad-maximized');
         persistExamDraft(activeExamSession);
         render();
       }
@@ -3497,8 +3554,17 @@
       quizGenCreateType = ''; render();
     } else if (action === 'quizgen-filter') {
       quizGenFilter = actionButton.dataset.filter || 'all'; render();
+    } else if (action === 'exam-session-menu-toggle') {
+      if (activeExamSession && !activeExamSession.reviewOnly) {
+        activeExamSession.examMenuOpen = !activeExamSession.examMenuOpen;
+        render();
+      }
     } else if (action === 'exam-fullscreen-toggle') {
       toggleExamFullscreen();
+      if (activeExamSession) {
+        activeExamSession.examMenuOpen = false;
+        render();
+      }
     } else if (action === 'quizgen-card-menu') {
       const kind = actionButton.dataset.kind || '';
       quizGenCardMenu = quizGenCardMenu?.id === id && quizGenCardMenu?.kind === kind ? null : { id, kind };
@@ -3660,6 +3726,7 @@
         saveState(); render(); toast('ลบชุดข้อสอบแล้ว');
       }
     } else if (action === 'exam-session-exit') {
+      if (activeExamSession) activeExamSession.examMenuOpen = false;
       if (activeExamSession?.reviewOnly) {
         if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
         clearExamTimer();
@@ -3697,8 +3764,8 @@
       const session = activeExamSession;
       if (session && !session.finished) {
         captureCurrentExamQuestionDraft();
-        const pageCount = Math.max(1, Math.ceil(session.questions.length / 15));
-        const currentPage = Number.isInteger(Number(session.questionNavPage)) ? Number(session.questionNavPage) : Math.floor(session.index / 15);
+        const pageCount = Math.max(1, Math.ceil(session.questions.length / 10));
+        const currentPage = Number.isInteger(Number(session.questionNavPage)) ? Number(session.questionNavPage) : Math.floor(session.index / 10);
         const targetPage = action === 'exam-question-page-prev' ? currentPage - 1 : currentPage + 1;
         if (targetPage >= 0 && targetPage < pageCount) {
           session.questionNavPage = targetPage;
@@ -3715,7 +3782,7 @@
           : action === 'exam-question-next' ? session.index + 1 : Number(actionButton.dataset.index);
         if (Number.isInteger(targetIndex) && targetIndex >= 0 && targetIndex < session.questions.length) {
           session.index = targetIndex;
-          session.questionNavPage = Math.floor(targetIndex / 15);
+          session.questionNavPage = Math.floor(targetIndex / 10);
           session.showAllQuestions = false;
           persistExamDraft(session);
           render();
@@ -3740,7 +3807,7 @@
       if (activeExamSession) {
         captureCurrentExamQuestionDraft();
         activeExamSession.index = Math.min(activeExamSession.index + 1, activeExamSession.questions.length - 1);
-        activeExamSession.questionNavPage = Math.floor(activeExamSession.index / 15);
+        activeExamSession.questionNavPage = Math.floor(activeExamSession.index / 10);
         activeExamSession.showAllQuestions = false;
         persistExamDraft(activeExamSession);
         render();
