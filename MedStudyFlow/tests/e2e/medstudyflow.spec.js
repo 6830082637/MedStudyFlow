@@ -19,7 +19,7 @@ async function preparePage(page) {
         '};',
         'window.MathJax.typesetClear = () => {};',
         "window.dispatchEvent(new Event('medstudyflow-mathjax-ready')); "
-      ].join('\\n')
+      ].join('\n')
     })
   );
   await page.addInitScript(() => {
