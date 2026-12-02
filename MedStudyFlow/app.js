@@ -1245,7 +1245,7 @@
       '<label>วางคู่คำถาม–คำตอบ<textarea name="rawText" id="studySetRawText" rows="5" placeholder="Fc receptor&#9;ตัวรับบนผิวเซลล์ที่จับกับส่วน Fc ของแอนติบอดี&#10;Phagocytosis&#9;กระบวนการที่เซลล์กลืนกินอนุภาค">' + escapeHTML(draft?.rawText || '') + '</textarea></label>' +
       '<div class="study-import-controls"><label>ตัวคั่นระหว่างคำถามกับคำตอบ<select name="delimiter"><option value="auto" ' + (!draft || draft.delimiter === 'auto' ? 'selected' : '') + '>ตรวจหาอัตโนมัติ</option><option value="tab" ' + (draft?.delimiter === 'tab' ? 'selected' : '') + '>Tab (แนะนำสำหรับ Excel)</option><option value="comma" ' + (draft?.delimiter === 'comma' ? 'selected' : '') + '>จุลภาค (,)</option><option value="pipe" ' + (draft?.delimiter === 'pipe' ? 'selected' : '') + '>|</option><option value="dash" ' + (draft?.delimiter === 'dash' ? 'selected' : '') + '>ขีดกลาง ( - )</option></select></label>' +
       '<button type="button" class="btn btn-outline" data-action="study-set-manual">＋ กรอกเอง</button><button type="submit" class="btn btn-primary">แสดงตัวอย่างบัตร →</button></div>' +
-      '<p class="study-import-hint">รองรับ Unicode, อักษรกรีก (α, β, μ), สัญลักษณ์พิเศษ และ LaTeX: $...$ หรือ \\( ... \\) · สมการหลายบรรทัดใช้ $...$ หรือ \\[ ... \\] · สูตรที่มี comma หรือ | แนะนำให้ใช้ Tab เป็นตัวคั่น</p></form>' +
+      '<p class="study-import-hint">รองรับ Unicode, อักษรกรีก (α, β, μ), สัญลักษณ์พิเศษ และ LaTeX: $...$ หรือ \\( ... \\) · สมการหลายบรรทัดใช้ $$...$$ หรือ \\[ ... \\] · สูตรที่มี comma หรือ | แนะนำให้ใช้ Tab เป็นตัวคั่น</p></form>' +
       renderStudySetDraft() + '</section>';
   }
 
