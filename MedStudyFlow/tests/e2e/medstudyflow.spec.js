@@ -2255,7 +2255,7 @@ test('QuizGen preserves special characters, Unicode, and multiline LaTeX formula
   await examSet.locator('[data-action="exam-set-continue"]').click();
   await page.locator('[data-action="exam-launch-practice"]').click();
   await expect(page.locator('.exam-question-combined-top h2')).toContainText('C_1V_1');
-  await expect(page.locator('.study-answer-option')).toContainText('$C_2V_2$');
+  await expect(page.locator('.study-answer-option').filter({ hasText: '$C_2V_2$' })).toBeVisible();
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
   await expect(page.locator('.study-answer-feedback')).toContainText('$C_2V_2$');
