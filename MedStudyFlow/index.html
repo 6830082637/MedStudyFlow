@@ -8,6 +8,26 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
+  <script>
+    window.MathJax = {
+      startup: {
+        typeset: false,
+        ready() {
+          MathJax.startup.defaultReady();
+          window.dispatchEvent(new Event('medstudyflow-mathjax-ready'));
+        }
+      },
+      loader: { load: ['[tex]/ams', '[tex]/mhchem'] },
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        packages: { '[+]': ['ams', 'mhchem'] }
+      },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
   <title>MedStudyFlow | Your Study Companion</title>
 </head>
 <body>
@@ -54,6 +74,7 @@
   <script src="spaced-repetition.js"></script>
   <script src="analytics-core.js"></script>
   <script src="study-planner-core.js"></script>
+  <script src="quizgen-text.js"></script>
   <script src="app.js"></script>
   <script src="sync-core.js"></script>
   <script src="cloud.js"></script>
