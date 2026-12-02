@@ -116,7 +116,7 @@ test('Exam import preserves Unicode answer text and accepted answers without spl
   ].join('\n');
   const [question] = QuizGenText.parseExamImport(raw);
   assert.equal(question.answerText, 'IgA (α-chain)');
-  assert.deepEqual(question.acceptedAnswers, ['Immunoglobulin A', 'IgA | mucosal antibody']);
+  assert.deepEqual(question.acceptedAnswers, ['IgA (α-chain)', 'Immunoglobulin A', 'IgA | mucosal antibody']);
 });
 
 test('Exam import still supports matching questions and preserves special characters in pairs', () => {
