@@ -77,7 +77,7 @@
 - ข้อสอบแสดงทีละข้อ รองรับย้อนกลับ/ข้ามข้อ แถบความคืบหน้า และเก็บคำตอบระหว่างเปลี่ยนข้อ
 - หลังส่งข้อสอบ แสดงคะแนน เวลาที่ใช้ จำนวนข้อถูก/ผิด/ไม่ตอบ และซ่อนเฉลยไว้จนกว่าผู้ใช้เลือกเปิดดู
 - ประวัติ attempts ของข้อสอบใหม่เก็บสำเนาโจทย์ คำตอบที่เลือก เฉลย คำอธิบาย และ metadata ของ session ไว้ในฟิลด์ details เพื่อเปิดดูย้อนหลังและซิงก์ผ่านตารางเดิมได้โดยไม่ต้อง migration
-- บันทึกร่างข้อสอบที่ยังไม่เสร็จใน Local Storage อัตโนมัติ และกู้คืนหลังรีโหลด/ปิดหน้าเว็บบนเบราว์เซอร์เดิม; ร่างที่ยังไม่เสร็จยังไม่ซิงก์ขึ้น Cloud
+- บันทึกร่างข้อสอบใน Local Storage เป็น working copy และซิงก์สำเนาผ่านตาราง `exam_drafts` เมื่อเปิด Cloud Sync; รองรับการกู้คืนข้ามอุปกรณ์และ Conflict resolution โดยไม่สร้างประวัติสอบก่อนส่งข้อสอบ
 - เก็บข้อมูลในตาราง questions เดิมผ่าน topic marker และ options JSONB array; options รองรับจำนวนตัวเลือกหลายรูปแบบและ metadata object สำหรับ Spaced Repetition โดย schema ต้องใช้ JSONB ไม่ใช่ text[] แบบจำกัด 4 ค่า; คลังข้อสอบและ PDF-to-Quiz เดิมยังคงอยู่ในส่วนพับเก็บ
 
 ### Legacy QuizGen (คลังเดิม)
@@ -309,8 +309,8 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - `develop` เป็น integration branch สำหรับสะสมการเปลี่ยนแปลงที่ผ่านการทดสอบ
 - แต่ละงานใช้ feature/fix branch แยก และเปิด Pull Request เข้า `develop`
 - Vercel Preview เปิดเฉพาะ branch ที่มี Pull Request; branch ที่ยังไม่มี PR จะถูกข้ามด้วย Ignored Build Step
-- Release เมื่อมีการเปลี่ยนแปลงระดับ feature/fix ที่ผ่านการทดสอบครบ 5 รายการ โดยเปิด Release Pull Request จาก `develop` เข้า `main`
-- Release PR ต้องผ่าน Unit Tests และ Browser E2E และตรวจ Preview ก่อน Merge
+- Release เมื่อมีชุดการเปลี่ยนแปลงที่ผ่านการทดสอบ โดยสร้าง Release Branch จาก `main` แล้ว port เฉพาะไฟล์/การเปลี่ยนแปลงที่ผ่านการตรวจจาก `develop`; ห้าม merge `develop` ทั้ง branch เข้า `main` โดยตรงเมื่อประวัติ commit แยกสายกัน
+- Release PR ต้องผ่าน Unit Tests และ Browser E2E; หาก Vercel Ignored Build Step ข้าม Preview ให้ใช้ Preview ที่ยืนยันได้หรือ Deploy Preview แบบเจาะจงก่อน Merge และตรวจ Production หลัง Deploy
 - อนุญาต Hotfix ไป `main` ได้ทันทีสำหรับเหตุขัดข้องร้ายแรง ความปลอดภัย หรือความเสี่ยงข้อมูลสูญหาย โดยไม่ต้องรอครบ 5 รายการ
 - ให้ลบ feature branch หลัง Merge เมื่อยืนยันว่า Merge สำเร็จและไม่มีงานค้าง; ห้ามลบ branch ที่ยังมี PR เปิดหรือยังมี commit ที่ไม่ถูกรวม
-- Draft ของ Practice Exam ยังจัดเก็บใน Local Storage ของอุปกรณ์ที่ทำข้อสอบ; การซิงก์ข้อมูลหลักข้ามอุปกรณ์ที่ผู้ใช้ยืนยันแล้วไม่ได้หมายความว่าร่างข้อสอบที่ยังไม่ส่งถูกซิงก์ด้วย
+- Draft ของ Practice Exam ใช้ Local Storage เป็น working copy และซิงก์สำเนาผ่าน `exam_drafts` เมื่อเปิด Cloud Sync; สถานะการกู้คืนข้ามอุปกรณ์และ Conflict resolution ผ่าน Level D Final Verification แล้ว
