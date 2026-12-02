@@ -7,6 +7,21 @@ async function preparePage(page) {
   await page.route('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', (route) =>
     route.fulfill({ status: 200, contentType: 'application/javascript', body: '/* PDF.js is not used in these tests. */' })
   );
+  await page.route('https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: [
+        'window.MathJax = window.MathJax || {};',
+        'window.MathJax.typesetPromise = async (nodes) => {',
+        '  window.__MSF_MATHJAX_CALLS = (window.__MSF_MATHJAX_CALLS || 0) + 1;',
+        '  return nodes;',
+        '};',
+        'window.MathJax.typesetClear = () => {};',
+        "window.dispatchEvent(new Event('medstudyflow-mathjax-ready')); "
+      ].join('\n')
+    })
+  );
   await page.addInitScript(() => {
     window.confirm = () => true;
     window.scrollTo = () => {};
@@ -2139,4 +2154,111 @@ test('QuizGen creation menu and unsaved Flashcard and exam forms survive Cloud S
   await expect(page.locator('.quizgen-create-modal')).toBeVisible();
   await expect(page.locator('.exam-draft-card')).toHaveCount(1);
   await expect(examForm.locator('input[name="title"]')).toHaveValue('Cloud Refresh Exam');
+});
+
+
+test('QuizGen preserves special characters, Unicode, and multiline LaTeX formulas in Flashcards and exams', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('Unicode and Math Flashcards');
+  const flashcardText = [
+    'Conditional probability\t$P(A|B)=\\frac{P(A\\cap B)}{P(B)}$',
+    'Hematology\tα-chain, β₂, μL × 10⁻³ → O₂ ≥ 2 and Na⁺ ≠ K⁺',
+    'Dilution equation\t$$',
+    '\\begin{aligned}',
+    'C_1V_1 &= C_2V_2 \\\\',
+    'V_1 &= \\frac{C_2V_2}{C_1}',
+    '\\end{aligned}',
+    '$$'
+  ].join('\n');
+  await page.locator('#studySetRawText').fill(flashcardText);
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  const flashcardDrafts = page.locator('.study-draft-row');
+  await expect(flashcardDrafts).toHaveCount(3);
+  await expect(flashcardDrafts.nth(0).locator('input[data-study-draft-field="term"]')).toHaveValue('Conditional probability');
+  await expect(flashcardDrafts.nth(0).locator('textarea[data-study-draft-field="definition"]')).toHaveValue('$P(A|B)=\\frac{P(A\\cap B)}{P(B)}$');
+  await expect(flashcardDrafts.nth(1).locator('textarea[data-study-draft-field="definition"]')).toHaveValue('α-chain, β₂, μL × 10⁻³ → O₂ ≥ 2 and Na⁺ ≠ K⁺');
+  await expect(flashcardDrafts.nth(2).locator('textarea[data-study-draft-field="definition"]')).toHaveValue([
+    '$$',
+    '\\begin{aligned}',
+    'C_1V_1 &= C_2V_2 \\\\',
+    'V_1 &= \\frac{C_2V_2}{C_1}',
+    '\\end{aligned}',
+    '$$'
+  ].join('\n'));
+  await page.locator('[data-action="study-set-save"]').click();
+
+  let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}'));
+  const savedCards = saved.questions.filter((question) =>
+    decodeURIComponent(String(question.topic || '')).includes('Unicode and Math Flashcards')
+  );
+  expect(savedCards).toHaveLength(3);
+  expect(savedCards[0].prompt).toBe('Conditional probability');
+  expect(savedCards[0].explanation).toBe('$P(A|B)=\\frac{P(A\\cap B)}{P(B)}$');
+  expect(savedCards[1].explanation).toBe('α-chain, β₂, μL × 10⁻³ → O₂ ≥ 2 and Na⁺ ≠ K⁺');
+  expect(savedCards[2].explanation).toBe([
+    '$$',
+    '\\begin{aligned}',
+    'C_1V_1 &= C_2V_2 \\\\',
+    'V_1 &= \\frac{C_2V_2}{C_1}',
+    '\\end{aligned}',
+    '$$'
+  ].join('\n'));
+
+  const flashcardSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Unicode and Math Flashcards' });
+  await flashcardSet.locator('[data-action="study-set-start"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText('Conditional probability');
+  await page.locator('[data-action="study-card-flip"]').click();
+  await expect(page.locator('.study-flashcard')).toContainText('$P(A|B)');
+  await page.locator('[data-action="study-session-exit"]').click();
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-exam"]').click();
+  await page.locator('#examSetImportForm input[name="title"]').fill('Unicode and Math Exam');
+  const examText = [
+    '[MCQ]',
+    'QUESTION: Which expression describes dilution in a β₂ sample?',
+    '$$',
+    'C_1V_1 = C_2V_2',
+    '$$',
+    'A: $C_1V_1$',
+    'B: $C_2V_2$',
+    'C: α-chain × 10⁻³',
+    'D: μL ≥ 1',
+    'ANSWER: B',
+    'EXPLANATION: Rearrange the dilution equation:',
+    '$$',
+    'V_1 = \\frac{C_2V_2}{C_1}',
+    '$$'
+  ].join('\n');
+  await page.locator('#examSetImportForm textarea[name="rawText"]').fill(examText);
+  await page.locator('#examSetImportForm button[type="submit"]').click();
+  const examDraft = page.locator('.exam-draft-card').first();
+  await expect(examDraft).toContainText('β₂');
+  await expect(examDraft).toContainText('C_1V_1');
+  await expect(examDraft).toContainText('α-chain × 10⁻³');
+  await expect(examDraft).toContainText('V_1 =');
+
+  await page.locator('[data-action="exam-set-save"]').click();
+  saved = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}'));
+  const savedExamQuestion = saved.questions.find((question) => question.prompt.startsWith('Which expression describes dilution'));
+  expect(savedExamQuestion).toBeTruthy();
+  expect(savedExamQuestion.prompt).toContain('$$\nC_1V_1 = C_2V_2\n$$');
+  expect(savedExamQuestion.options).toEqual(['$C_1V_1$', '$C_2V_2$', 'α-chain × 10⁻³', 'μL ≥ 1']);
+  expect(savedExamQuestion.explanation).toContain('V_1 = \\frac{C_2V_2}{C_1}');
+
+  const examSet = page.locator('.quizgen-exam-card').filter({ hasText: 'Unicode and Math Exam' });
+  await examSet.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await expect(page.locator('.exam-question-combined-top h2')).toContainText('C_1V_1');
+  await expect(page.locator('.study-answer-option').filter({ hasText: '$C_2V_2$' })).toBeVisible();
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+  await expect(page.locator('.study-answer-feedback')).toContainText('$C_2V_2$');
+
+  await expect.poll(() => page.evaluate(() => window.__MSF_MATHJAX_CALLS || 0)).toBeGreaterThan(0);
 });
