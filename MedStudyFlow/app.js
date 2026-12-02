@@ -440,6 +440,10 @@
     }).catch((error) => console.warn('Could not typeset QuizGen math:', error));
   }
 
+  window.addEventListener('medstudyflow-mathjax-ready', () => {
+    typesetQuizGenMath($('#pageContent'));
+  });
+
   function render() {
     document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
     document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
