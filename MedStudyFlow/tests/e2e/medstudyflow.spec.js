@@ -2180,7 +2180,7 @@ test('QuizGen preserves special characters, Unicode, and multiline LaTeX formula
   const flashcardDrafts = page.locator('.study-draft-row');
   await expect(flashcardDrafts).toHaveCount(3);
   await expect(flashcardDrafts.nth(0).locator('input[data-study-draft-field="term"]')).toHaveValue('Conditional probability');
-  await expect(flashcardDrafts.nth(0).locator('textarea[data-study-draft-field="definition"]')).toHaveValue('$P(A|B)=\\frac{P(A\\cap B)}{P(B)}');
+  await expect(flashcardDrafts.nth(0).locator('textarea[data-study-draft-field="definition"]')).toHaveValue('$P(A|B)=\\frac{P(A\\cap B)}{P(B)}$');
   await expect(flashcardDrafts.nth(1).locator('textarea[data-study-draft-field="definition"]')).toHaveValue('α-chain, β₂, μL × 10⁻³ → O₂ ≥ 2 and Na⁺ ≠ K⁺');
   await expect(flashcardDrafts.nth(2).locator('textarea[data-study-draft-field="definition"]')).toHaveValue([
     '$$',
