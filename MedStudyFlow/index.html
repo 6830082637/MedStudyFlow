@@ -19,113 +19,8 @@
       },
       loader: { load: ['[tex]/ams', '[tex]/mhchem'] },
       tex: {
-        inlineMath: [['
-  <title>MedStudyFlow | Your Study Companion</title>
-</head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <div class="brand-mark">M</div>
-        <div><div class="brand-name">MedStudyFlow</div><div class="brand-caption">YOUR STUDY COMPANION</div></div>
-      </div>
-      <div class="profile-mini">
-        <div class="avatar">MT</div>
-        <div><div class="profile-name">พื้นที่การเรียนของฉัน</div><div class="profile-sub">Personal workspace</div></div>
-      </div>
-      <div class="nav-label">WORKSPACE</div>
-      <nav class="main-nav" aria-label="เมนูหลัก">
-        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">▦</span>ภาพรวม</button>
-        <button class="nav-item" data-page="analytics"><span class="nav-icon">▥</span>Learning Analytics</button>
-        <button class="nav-item" data-page="recommendations"><span class="nav-icon">✦</span>คำแนะนำการเรียน</button>
-        <button class="nav-item" data-page="subjects"><span class="nav-icon">▤</span>รายวิชาของฉัน</button>
-        <button class="nav-item" data-page="planner"><span class="nav-icon">▣</span>Study Planner</button>
-        <button class="nav-item" data-page="labmate"><span class="nav-icon">⚗</span>LabMate</button>
-        <button class="nav-item" data-page="quizgen"><span class="nav-icon">◈</span>QuizGen</button>
-      </nav>
-      <div class="sidebar-bottom">
-        <div class="offline-card"><span class="online-dot"></span><div><strong>ข้อมูลอยู่ในอุปกรณ์นี้</strong><small>Local-first workspace</small></div></div>
-        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span>ตั้งค่าและสำรองข้อมูล</button>
-      </div>
-    </aside>
-
-    <main class="main-area">
-      <header class="topbar">
-        <button class="mobile-menu" id="mobileMenu" aria-label="เปิดเมนู">☰</button>
-        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="breadcrumbCurrent">ภาพรวม</strong></div>
-        <div class="topbar-right"><span class="today-label" id="todayLabel"></span><div class="top-avatar">MT</div></div>
-      </header>
-      <section class="page-content" id="pageContent" aria-live="polite"></section>
-      <footer class="app-footer"><span>MedStudyFlow <b>·</b> Personal Edition</span><span>ออกแบบเพื่อการเรียนรู้ ไม่ใช้แทนการตัดสินใจทางคลินิก</span></footer>
-    </main>
-  </div>
-  <div class="toast" id="toast" role="status"></div>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="spaced-repetition.js"></script>
-  <script src="analytics-core.js"></script>
-  <script src="study-planner-core.js"></script>
-  <script src="quizgen-text.js"></script>
-  <script src="app.js"></script>
-  <script src="sync-core.js"></script>
-  <script src="cloud.js"></script>
-</body>
-</html>
-, '
-  <title>MedStudyFlow | Your Study Companion</title>
-</head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <div class="brand-mark">M</div>
-        <div><div class="brand-name">MedStudyFlow</div><div class="brand-caption">YOUR STUDY COMPANION</div></div>
-      </div>
-      <div class="profile-mini">
-        <div class="avatar">MT</div>
-        <div><div class="profile-name">พื้นที่การเรียนของฉัน</div><div class="profile-sub">Personal workspace</div></div>
-      </div>
-      <div class="nav-label">WORKSPACE</div>
-      <nav class="main-nav" aria-label="เมนูหลัก">
-        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">▦</span>ภาพรวม</button>
-        <button class="nav-item" data-page="analytics"><span class="nav-icon">▥</span>Learning Analytics</button>
-        <button class="nav-item" data-page="recommendations"><span class="nav-icon">✦</span>คำแนะนำการเรียน</button>
-        <button class="nav-item" data-page="subjects"><span class="nav-icon">▤</span>รายวิชาของฉัน</button>
-        <button class="nav-item" data-page="planner"><span class="nav-icon">▣</span>Study Planner</button>
-        <button class="nav-item" data-page="labmate"><span class="nav-icon">⚗</span>LabMate</button>
-        <button class="nav-item" data-page="quizgen"><span class="nav-icon">◈</span>QuizGen</button>
-      </nav>
-      <div class="sidebar-bottom">
-        <div class="offline-card"><span class="online-dot"></span><div><strong>ข้อมูลอยู่ในอุปกรณ์นี้</strong><small>Local-first workspace</small></div></div>
-        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span>ตั้งค่าและสำรองข้อมูล</button>
-      </div>
-    </aside>
-
-    <main class="main-area">
-      <header class="topbar">
-        <button class="mobile-menu" id="mobileMenu" aria-label="เปิดเมนู">☰</button>
-        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="breadcrumbCurrent">ภาพรวม</strong></div>
-        <div class="topbar-right"><span class="today-label" id="todayLabel"></span><div class="top-avatar">MT</div></div>
-      </header>
-      <section class="page-content" id="pageContent" aria-live="polite"></section>
-      <footer class="app-footer"><span>MedStudyFlow <b>·</b> Personal Edition</span><span>ออกแบบเพื่อการเรียนรู้ ไม่ใช้แทนการตัดสินใจทางคลินิก</span></footer>
-    </main>
-  </div>
-  <div class="toast" id="toast" role="status"></div>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="spaced-repetition.js"></script>
-  <script src="analytics-core.js"></script>
-  <script src="study-planner-core.js"></script>
-  <script src="app.js"></script>
-  <script src="sync-core.js"></script>
-  <script src="cloud.js"></script>
-</body>
-</html>
-], ['\\(', '\\)']],
-        displayMath: [['$', '$'], ['\\[', '\\]']],
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
         processEscapes: true,
         packages: { '[+]': ['ams', 'mhchem'] }
       },
@@ -179,6 +74,7 @@
   <script src="spaced-repetition.js"></script>
   <script src="analytics-core.js"></script>
   <script src="study-planner-core.js"></script>
+  <script src="quizgen-text.js"></script>
   <script src="app.js"></script>
   <script src="sync-core.js"></script>
   <script src="cloud.js"></script>
