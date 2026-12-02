@@ -77,7 +77,7 @@
 - ข้อสอบแสดงทีละข้อ รองรับย้อนกลับ/ข้ามข้อ แถบความคืบหน้า และเก็บคำตอบระหว่างเปลี่ยนข้อ
 - หลังส่งข้อสอบ แสดงคะแนน เวลาที่ใช้ จำนวนข้อถูก/ผิด/ไม่ตอบ และซ่อนเฉลยไว้จนกว่าผู้ใช้เลือกเปิดดู
 - ประวัติ attempts ของข้อสอบใหม่เก็บสำเนาโจทย์ คำตอบที่เลือก เฉลย คำอธิบาย และ metadata ของ session ไว้ในฟิลด์ details เพื่อเปิดดูย้อนหลังและซิงก์ผ่านตารางเดิมได้โดยไม่ต้อง migration
-- บันทึกร่างข้อสอบที่ยังไม่เสร็จใน Local Storage อัตโนมัติ และกู้คืนหลังรีโหลด/ปิดหน้าเว็บบนเบราว์เซอร์เดิม; ร่างที่ยังไม่เสร็จยังไม่ซิงก์ขึ้น Cloud
+- บันทึกร่างข้อสอบใน Local Storage เป็น working copy และซิงก์สำเนาผ่านตาราง `exam_drafts` เมื่อเปิด Cloud Sync; รองรับการกู้คืนข้ามอุปกรณ์และ Conflict resolution โดยไม่สร้างประวัติสอบก่อนส่งข้อสอบ
 - เก็บข้อมูลในตาราง questions เดิมผ่าน topic marker และ options JSONB array; options รองรับจำนวนตัวเลือกหลายรูปแบบและ metadata object สำหรับ Spaced Repetition โดย schema ต้องใช้ JSONB ไม่ใช่ text[] แบบจำกัด 4 ค่า; คลังข้อสอบและ PDF-to-Quiz เดิมยังคงอยู่ในส่วนพับเก็บ
 
 ### Legacy QuizGen (คลังเดิม)
@@ -150,14 +150,15 @@
 | 6 | Advanced Learning Analytics | เสร็จแล้ว |
 | 7 | Supabase Schema Alignment & Cloud Sync Repair | เสร็จแล้ว |
 | 8 | Practice Exam Exit & Draft Resume Reliability | เสร็จแล้ว |
-| 9 | Cross-device Sync Hardening & Live Updates | กำลังพัฒนา |
+| 9 | Cross-device Sync Hardening & Live Updates | เสร็จแล้ว |
 | 10 | Exam Draft Center | เสร็จแล้ว |
 | 11 | Exam Bookmark & Mark for Review | เสร็จแล้ว |
 | 12 | Advanced Exam Analytics | เสร็จแล้ว |
 | 13 | Smart Flashcard Recommendation | เสร็จแล้ว |
 | 14 | Intelligent Study Planner | เสร็จแล้ว |
+| 15 | Unicode & LaTeX Preservation in QuizGen | เสร็จแล้ว |
 
-E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ได้โดยไม่เปลี่ยนข้อมูลจริง; ตรวจฐานข้อมูลจริงแล้วและแก้ questions.options ให้เป็น JSONB array พร้อมปรับสิทธิ์ helper function และเพิ่ม index ที่ขาดแล้ว\n\nPractice Exam ที่ออกก่อนส่งจะบันทึก Draft และปล่อยสถานะหน้าสอบเมื่อเปลี่ยนไปหน้าอื่น เพื่อให้กลับเข้า QuizGen ได้โดยไม่บังคับเปิดข้อสอบเดิมอัตโนมัติ; เพิ่ม E2E ครอบคลุมการออกจากข้อสอบ การเข้า QuizGen และการ Resume
+E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไม่เปลี่ยนข้อมูลจริง; มีการจัด schema `questions.options` เป็น JSONB array พร้อมตรวจ RLS, helper function และ index ที่จำเป็นแล้ว\n\n**การปิด Level D (2 ธันวาคม 2026):** ผู้ใช้ยืนยันว่า Level D Final Verification ผ่านครบทุกเกณฑ์ รวมถึงการซิงก์และกู้คืนข้อมูลจริงระหว่างอุปกรณ์ การทำงานเมื่อ Offline/Online, Realtime refresh, Conflict resolution, Exam Draft, Bookmark/Annotation และ Backup & Recovery
 
 
 ## 8. Level D Roadmap — Adaptive Personal Study Platform
@@ -170,8 +171,8 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
 - ไม่สมัครรับ Realtime DELETE event เพราะ Supabase ระบุว่า RLS ไม่ถูกนำมาใช้กับ DELETE event; ตรวจจับการลบผ่าน safe Cloud refresh ทุก 30 วินาทีขณะเปิดหน้า และเมื่อผู้ใช้กลับมา focus/visible แทน
 - เพิ่ม persistent pending-sync marker แยกตามบัญชี เมื่อออฟไลน์หรือ network request ล้มเหลวจะคง local data และ safety backup ไว้ พร้อม retry แบบ exponential backoff เมื่อกลับมาออนไลน์; ข้อผิดพลาดด้าน RLS/validation/conflict ที่ไม่ใช่ network จะหยุด auto retry เพื่อให้ผู้ใช้ตรวจสอบ
 - รักษา three-way conflict detection, safety backup, RLS, owner-only filter และ write-then-read verification; เพิ่มสถานะเครือข่าย Realtime การ sync ที่ค้าง และเวลาซิงก์ล่าสุด
-- ยังต้องยืนยัน publication migration บน Supabase จริง และทดสอบบนอุปกรณ์อย่างน้อย 2 เครื่องที่เข้าสู่ระบบบัญชีเดียวกัน ครอบคลุมเพิ่ม/แก้ไข/ลบ การกู้คืน และแก้รายการเดียวกันพร้อมกัน
-- Practice Exam drafts ยังอยู่ใน Local Storage; การซิงก์ข้ามอุปกรณ์ของร่างสอบเป็นงานที่ยังต้องปิดก่อน Level D Definition of Done
+- publication migration สำหรับ Supabase Realtime และตาราง `exam_drafts` ถูกนำไปใช้แล้ว; ผู้ใช้ยืนยันการทดสอบข้ามอุปกรณ์จริงอย่างน้อยสองอุปกรณ์และการกู้คืน/Conflict ตามเกณฑ์ Level D แล้ว
+- Practice Exam drafts ยังคงมี Local Storage เป็น working copy แต่มี Cloud copy ในตาราง `exam_drafts` แยกจาก `attempts`; รองรับการกู้คืนข้ามอุปกรณ์และ Conflict resolution โดยร่างที่ยังไม่ส่งไม่สร้างประวัติสอบ
 
 ### Level D Features
 
@@ -220,7 +221,13 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
    - ไม่เปลี่ยนวันครบกำหนดของงานต้นฉบับ; การย้ายวันแผนมีผลเฉพาะ Task ที่สร้างจากแผน
    - ค่าความสะดวกและเวลาต่อวันจัดเก็บในอุปกรณ์ปัจจุบันและรวมใน JSON backup; รายการช่วงแผนใช้ Cloud Sync ได้
 
-### Level D Definition of Done
+6. **QuizGen Unicode & LaTeX Preservation**
+   - เก็บอักษรกรีก Superscript/Subscript สัญลักษณ์ทางคณิตศาสตร์ เครื่องหมายวรรคตอน และเนื้อหาสูตรโดยไม่ตัดทอนระหว่างนำเข้า
+   - ตัวอ่านข้อมูล Flashcards/ข้อสอบรองรับ delimiter ที่อยู่ภายในวงเล็บ เครื่องหมายอัญประกาศ และ math delimiters รวมถึงเนื้อหาหลายบรรทัด
+   - แสดง Inline/Display Math ด้วย MathJax 3 พร้อม AMS และ mhchem packages; รองรับ `$...$`, `\\(...\\)`, `$$...$$` และ `\\[...\\]`
+   - เพิ่ม Unit และ Browser E2E regression tests สำหรับการนำเข้า การบันทึก และการแสดงผล
+
+### Level D Definition of Done — COMPLETED (2026-12-02)
 
 - ข้อมูลรายวิชา งาน Flashcards ชุดข้อสอบ ประวัติสอบ Bookmark และร่างข้อสอบที่ยังไม่ส่งใน `exam_drafts` สามารถกู้คืนและใช้งานต่อบนอุปกรณ์อีกเครื่องได้ด้วยบัญชีเดียวกัน
 - เมื่ออุปกรณ์ออนไลน์ การเปลี่ยนแปลงจากอีกเครื่องปรากฏตามกลไก sync ที่กำหนด พร้อมสถานะที่ตรวจสอบได้
@@ -229,6 +236,8 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
 - ผ่าน Unit Tests, Browser E2E และการทดสอบ Cloud Integration จริงบนอุปกรณ์อย่างน้อย 2 เครื่อง
 - ยังคงใช้ RLS จำกัดข้อมูลตามบัญชี ไม่ใส่ service_role/secret key ในโค้ดฝั่ง Browser และไม่ส่งข้อมูลผู้ป่วยหรือข้อมูลระบุตัวบุคคลเข้าสู่ระบบ
 
+
+**สถานะ:** ปิด Level D อย่างเป็นทางการเมื่อ 2 ธันวาคม 2026 หลังผู้ใช้ยืนยันว่า Final Verification ผ่านครบทุกข้อ
 
 ### Level E — MyCourseVille Personal Course Sync (Planned)
 
@@ -300,8 +309,8 @@ E2E ใช้ Supabase mock เพื่อให้ทดสอบ workflow ไ
 - `develop` เป็น integration branch สำหรับสะสมการเปลี่ยนแปลงที่ผ่านการทดสอบ
 - แต่ละงานใช้ feature/fix branch แยก และเปิด Pull Request เข้า `develop`
 - Vercel Preview เปิดเฉพาะ branch ที่มี Pull Request; branch ที่ยังไม่มี PR จะถูกข้ามด้วย Ignored Build Step
-- Release เมื่อมีการเปลี่ยนแปลงระดับ feature/fix ที่ผ่านการทดสอบครบ 5 รายการ โดยเปิด Release Pull Request จาก `develop` เข้า `main`
-- Release PR ต้องผ่าน Unit Tests และ Browser E2E และตรวจ Preview ก่อน Merge
+- Release เมื่อมีชุดการเปลี่ยนแปลงที่ผ่านการทดสอบ โดยสร้าง Release Branch จาก `main` แล้ว port เฉพาะไฟล์/การเปลี่ยนแปลงที่ผ่านการตรวจจาก `develop`; ห้าม merge `develop` ทั้ง branch เข้า `main` โดยตรงเมื่อประวัติ commit แยกสายกัน
+- Release PR ต้องผ่าน Unit Tests และ Browser E2E; หาก Vercel Ignored Build Step ข้าม Preview ให้ใช้ Preview ที่ยืนยันได้หรือ Deploy Preview แบบเจาะจงก่อน Merge และตรวจ Production หลัง Deploy
 - อนุญาต Hotfix ไป `main` ได้ทันทีสำหรับเหตุขัดข้องร้ายแรง ความปลอดภัย หรือความเสี่ยงข้อมูลสูญหาย โดยไม่ต้องรอครบ 5 รายการ
 - ให้ลบ feature branch หลัง Merge เมื่อยืนยันว่า Merge สำเร็จและไม่มีงานค้าง; ห้ามลบ branch ที่ยังมี PR เปิดหรือยังมี commit ที่ไม่ถูกรวม
-- Draft ของ Practice Exam ยังจัดเก็บใน Local Storage ของอุปกรณ์ที่ทำข้อสอบ; การซิงก์ข้อมูลหลักข้ามอุปกรณ์ที่ผู้ใช้ยืนยันแล้วไม่ได้หมายความว่าร่างข้อสอบที่ยังไม่ส่งถูกซิงก์ด้วย
+- Draft ของ Practice Exam ใช้ Local Storage เป็น working copy และซิงก์สำเนาผ่าน `exam_drafts` เมื่อเปิด Cloud Sync; สถานะการกู้คืนข้ามอุปกรณ์และ Conflict resolution ผ่าน Level D Final Verification แล้ว

@@ -74,8 +74,15 @@ EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody
 - เมื่อส่งข้อสอบหรือหมดเวลา ระบบสรุปเวลาที่ใช้ จำนวนข้อถูก/ผิด/ไม่ตอบ และคะแนน โดยซ่อนเฉลยไว้ก่อน ผู้ใช้กดเปิดหรือซ่อนเฉลยและคำตอบได้
 - ผลสอบใหม่จะเก็บสำเนาโจทย์ คำตอบที่เลือก เฉลย คำอธิบาย และข้อมูลเวลา เพื่อเปิดตรวจสอบย้อนหลังได้จากแท็บ **ประวัติการสอบ** ภายใน QuizGen
 - หากปิดหน้าเว็บหรือออกจากข้อสอบที่ยังไม่เสร็จ ระบบบันทึกความคืบหน้าอัตโนมัติใน Local Storage และสามารถกลับมาทำต่อบนเบราว์เซอร์/อุปกรณ์เดิมได้ สำหรับข้อสอบจับเวลา เวลายังคงเดินตามกำหนดเวลาจริง
-- ร่างข้อสอบที่ยังทำไม่เสร็จเก็บอยู่ในอุปกรณ์นี้ ยังไม่ซิงก์ขึ้น Cloud; เมื่อส่งข้อสอบแล้ว ผลสอบและรายละเอียดจะซิงก์ผ่าน attempts ได้ตามการตั้งค่า Cloud Sync
+- ร่างข้อสอบที่ยังทำไม่เสร็จบันทึก Local Storage เป็น working copy และซิงก์สำเนาผ่านตาราง `exam_drafts` แยกจาก `attempts` เมื่อเปิด Cloud Sync; รองรับการ Resume/Conflict resolution ข้ามอุปกรณ์ และ Draft ที่ยังไม่ส่งจะไม่สร้างประวัติสอบ
 - ผลสอบเก่าก่อนเพิ่มระบบนี้ยังดูคะแนนย้อนหลังได้ แต่ไม่มีสำเนาโจทย์และคำตอบที่เลือกสำหรับเปิดดูเฉลยย้อนหลัง
+
+## Unicode, scientific symbols & LaTeX in QuizGen
+
+- Flashcards and typed exams preserve Greek letters (for example α/β/μ), superscripts/subscripts, mathematical operators and scientific symbols such as ≤, ≥, ≠, ×, ÷, → and ±.
+- The import parser protects commas, pipes and delimiters inside quoted text, bracketed expressions and LaTeX math blocks; multiline questions, options, answers and explanations are supported.
+- MathJax 3 renders inline math with `$...$` or `\\(...\\)`, and display math with `$$...$$` or `\\[...\\]`. AMS and mhchem extensions are enabled.
+- The original notation is preserved in saved study content; mathematical rendering requires the MathJax script to load in the browser.
 
 ## Study Calendar & Reminders
 
@@ -244,7 +251,20 @@ The Study Planner can generate a seven-day schedule from unfinished tasks, exam 
 - Generated sessions are saved as ordinary Tasks with the dedicated kind `แผนอ่านหนังสือ`, so the existing Cloud Sync can transfer them without a new Supabase table or migration. Availability preferences remain device-local and are included in JSON backup.
 - You can move a generated session, mark it complete, or delete it. Regenerating a plan replaces only unfinished generated sessions; completed sessions and original task due dates remain unchanged.
 
-The planner is deterministic and uses saved data only. It does not invent study content or modify original assignment/exam deadlines. Cloud Sync remains user-triggered/manual; this feature does not add Realtime synchronization.
+The planner is deterministic and uses saved data only. It does not invent study content or modify original assignment/exam deadlines. Generated plan tasks use the existing Cloud Sync and Realtime refresh path; the planner does not introduce a separate synchronization channel.
+
+## Level D — Completed (2 December 2026)
+
+**Level D Final Verification is closed.** The user confirmed that all final verification criteria passed, including real cross-device Cloud Sync and recovery, Realtime updates, Offline/Online retry, conflict handling, unfinished exam draft restoration, Bookmark/Annotation persistence and backup recovery.
+
+Completed Level D capabilities include:
+- Exam Draft Center with Cloud-synced drafts stored separately from submitted attempts.
+- Exam Bookmark and Mark for Review, with annotation tools and a resumable scratchpad.
+- Advanced Exam Analytics and Smart Flashcard Recommendations.
+- Intelligent Study Planner with seven-day planning.
+- Cloud Sync hardening, owner-scoped Realtime refresh, pending-sync recovery and conflict safeguards.
+
+The Unicode/LaTeX import and rendering improvements are included in this release as a QuizGen quality improvement. Level E (myCourseVille Personal Course Sync) remains planned and has not started.
 
 ## Level E roadmap — MyCourseVille Personal Course Sync
 
