@@ -7,6 +7,8 @@
   if (!AdvancedAnalytics) throw new Error('Advanced Learning Analytics module is not loaded.');
   const StudyPlanner = window.MedStudyFlowStudyPlanner;
   if (!StudyPlanner) throw new Error('Intelligent Study Planner module is not loaded.');
+  const QuizGenText = window.MedStudyFlowQuizGenText;
+  if (!QuizGenText) throw new Error('QuizGen text parser module is not loaded.');
   const PLAN_TASK_KIND = StudyPlanner.PLAN_TASK_KIND;
   const STUDY_PLANNER_SETTINGS_KEY = 'medstudyflow-study-planner-settings-v1';
   const STORAGE_KEY = 'medstudyflow-personal-v1';
@@ -425,6 +427,23 @@
     $('#breadcrumbCurrent').textContent = labels[page] || 'ภาพรวม';
     render();
   }
+  let quizGenMathRenderVersion = 0;
+  let quizGenMathRenderQueue = Promise.resolve();
+
+  function typesetQuizGenMath(container) {
+    const mathJax = window.MathJax;
+    if (!container || typeof mathJax?.typesetPromise !== 'function') return;
+    const version = ++quizGenMathRenderVersion;
+    quizGenMathRenderQueue = quizGenMathRenderQueue.catch(() => {}).then(() => {
+      if (version !== quizGenMathRenderVersion || !container.isConnected) return undefined;
+      return mathJax.typesetPromise([container]);
+    }).catch((error) => console.warn('Could not typeset QuizGen math:', error));
+  }
+
+  window.addEventListener('medstudyflow-mathjax-ready', () => {
+    typesetQuizGenMath($('#pageContent'));
+  });
+
   function render() {
     document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
     document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
@@ -433,7 +452,12 @@
     const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
     examAnnotationResizeObservers.forEach((observer) => observer.disconnect());
     examAnnotationResizeObservers = [];
+    if (typeof window.MathJax?.typesetClear === 'function') {
+      try { window.MathJax.typesetClear([container]); }
+      catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
+    }
     container.innerHTML = (pages[currentPage] || renderDashboard)();
+    typesetQuizGenMath(container);
     const legacyDetails = container.querySelector('.legacy-quiz-details');
     if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
     if (currentPage === 'quizgen' && activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
@@ -1143,30 +1167,7 @@
     })).sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
   }
   function parseStudySetImport(rawText, delimiterMode) {
-    const lines = String(rawText || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    const cards = [];
-    let skipped = 0;
-    lines.forEach((line) => {
-      let delimiter = '';
-      if (delimiterMode === 'tab') delimiter = '\t';
-      else if (delimiterMode === 'comma') delimiter = ',';
-      else if (delimiterMode === 'pipe') delimiter = '|';
-      else if (delimiterMode === 'dash') delimiter = ' - ';
-      else {
-        if (line.includes('\t')) delimiter = '\t';
-        else if (line.includes('|')) delimiter = '|';
-        else if (/\s{2,}/.test(line)) delimiter = '  ';
-        else if (line.includes(' - ')) delimiter = ' - ';
-        else if (line.includes(',')) delimiter = ',';
-      }
-      const splitAt = delimiter ? line.indexOf(delimiter) : -1;
-      if (splitAt <= 0) { skipped += 1; return; }
-      const term = line.slice(0, splitAt).trim();
-      const definition = line.slice(splitAt + delimiter.length).trim();
-      if (!term || !definition) { skipped += 1; return; }
-      cards.push({ id: '', term, definition });
-    });
-    return { cards, skipped, rows: lines.length };
+    return QuizGenText.parseStudySetImport(rawText, delimiterMode);
   }
   function normalizeStudyAnswer(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase().trim()
@@ -1232,113 +1233,7 @@
   }
 
   function parseExamImport(rawText) {
-    const source = String(rawText || '').replace(/\r/g, '');
-    const marker = /^\s*\[(MCQ|TRUE_FALSE|MATCHING|SHORT_ANSWER)\]\s*$/gim;
-    const starts = [];
-    let match;
-    while ((match = marker.exec(source)) !== null) starts.push({ index: match.index, end: marker.lastIndex, type: match[1].toUpperCase() });
-    if (!starts.length) throw new Error('ไม่พบแท็กประเภทข้อสอบ กรุณาใช้ [MCQ], [TRUE_FALSE], [MATCHING] หรือ [SHORT_ANSWER]');
-    const questions = [];
-    const errors = [];
-    starts.forEach((start, sectionIndex) => {
-      const end = sectionIndex + 1 < starts.length ? starts[sectionIndex + 1].index : source.length;
-      const lines = source.slice(start.end, end).split('\n').map((line) => line.trim()).filter((line) => line && line !== '---');
-      const item = {
-        type: start.type, question: '', options: [], answer: -1, explanation: '',
-        answerText: '', acceptedAnswers: [], left: [], right: [], pairs: {}
-      };
-      let listMode = '';
-      let answerMode = false;
-      let optionStyle = '';
-      let mixedOptionStyles = false;
-      let duplicateOptionLabels = false;
-      lines.forEach((line) => {
-        if (/^LEFT:\s*$/i.test(line)) { listMode = 'left'; answerMode = false; return; }
-        if (/^RIGHT:\s*$/i.test(line)) { listMode = 'right'; answerMode = false; return; }
-        if (/^ANSWER:\s*$/i.test(line) && item.type === 'MATCHING') { answerMode = true; listMode = ''; return; }
-        const pairMatch = line.match(/^(L\d+)\s*=\s*(R\d+)$/i);
-        if (answerMode && pairMatch) { item.pairs[pairMatch[1].toUpperCase()] = pairMatch[2].toUpperCase(); return; }
-        const keyed = line.match(/^([A-E]|[1-5]|QUESTION|ANSWER|EXPLANATION|ACCEPTED_ANSWERS|L\d+|R\d+)\s*:\s*(.*)$/i);
-        if (!keyed) return;
-        const key = keyed[1].toUpperCase();
-        const value = keyed[2].trim();
-        if (key === 'QUESTION') { item.question = value; listMode = ''; answerMode = false; }
-        else if (key === 'EXPLANATION') { item.explanation = value; listMode = ''; answerMode = false; }
-        else if (key === 'ACCEPTED_ANSWERS') {
-          item.acceptedAnswers = value.split(/[;|]/).map((part) => part.trim()).filter(Boolean);
-          listMode = ''; answerMode = false;
-        } else if (item.type === 'MCQ' && /^[A-E]$/.test(key)) {
-          if (optionStyle && optionStyle !== 'letter') mixedOptionStyles = true;
-          optionStyle = 'letter';
-          const optionIndex = key.charCodeAt(0) - 65;
-          if (Object.prototype.hasOwnProperty.call(item.options, optionIndex)) duplicateOptionLabels = true;
-          item.options[optionIndex] = value;
-        } else if (item.type === 'MCQ' && /^[1-5]$/.test(key)) {
-          if (optionStyle && optionStyle !== 'number') mixedOptionStyles = true;
-          optionStyle = 'number';
-          const optionIndex = Number(key) - 1;
-          if (Object.prototype.hasOwnProperty.call(item.options, optionIndex)) duplicateOptionLabels = true;
-          item.options[optionIndex] = value;
-        } else if (item.type === 'MATCHING' && /^L\d+$/.test(key)) {
-          item.left.push({ id: key, text: value });
-        } else if (item.type === 'MATCHING' && /^R\d+$/.test(key)) {
-          item.right.push({ id: key, text: value });
-        } else if (key === 'ANSWER' && item.type !== 'MATCHING') {
-          if (item.type === 'MCQ') {
-            const token = value.toUpperCase();
-            if (/^[A-E]$/.test(token)) item.answer = token.charCodeAt(0) - 65;
-            else if (/^[1-5]$/.test(token)) item.answer = Number(token) - 1;
-            else item.answer = -1;
-          } else if (item.type === 'TRUE_FALSE') {
-            const normalized = value.toUpperCase();
-            if (['TRUE', 'T', '1', 'ถูก', 'จริง'].includes(normalized)) item.answer = 1;
-            else if (['FALSE', 'F', '0', 'ผิด', 'เท็จ'].includes(normalized)) item.answer = 0;
-            else item.answer = -1;
-          } else {
-            item.answerText = value;
-          }
-        }
-      });
-      const number = sectionIndex + 1;
-      if (!item.question) errors.push('ข้อ ' + number + ': ไม่พบ QUESTION');
-      if (item.type === 'MCQ') {
-        const optionIndexes = Object.keys(item.options).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
-        const optionCount = optionIndexes.length ? optionIndexes[optionIndexes.length - 1] + 1 : 0;
-        const expectedCount = Array.from({ length: optionCount }, (_, index) => index);
-        const optionsAreContiguous = optionIndexes.length === optionCount &&
-          optionIndexes.every((index, position) => index === expectedCount[position]);
-        item.options = Array.from({ length: optionCount }, (_, index) => item.options[index] || '');
-        if (mixedOptionStyles) errors.push('ข้อ ' + number + ': กรุณาใช้ตัวระบุตัวเลือกแบบตัวอักษร A–E หรือแบบตัวเลข 1–5 เพียงรูปแบบเดียวต่อข้อ');
-        if (duplicateOptionLabels) errors.push('ข้อ ' + number + ': พบตัวระบุตัวเลือกซ้ำกัน');
-        if (optionCount < 4 || optionCount > 5 || !optionsAreContiguous || item.options.some((option) => !option)) {
-          errors.push('ข้อ ' + number + ': MCQ ต้องมีตัวเลือกต่อเนื่องอย่างน้อย 4 และไม่เกิน 5 ข้อ เช่น A–D, A–E, 1–4 หรือ 1–5');
-        }
-        if (new Set(item.options.map((option) => String(option).normalize('NFKC').trim().toLocaleLowerCase())).size !== optionCount) {
-          errors.push('ข้อ ' + number + ': ตัวเลือก MCQ ต้องไม่ซ้ำกัน');
-        }
-        if (item.answer < 0 || item.answer >= optionCount) {
-          errors.push('ข้อ ' + number + ': ANSWER ของ MCQ ต้องระบุตัวเลือกที่มีอยู่ เช่น B หรือ 2');
-        }
-      } else if (item.type === 'TRUE_FALSE') {
-        if (![0, 1].includes(item.answer)) errors.push('ข้อ ' + number + ': ANSWER ของ TRUE_FALSE ต้องเป็น TRUE หรือ FALSE');
-      } else if (item.type === 'MATCHING') {
-        const leftIds = item.left.map((entry) => entry.id);
-        const rightIds = item.right.map((entry) => entry.id);
-        if (item.left.length < 2 || item.right.length < 2) errors.push('ข้อ ' + number + ': MATCHING ต้องมีรายการ LEFT และ RIGHT อย่างน้อยฝั่งละ 2 รายการ');
-        if (new Set(leftIds).size !== leftIds.length || new Set(rightIds).size !== rightIds.length) errors.push('ข้อ ' + number + ': รหัส L/R ซ้ำกัน');
-        if (Object.keys(item.pairs).length !== item.left.length ||
-            leftIds.some((id) => !item.pairs[id] || !rightIds.includes(item.pairs[id])) ||
-            new Set(Object.values(item.pairs)).size !== item.right.length) {
-          errors.push('ข้อ ' + number + ': ANSWER ต้องจับคู่ LEFT ทุกข้อกับ RIGHT ที่ไม่ซ้ำกัน เช่น L1 = R2');
-        }
-      } else if (item.type === 'SHORT_ANSWER') {
-        if (!item.answerText) errors.push('ข้อ ' + number + ': SHORT_ANSWER ต้องมี ANSWER');
-        item.acceptedAnswers = [...new Set([item.answerText, ...item.acceptedAnswers].filter(Boolean))];
-      }
-      questions.push(item);
-    });
-    if (errors.length) throw new Error(errors.join('\n'));
-    return questions;
+    return QuizGenText.parseExamImport(rawText);
   }
 
   function renderStudySetBuilder() {
@@ -1350,7 +1245,7 @@
       '<label>วางคู่คำถาม–คำตอบ<textarea name="rawText" id="studySetRawText" rows="5" placeholder="Fc receptor&#9;ตัวรับบนผิวเซลล์ที่จับกับส่วน Fc ของแอนติบอดี&#10;Phagocytosis&#9;กระบวนการที่เซลล์กลืนกินอนุภาค">' + escapeHTML(draft?.rawText || '') + '</textarea></label>' +
       '<div class="study-import-controls"><label>ตัวคั่นระหว่างคำถามกับคำตอบ<select name="delimiter"><option value="auto" ' + (!draft || draft.delimiter === 'auto' ? 'selected' : '') + '>ตรวจหาอัตโนมัติ</option><option value="tab" ' + (draft?.delimiter === 'tab' ? 'selected' : '') + '>Tab (แนะนำสำหรับ Excel)</option><option value="comma" ' + (draft?.delimiter === 'comma' ? 'selected' : '') + '>จุลภาค (,)</option><option value="pipe" ' + (draft?.delimiter === 'pipe' ? 'selected' : '') + '>|</option><option value="dash" ' + (draft?.delimiter === 'dash' ? 'selected' : '') + '>ขีดกลาง ( - )</option></select></label>' +
       '<button type="button" class="btn btn-outline" data-action="study-set-manual">＋ กรอกเอง</button><button type="submit" class="btn btn-primary">แสดงตัวอย่างบัตร →</button></div>' +
-      '<p class="study-import-hint">หนึ่งบรรทัดต่อหนึ่งบัตร · รองรับการวางข้อมูลจาก Word, Excel และ Google Docs</p></form>' +
+      '<p class="study-import-hint">รองรับ Unicode, อักษรกรีก (α, β, μ), สัญลักษณ์พิเศษ และ LaTeX: $...$ หรือ \\( ... \\) · สมการหลายบรรทัดใช้ $$...$$ หรือ \\[ ... \\] · สูตรที่มี comma หรือ | แนะนำให้ใช้ Tab เป็นตัวคั่น</p></form>' +
       renderStudySetDraft() + '</section>';
   }
 
@@ -1361,6 +1256,7 @@
       '<label>รายวิชา (ไม่บังคับ)<select name="subjectId">' + subjectOptions(examSetDraft?.subjectId || '') + '</select></label></div>' +
       '<label>วางโจทย์ตามรูปแบบมาตรฐาน<textarea name="rawText" rows="14" required placeholder="[MCQ]&#10;QUESTION: เซลล์ใดผลิต Antibody?&#10;A: Neutrophil&#10;B: Plasma cell&#10;C: Basophil&#10;D: Eosinophil&#10;ANSWER: B&#10;EXPLANATION: Plasma cell ทำหน้าที่ผลิต Antibody&#10;&#10;---&#10;&#10;[TRUE_FALSE]&#10;QUESTION: Macrophage สามารถทำ Phagocytosis ได้&#10;ANSWER: TRUE&#10;EXPLANATION: Macrophage สามารถจับกินและย่อยสลายสิ่งแปลกปลอมได้&#10;&#10;---&#10;&#10;[MATCHING]&#10;QUESTION: จงจับคู่เซลล์กับหน้าที่&#10;LEFT:&#10;L1: B lymphocyte&#10;L2: Neutrophil&#10;RIGHT:&#10;R1: Phagocytosis&#10;R2: Antibody production&#10;ANSWER:&#10;L1 = R2&#10;L2 = R1&#10;&#10;---&#10;&#10;[SHORT_ANSWER]&#10;QUESTION: Immunoglobulin ชนิดใดพบมากใน Mucosal secretion?&#10;ANSWER: IgA&#10;ACCEPTED_ANSWERS: Immunoglobulin A">' + escapeHTML(examSetDraft?.rawText || '') + '</textarea></label>' +
       '<div class="exam-format-guide"><b>ประเภทข้อสอบที่รองรับ</b><span>[MCQ] ปรนัย 4 ตัวเลือก</span><span>[TRUE_FALSE] ถูก / ผิด</span><span>[MATCHING] จับคู่ LEFT และ RIGHT</span><span>[SHORT_ANSWER] เติมคำสั้น ๆ และคำตอบที่ยอมรับเพิ่มได้</span></div>' +
+      '<p class="quizgen-math-help">รองรับ Unicode, อักษรกรีก และสัญลักษณ์พิเศษ · สูตรในบรรทัดใช้ $...$ หรือ \\( ... \\) · สมการหลายบรรทัดใช้ $$...$$ หรือ \\[ ... \\] · ข้อความหลายบรรทัดใต้ QUESTION, ตัวเลือก A–E และ EXPLANATION จะถูกรวมไว้โดยไม่ตัดทิ้ง</p>' +
       '<button type="submit" class="btn btn-primary">ตรวจรูปแบบและแสดงตัวอย่างข้อสอบ →</button></form>' +
       renderExamSetDraft() + '</section>';
   }
