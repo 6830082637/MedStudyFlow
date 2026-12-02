@@ -2057,3 +2057,50 @@ body.exam-scratchpad-maximized .exam-scratchpad-paper {
     max-width: calc(100vw - 10px);
   }
 }
+
+
+/* QuizGen: preserve multiline technical notation and display MathJax output cleanly. */
+.quizgen-math-help {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #e4edf6;
+  border-radius: 9px;
+  background: #f7faff;
+  color: #71839a;
+  font-size: 10px;
+  line-height: 1.8;
+}
+.study-flashcard strong,
+.study-question-panel h2,
+.study-statement,
+.study-match-tile,
+.exam-draft-card h4,
+.exam-preview-options li,
+.exam-preview-matching span,
+.exam-preview-answer,
+.exam-question-combined-top h2,
+.exam-review-heading b,
+.exam-result-review .study-answer-feedback,
+.explanation-box,
+.exam-matching-answer label > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.quizgen-create-modal mjx-container,
+.exam-draft-card mjx-container,
+.study-flashcard mjx-container,
+.study-question-panel mjx-container,
+.exam-question-combined mjx-container,
+.exam-result-review mjx-container {
+  max-width: 100%;
+}
+.quizgen-create-modal mjx-container[display="true"],
+.exam-draft-card mjx-container[display="true"],
+.study-flashcard mjx-container[display="true"],
+.study-question-panel mjx-container[display="true"],
+.exam-question-combined mjx-container[display="true"],
+.exam-result-review mjx-container[display="true"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
