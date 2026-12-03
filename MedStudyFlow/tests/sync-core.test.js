@@ -200,3 +200,67 @@ test('question topic validation keeps ordinary topics at 80 characters and rejec
     /ขีดจำกัด 1024 ตัวอักษร/
   );
 });
+
+
+test('Cloud Sync preserves long technical prompts up to the 10,000-character database limit', () => {
+  const prompt = 'กรณีศึกษา β₂ และสมการทางห้องปฏิบัติการ '.repeat(45);
+  assert.ok(Array.from(prompt).length > 500);
+  assert.ok(Array.from(prompt).length <= core.QUESTION_PROMPT_MAX_LENGTH);
+  const [row] = core.toRows('questions', [{
+    id: uid,
+    topic: '__MSF_EXAM__|exam-1|Clinical%20Case|MCQ',
+    prompt,
+    options: ['A', 'B', 'C', 'D', 'E'],
+    answer: 4,
+    explanation: ''
+  }], userId);
+  assert.equal(row.prompt, prompt);
+  assert.equal(row.answer, 4);
+  const [restored] = core.fromRows('questions', [row]);
+  assert.equal(restored.prompt, prompt);
+  assert.equal(restored.answer, 4);
+});
+
+test('Cloud Sync rejects blank or over-limit prompts before sending a batch to Supabase', () => {
+  assert.throws(
+    () => core.toRows('questions', [{ id: uid, topic: '__MSF_SET__|set-1|Flashcards', prompt: '   ', answer: 0 }], userId),
+    /ข้อความโจทย์\/บัตรต้องมีอย่างน้อย 1 ตัวอักษร/
+  );
+  assert.throws(
+    () => core.toRows('questions', [{ id: uid, topic: '__MSF_SET__|set-1|Flashcards', prompt: 'x'.repeat(10001), answer: 0 }], userId),
+    /เกินขีดจำกัด 10000 ตัวอักษร/
+  );
+});
+
+test('Cloud Sync matches Postgres Unicode character counting for prompt limits', () => {
+  const prompt = '🧪'.repeat(10000);
+  assert.equal(Array.from(prompt).length, 10000);
+  assert.equal(core.toRows('questions', [{
+    id: uid,
+    topic: '__MSF_SET__|set-1|Symbols',
+    prompt,
+    options: [],
+    answer: 0
+  }], userId)[0].prompt, prompt);
+});
+
+test('Cloud Sync validates MCQ answer indexes for four and five-choice questions', () => {
+  const [fiveChoice] = core.toRows('questions', [{
+    id: uid,
+    topic: '__MSF_EXAM__|exam-1|Five%20Choices|MCQ',
+    prompt: 'Which option is correct?',
+    options: ['A', 'B', 'C', 'D', 'E'],
+    answer: 4
+  }], userId);
+  assert.equal(fiveChoice.answer, 4);
+  assert.throws(
+    () => core.toRows('questions', [{
+      id: uid,
+      topic: '__MSF_EXAM__|exam-1|Too%20Many|MCQ',
+      prompt: 'Which option is correct?',
+      options: ['A', 'B', 'C', 'D', 'E', 'F'],
+      answer: 5
+    }], userId),
+    /ดัชนีเฉลยข้อสอบต้องอยู่ระหว่าง 0–4/
+  );
+});
