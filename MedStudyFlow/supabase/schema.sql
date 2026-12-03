@@ -39,9 +39,9 @@ create table if not exists public.questions (
       else 80
     end
   ),
-  prompt text not null default '',
+  prompt text not null default '' check (char_length(btrim(prompt)) between 1 and 10000),
   options jsonb not null default '[]'::jsonb check (jsonb_typeof(options) = 'array'),
-  answer integer not null default 0,
+  answer smallint not null default 0 check (answer between 0 and 4),
   explanation text not null default ''
 );
 

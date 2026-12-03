@@ -112,6 +112,32 @@
     return topic;
   }
 
+  const QUESTION_PROMPT_MAX_LENGTH = 10000;
+  const QUESTION_ANSWER_MAX_INDEX = 4;
+
+  function validateQuestionPrompt(value) {
+    const prompt = String(value ?? '');
+    // Match PostgreSQL btrim()/char_length() semantics: trim ordinary spaces
+    // and count Unicode code points rather than UTF-16 code units.
+    const normalized = prompt.replace(/^ +| +$/g, '');
+    const length = Array.from(normalized).length;
+    if (length < 1) {
+      throw new Error('ข้อความโจทย์/บัตรต้องมีอย่างน้อย 1 ตัวอักษร');
+    }
+    if (length > QUESTION_PROMPT_MAX_LENGTH) {
+      throw new Error('ข้อความโจทย์/บัตรมี ' + length + ' ตัวอักษร เกินขีดจำกัด ' + QUESTION_PROMPT_MAX_LENGTH + ' ตัวอักษร');
+    }
+    return prompt;
+  }
+
+  function validateQuestionAnswer(value) {
+    const answer = Number(value ?? 0);
+    if (!Number.isInteger(answer) || answer < 0 || answer > QUESTION_ANSWER_MAX_INDEX) {
+      throw new Error('ดัชนีเฉลยข้อสอบต้องอยู่ระหว่าง 0–' + QUESTION_ANSWER_MAX_INDEX + ' (รองรับตัวเลือก A–E)');
+    }
+    return answer;
+  }
+
   function toRows(table, items, userId) {
     return items.map((item) => {
       const base = { id: item.id, user_id: userId, created_at: dateToIso(item.createdAt) };
@@ -122,7 +148,15 @@
         return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done) };
       }
       if (table === 'questions') {
-        return { ...base, subject_id: item.subjectId || null, topic: validateQuestionTopic(item.topic), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
+        return {
+          ...base,
+          subject_id: item.subjectId || null,
+          topic: validateQuestionTopic(item.topic),
+          prompt: validateQuestionPrompt(item.prompt),
+          options: Array.isArray(item.options) ? item.options : [],
+          answer: validateQuestionAnswer(item.answer),
+          explanation: String(item.explanation || '')
+        };
       }
       if (table === 'attempts') {
         return { ...base, title: String(item.title || 'แบบทดสอบ'), subject: String(item.subject || 'ทุกวิชา'), score: Number(item.score || 0), total: Number(item.total || 0), percent: Number(item.percent || 0), details: Array.isArray(item.details) ? item.details : [] };
@@ -170,8 +204,11 @@
   return Object.freeze({
     TABLES: Object.freeze([...TABLES]),
     EMPTY: Object.freeze(clone(EMPTY)),
+    QUESTION_PROMPT_MAX_LENGTH,
+    QUESTION_ANSWER_MAX_INDEX,
     stable, canonicalState, stateFingerprint, byId,
     mergeStates, findSyncConflicts, mergeThreeWay,
-    dateToIso, toRows, fromRows, parseJsonArray
+    dateToIso, validateQuestionTopic, validateQuestionPrompt, validateQuestionAnswer,
+    toRows, fromRows, parseJsonArray
   });
 });
