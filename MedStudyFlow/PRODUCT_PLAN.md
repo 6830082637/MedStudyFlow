@@ -251,17 +251,18 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - ใช้เฉพาะ HTTPS บนโดเมน MyCourseVille และไม่ติดตาม redirect ไปโดเมนอื่น
 
 **สถานะ ณ 6 ธันวาคม 2026**
-- PR #52 บน `feat/level-e-icalendar-import` เพิ่มการนำเข้าไฟล์ `.ics` แบบ local-first, Preview, กรองงานย้อนหลัง/อนาคต, เลือกรายการ, จับคู่รายวิชา และป้องกันรายการซ้ำด้วย UID
-- PR เดียวกันกำลังต่อยอด Automatic Calendar Sync ผ่าน Supabase Edge Function, Supabase Vault, pg_cron และ pg_net โดยตั้งรอบตรวจทุก 5 นาที พร้อมรองรับ ETag/Last-Modified
-- Backend migration และ Edge Function เป็นโค้ดใน PR เท่านั้น ยัง **ไม่ได้ apply migration, deploy Edge Function หรือเปิดใช้งาน Cron** กับ Supabase ที่ใช้งานจริง และยังไม่ใช่ Production release
-- ยังไม่ได้ทดสอบ Calendar URL จริงจากบัญชีผู้ใช้ ห้ามส่ง URL ส่วนตัวในบทสนทนา
+- PR #52 บน branch feat/level-e-icalendar-import เพิ่มการนำเข้าไฟล์ .ics แบบ local-first, Preview, กรองงานย้อนหลัง/อนาคต, เลือกรายการ, จับคู่รายวิชา และป้องกันรายการซ้ำด้วย UID
+- Apply Supabase migrations ทั้งสองรายการสำเร็จแล้ว: add_task_source_metadata และ add_mycourseville_calendar_sync
+- Supabase Edge Function mycourseville-calendar-sync มีสถานะ ACTIVE; ตาราง Vault, RLS และ Cron Job mcv-calendar-poll ถูกติดตั้งแล้ว โดย Cron แสดงสถานะ active และตั้งรอบทุก 5 นาที
+- ขณะนี้ยังไม่มี Calendar URL ของผู้ใช้ถูกบันทึกใน Vault และยังไม่ได้ดึงข้อมูลหรือสร้าง Task จาก MyCourseVille; Cron จะเริ่มเรียก poll เมื่อมีการเชื่อมต่อ Calendar ครั้งแรกและมี publishable key สำหรับ gateway
+- Vercel Preview พร้อมสำหรับทดสอบ แต่ PR ยังไม่ merge เข้า develop และหน้า Production ยังไม่ได้ deploy ฟีเจอร์นี้
 
 **ลำดับการพัฒนา**
-1. **E0 — ยืนยัน Calendar Feed:** ตรวจว่ามี Assignment, รายละเอียด, UID และกำหนดส่งครบ โดยป้อน URL ใน Study Planner เท่านั้น
+1. **E0 — ยืนยัน Calendar Feed (รอทดสอบกับบัญชีจริง):** ตรวจว่ามี Assignment, รายละเอียด, UID และกำหนดส่งครบ โดยป้อน URL ใน Study Planner ของ Preview เท่านั้น
 2. **E1 — iCalendar Import MVP (เสร็จใน PR #52):** นำเข้า .ics พร้อม Preview, ค้นหา/กรอง, เลือกกิจกรรม, จับคู่วิชา และป้องกันรายการซ้ำ
-3. **E2 — Near-real-time Calendar Sync (กำลังพัฒนา):** เก็บ URL ใน Vault, ตรวจ Feed ทุก 5 นาที, ใช้ ETag/Last-Modified, อัปเดตงานที่เลือกไว้ และซิงก์ข้ามอุปกรณ์ผ่าน Cloud Sync/Realtime
-4. **E3 — Reliability & Privacy:** จำกัด Feed 2 MB/2,000 events, HTTPS และ redirect เฉพาะ MyCourseVille, timeout, UID-based upsert, ไม่ลบงานอัตโนมัติ, รักษา status/notes/การแก้ไขของผู้ใช้
-5. **E4 — ยืนยันการใช้งานจริง:** ทดสอบ Feed จริง, การแก้ไข/ยกเลิก, Feed หมดอายุ, เครือข่าย และข้ามอุปกรณ์ ก่อนเปิดใช้งานจริง
+3. **E2 — Near-real-time Calendar Sync (Backend ติดตั้งแล้ว; รอ Feed validation):** เก็บ URL ใน Vault, ตรวจ Feed ทุก 5 นาที, ใช้ ETag/Last-Modified, อัปเดตงานที่เลือกไว้ และซิงก์ข้ามอุปกรณ์ผ่าน Cloud Sync/Realtime
+4. **E3 — Reliability & Privacy:** ทดสอบ Feed จริง, การเชื่อมต่อ/ตัดการเชื่อมต่อ, ข้อผิดพลาดของ Feed, การยกเลิก/แก้ไข, และการกู้คืน; จำกัด Feed 2 MB/2,000 events, HTTPS และ redirect เฉพาะ MyCourseVille, ไม่ลบงานอัตโนมัติ
+5. **E4 — ยืนยันการใช้งานจริง:** ทดสอบการอัปเดตจริงภายในรอบ 5 นาที, Feed หมดอายุ, เครือข่าย, Cloud Sync และข้ามอุปกรณ์ ก่อนพิจารณา merge/release
 
 **การป้องกันกิจกรรมที่ไม่ใช่งาน**
 - การเชื่อมต่อครั้งแรกจะแสดงรายการใน Calendar ให้ผู้ใช้เลือกเองว่าจะนำรายการใดเข้า Study Planner เพื่อไม่ให้นัดประชุมถูกเพิ่มเป็นงานโดยไม่ตั้งใจ
@@ -273,7 +274,6 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Calendar URL ไม่ปรากฏใน client storage, task metadata, Git, logs หรือ response
 - งานไม่ซ้ำ ไม่ลบข้อมูลผู้ใช้โดยอัตโนมัติ และทำงานข้ามอุปกรณ์
 - แสดงเวลาซิงก์ล่าสุดและข้อผิดพลาดอย่างโปร่งใส โดยไม่อ้างว่าเป็นการอัปเดตทันที
-
 ## 9. Acceptance checklist for the first prototype
 
 - [ ] เพิ่มและแก้ไขรายวิชาได้โดยข้อมูลที่ผูกอยู่ไม่สูญหาย
