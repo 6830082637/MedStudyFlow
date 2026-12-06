@@ -158,9 +158,9 @@
         (dueTasks.length > names.length ? '\\nและอีก ' + (dueTasks.length - names.length) + ' งาน' : '');
       const options = { body, tag: 'medstudyflow-due-reminders-' + today, icon: './icon-192.png', badge: './icon-192.png' };
       if (serviceWorkerRegistration?.showNotification) {
-        await serviceWorkerRegistration.showNotification('MedStudyFlow · แจ้งเตือนงาน', options);
+        await serviceWorkerRegistration.showNotification('MT StudyFlow · แจ้งเตือนงาน', options);
       } else {
-        const notification = new Notification('MedStudyFlow · แจ้งเตือนงาน', options);
+        const notification = new Notification('MT StudyFlow · แจ้งเตือนงาน', options);
         notification.onclick = () => { window.focus(); goTo('planner'); notification.close(); };
       }
       localStorage.setItem(REMINDER_LAST_SENT_KEY, today);
@@ -1142,7 +1142,7 @@
 
   async function previewMyCourseVilleFeed(feedUrl = '') {
     const api = window.MedStudyFlowCloud;
-    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MT StudyFlow Cloud ก่อน'); return; }
     myCourseVilleConnectionPreview = null;
     myCourseVillePendingFeedUrl = '';
     try {
@@ -1170,7 +1170,7 @@
 
   async function runMyCourseVilleConnectionAction(action, payload = {}) {
     const api = window.MedStudyFlowCloud;
-    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MT StudyFlow Cloud ก่อน'); return; }
     try {
       const result = await api.invokeMyCourseVille(action, payload);
       myCourseVilleConnectionStatus = result.connection || myCourseVilleConnectionStatus;
@@ -1255,7 +1255,7 @@
       escapeHTML((subject.code ? subject.code + ' · ' : '') + subject.name) + '</option>'
     ).join('');
     const stateLabel = myCourseVilleConnectionLoading ? 'กำลังตรวจสอบสถานะ...' :
-      !signedIn ? 'กรุณาเข้าสู่ระบบ MedStudyFlow Cloud เพื่อใช้งานการซิงก์อัตโนมัติ' :
+      !signedIn ? 'กรุณาเข้าสู่ระบบ MT StudyFlow Cloud เพื่อใช้งานการซิงก์อัตโนมัติ' :
       connected ? 'เชื่อมต่อแล้ว · ซิงก์ล่าสุด ' + (status.lastSyncedAt ? new Date(status.lastSyncedAt).toLocaleString('th-TH') : 'ยังไม่มีประวัติ') :
       'ยังไม่ได้เชื่อมต่อ Calendar URL';
     const error = myCourseVilleConnectionError || status.lastError || '';
@@ -3301,7 +3301,7 @@
     const previewText = pdfImportContext.text ? pdfImportContext.text.slice(0, 4000) : '';
     return `<section class="panel pdf-import-panel">
       <div class="panel-heading"><div><h3>สร้างข้อสอบจาก PDF</h3><p>อ่านเอกสารในเบราว์เซอร์ แล้วใช้ AI ช่วยร่างข้อสอบก่อนตรวจแก้และบันทึก</p></div><span class="panel-icon">PDF</span></div>
-      <div class="pdf-privacy-note"><b>ความเป็นส่วนตัว:</b> ไฟล์ PDF จะถูกอ่านในเบราว์เซอร์และไม่ถูกอัปโหลดไปยัง MedStudyFlow หรือ Supabase อัตโนมัติ การนำข้อความไปให้ AI ต้องกดคัดลอก Prompt แล้ววางในเครื่องมือ AI ที่คุณเลือกเอง</div>
+      <div class="pdf-privacy-note"><b>ความเป็นส่วนตัว:</b> ไฟล์ PDF จะถูกอ่านในเบราว์เซอร์และไม่ถูกอัปโหลดไปยัง MT StudyFlow หรือ Supabase อัตโนมัติ การนำข้อความไปให้ AI ต้องกดคัดลอก Prompt แล้ววางในเครื่องมือ AI ที่คุณเลือกเอง</div>
       <div class="pdf-step-grid">
         <div class="pdf-step">
           <span class="pdf-step-number">01</span><h4>เลือกเอกสารและอ่านข้อความ</h4>
@@ -4489,7 +4489,7 @@
     if (form.id === 'mcvCalendarConnectForm') {
       event.preventDefault();
       const feedUrl = String($('#mcvCalendarUrl')?.value || '').trim();
-      if (!window.MedStudyFlowCloud?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+      if (!window.MedStudyFlowCloud?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MT StudyFlow Cloud ก่อน'); return; }
       if (!feedUrl && !myCourseVilleConnectionStatus?.connected) { toast('กรุณากรอก Calendar URL'); return; }
       previewMyCourseVilleFeed(feedUrl);
       return;
