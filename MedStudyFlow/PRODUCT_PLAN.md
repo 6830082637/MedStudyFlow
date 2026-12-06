@@ -250,20 +250,22 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Near-real-time หมายถึงการตรวจ Feed อัตโนมัติเป็นรอบเวลา ไม่ใช่ Push แบบทันที และความเร็วที่เห็นจริงยังขึ้นกับเวลาที่ MyCourseVille อัปเดต Feed
 - ใช้เฉพาะ HTTPS บนโดเมน MyCourseVille และไม่ติดตาม redirect ไปโดเมนอื่น
 
-**สถานะ ณ 6 ธันวาคม 2026**
-- PR #52 บน branch feat/level-e-icalendar-import เพิ่มการนำเข้าไฟล์ .ics แบบ local-first, Preview, กรองงานย้อนหลัง/อนาคต, เลือกรายการ, จับคู่รายวิชา และป้องกันรายการซ้ำด้วย UID
-- Apply Supabase migrations ทั้งสามรายการสำเร็จแล้ว: add_task_source_metadata, add_mycourseville_calendar_sync และ preserve_task_source_metadata_legacy_clients
-- Supabase Edge Function mycourseville-calendar-sync มีสถานะ ACTIVE; ตาราง Vault, RLS และ Cron Job mcv-calendar-poll ถูกติดตั้งแล้ว โดย Cron แสดงสถานะ active และตั้งรอบทุก 5 นาที
-- Database Trigger preserve_task_source_metadata_legacy_clients ผ่านการทดสอบแล้ว: client รุ่นเก่าที่ส่ง metadata ว่างจะไม่ลบ provenance ของงานที่นำเข้า และ Edge Function ยังสามารถอัปเดต metadata ใหม่ได้
-- ขณะนี้ยังไม่มี Calendar URL ของผู้ใช้ถูกบันทึกใน Vault และยังไม่ได้ดึงข้อมูลหรือสร้าง Task จาก MyCourseVille; Cron จะเริ่มเรียก poll เมื่อมีการเชื่อมต่อ Calendar ครั้งแรกและมี publishable key สำหรับ gateway
-- Vercel Preview พร้อมสำหรับทดสอบ แต่ PR ยังไม่ merge เข้า develop และหน้า Production ยังไม่ได้ deploy ฟีเจอร์นี้
+**สถานะ ณ 6 ธันวาคม 2026 — อัปเดตหลังทดสอบ Feed จริง**
+- PR #52 บน branch feat/level-e-icalendar-import ประกอบด้วยการนำเข้าไฟล์ .ics แบบ local-first และ Auto Sync ผ่าน Calendar URL พร้อม Preview, กรอง/ค้นหา, เลือกรายการ, จับคู่รายวิชา และป้องกันรายการซ้ำด้วย UID
+- Supabase migrations รวมทั้งการให้สิทธิ์ SELECT/INSERT/UPDATE เฉพาะ service_role บน public.tasks ถูก Apply แล้ว; anon ไม่ได้รับสิทธิ์เพิ่มและ RLS ยังคงเปิด
+- Supabase Edge Function mycourseville-calendar-sync เป็น ACTIVE เวอร์ชัน 7; URL ส่วนตัวอยู่ใน Vault เท่านั้น ส่วน Cron mcv-calendar-poll active ทุก 5 นาที
+- ทดสอบ Feed ของบัญชีจริงสำเร็จ: poll ตรวจ 1 connection และ succeeded 1 รายการ โดยมี 2 Event ที่ผู้ใช้เลือก, last_error เป็น null; ข้อมูล Assignment ภาษาไทยถูกเก็บครบและชื่อที่ใช้ใน Task ตรงกับชื่อเต็มใน metadata
+- Feed จริงปัจจุบันส่ง Last-Modified แต่ไม่มี ETag; การส่ง If-None-Match / If-Modified-Since และ HTTP 304 ถูกทดสอบแยกด้วย mock HTTP regression tests
+- Browser E2E สำหรับการนำเข้าไฟล์ .ics ผ่าน: เลือกเฉพาะรายการ, ปิดการเลือก Event ที่ถูกยกเลิก, ป้องกันรายการซ้ำ, รักษาชื่อ/กำหนดส่ง/หมายเหตุ/สถานะที่ผู้ใช้แก้เอง และไม่ลบ Task เมื่อ Snapshot ถัดไปไม่มี UID เดิม
+- CI ล่าสุด run #130 ผ่าน 77/77 Unit tests และ 32/32 Browser E2E tests
+- Vercel Preview ของ commit ล่าสุด READY; PR #52 ยังเปิดและ target develop, ยังไม่ได้ merge หรือ deploy Frontend Production
 
 **ลำดับการพัฒนา**
-1. **E0 — ยืนยัน Calendar Feed (รอทดสอบกับบัญชีจริง):** ตรวจว่ามี Assignment, รายละเอียด, UID และกำหนดส่งครบ โดยป้อน URL ใน Study Planner ของ Preview เท่านั้น
-2. **E1 — iCalendar Import MVP (เสร็จใน PR #52):** นำเข้า .ics พร้อม Preview, ค้นหา/กรอง, เลือกกิจกรรม, จับคู่วิชา และป้องกันรายการซ้ำ
-3. **E2 — Near-real-time Calendar Sync (Backend ติดตั้งแล้ว; รอ Feed validation):** เก็บ URL ใน Vault, ตรวจ Feed ทุก 5 นาที, ใช้ ETag/Last-Modified, อัปเดตงานที่เลือกไว้ และซิงก์ข้ามอุปกรณ์ผ่าน Cloud Sync/Realtime
-4. **E3 — Reliability & Privacy:** ทดสอบ Feed จริง, การเชื่อมต่อ/ตัดการเชื่อมต่อ, ข้อผิดพลาดของ Feed, การยกเลิก/แก้ไข, และการกู้คืน; จำกัด Feed 2 MB/2,000 events, HTTPS และ redirect เฉพาะ MyCourseVille, ไม่ลบงานอัตโนมัติ
-5. **E4 — ยืนยันการใช้งานจริง:** ทดสอบการอัปเดตจริงภายในรอบ 5 นาที, Feed หมดอายุ, เครือข่าย, Cloud Sync และข้ามอุปกรณ์ ก่อนพิจารณา merge/release
+1. **E0 — ยืนยัน Calendar Feed (เสร็จ):** ตรวจ Feed จริงและยืนยันว่ามี Assignment, รายละเอียด, UID และกำหนดส่งที่ใช้สร้าง Task ได้
+2. **E1 — iCalendar Import MVP (เสร็จ):** นำเข้า .ics พร้อม Preview, ค้นหา/กรอง, เลือกกิจกรรม, จับคู่วิชา, UID duplicate protection และ non-destructive re-import
+3. **E2 — Near-real-time Calendar Sync (ติดตั้งและทดสอบ Feed จริงแล้ว):** URL ใน Vault, polling ทุก 5 นาที, Last-Modified/ETag conditional request, selected event updates และ Cloud Sync path
+4. **E3 — Reliability & Privacy (automated coverage ผ่าน):** ทดสอบ charset, malformed/oversized feed, URL/redirect restriction, HTTP 304, cancellation, preservation of user edits, duplicate prevention, missing UID/non-deletion และ privacy error handling
+5. **E4 — ยืนยันการใช้งานจริง (ยังเหลือ):** ยืนยันว่า polling ตาม Cron 5 นาทีรับ Event ที่เปลี่ยนจริง, ทดสอบการเปลี่ยน/ยกเลิก Event จากต้นทาง และตรวจการแสดงผล/refresh ข้ามอุปกรณ์จริงอย่างน้อย 2 เครื่อง
 
 **การป้องกันกิจกรรมที่ไม่ใช่งาน**
 - การเชื่อมต่อครั้งแรกจะแสดงรายการใน Calendar ให้ผู้ใช้เลือกเองว่าจะนำรายการใดเข้า Study Planner เพื่อไม่ให้นัดประชุมถูกเพิ่มเป็นงานโดยไม่ตั้งใจ
