@@ -2686,6 +2686,17 @@ test('QuizGen matches page width, retains Dashboard block spacing, and uses read
   expect(optionColors.background).toBe('rgb(36, 51, 77)');
   expect(optionColors.border).toBe('rgb(113, 132, 163)');
 
+  await firstOption.hover();
+  await expect(firstOption).toHaveCSS('background-color', 'rgb(45, 61, 88)');
+  await expect(firstOption).toHaveCSS('border-top-color', 'rgb(198, 160, 232)');
+  await expect(firstOption).toHaveCSS('color', 'rgb(242, 239, 248)');
+
+  await firstOption.locator('input').check();
+  await expect(firstOption).toHaveCSS('background-color', 'rgb(53, 39, 68)');
+  await expect(firstOption).toHaveCSS('border-top-color', 'rgb(198, 160, 232)');
+  await expect(firstOption).toHaveCSS('color', 'rgb(242, 239, 248)');
+  await expect(firstOption.locator('span')).toHaveCSS('color', 'rgb(242, 239, 248)');
+
   // Navigating away saves the active exam, allowing the Dashboard spacing to be checked in context.
   await page.locator('.nav-item[data-page="dashboard"]').evaluate((element) => element.click());
   await expect(page.locator('.hero-panel')).toBeVisible();
