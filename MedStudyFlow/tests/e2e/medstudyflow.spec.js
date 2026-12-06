@@ -2908,6 +2908,9 @@ test('Theme switching changes colors only, Template Font applies globally, and A
   console.log('[theme-geometry] mobile parity passed');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
+  // Continue functional Settings and Calendar Sync assertions at desktop width;
+  // the mobile drawer is intentionally off-canvas until the menu toggle is opened.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('.nav-item[data-page="settings"]').click();
   await expect(page.locator('#fontPreference')).toHaveValue('ibm');
   await page.locator('#fontPreference').selectOption('prompt');
