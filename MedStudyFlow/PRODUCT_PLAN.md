@@ -252,8 +252,9 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 
 **สถานะ ณ 6 ธันวาคม 2026**
 - PR #52 บน branch feat/level-e-icalendar-import เพิ่มการนำเข้าไฟล์ .ics แบบ local-first, Preview, กรองงานย้อนหลัง/อนาคต, เลือกรายการ, จับคู่รายวิชา และป้องกันรายการซ้ำด้วย UID
-- Apply Supabase migrations ทั้งสองรายการสำเร็จแล้ว: add_task_source_metadata และ add_mycourseville_calendar_sync
+- Apply Supabase migrations ทั้งสามรายการสำเร็จแล้ว: add_task_source_metadata, add_mycourseville_calendar_sync และ preserve_task_source_metadata_legacy_clients
 - Supabase Edge Function mycourseville-calendar-sync มีสถานะ ACTIVE; ตาราง Vault, RLS และ Cron Job mcv-calendar-poll ถูกติดตั้งแล้ว โดย Cron แสดงสถานะ active และตั้งรอบทุก 5 นาที
+- Database Trigger preserve_task_source_metadata_legacy_clients ผ่านการทดสอบแล้ว: client รุ่นเก่าที่ส่ง metadata ว่างจะไม่ลบ provenance ของงานที่นำเข้า และ Edge Function ยังสามารถอัปเดต metadata ใหม่ได้
 - ขณะนี้ยังไม่มี Calendar URL ของผู้ใช้ถูกบันทึกใน Vault และยังไม่ได้ดึงข้อมูลหรือสร้าง Task จาก MyCourseVille; Cron จะเริ่มเรียก poll เมื่อมีการเชื่อมต่อ Calendar ครั้งแรกและมี publishable key สำหรับ gateway
 - Vercel Preview พร้อมสำหรับทดสอบ แต่ PR ยังไม่ merge เข้า develop และหน้า Production ยังไม่ได้ deploy ฟีเจอร์นี้
 
