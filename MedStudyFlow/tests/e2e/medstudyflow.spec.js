@@ -1184,6 +1184,41 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
 });
 
 
+
+test('Mobile navigation closes with Escape and core workspaces fit a 360px viewport', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+
+  const menuButton = page.locator('#mobileMenu');
+  const sidebar = page.locator('#sidebar');
+  await menuButton.click();
+  await expect(sidebar).toHaveClass(/open/);
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(sidebar).not.toHaveClass(/open/);
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+
+  const destinations = ['dashboard', 'analytics', 'recommendations', 'subjects', 'planner', 'labmate', 'quizgen', 'settings'];
+  for (const destination of destinations) {
+    await menuButton.click();
+    await expect(sidebar).toHaveClass(/open/);
+    await page.locator('.nav-item[data-page="' + destination + '"]').click();
+    await expect(page.locator('#pageContent')).toBeVisible();
+    await expect(page.locator('.nav-item[data-page="' + destination + '"]')).toHaveClass(/active/);
+
+    const widths = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      content: document.querySelector('#pageContent')?.scrollWidth || 0,
+      contentViewport: document.querySelector('#pageContent')?.clientWidth || 0
+    }));
+    expect(widths.document, destination + ' document horizontal overflow').toBeLessThanOrEqual(widths.viewport + 1);
+    expect(widths.content, destination + ' content horizontal overflow').toBeLessThanOrEqual(widths.contentViewport + 1);
+    await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+  }
+});
+
 test('Settings opens without runtime errors and exports a downloadable JSON backup', async ({ page }) => {
   await preparePage(page);
   const pageErrors = [];
