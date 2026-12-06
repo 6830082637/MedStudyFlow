@@ -1,4 +1,5 @@
-import { decodeCalendarBytes, parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "./_shared/mcv-icalendar.mjs";
+import { parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "./_shared/mcv-icalendar.mjs";
+import { fetchCalendarFeed, validateCalendarUrl } from "./_shared/calendar-feed.mjs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -6,10 +7,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json; charset=utf-8",
 };
-const MAX_FEED_BYTES = 2 * 1024 * 1024;
 const BATCH_SIZE = 150;
-const ALLOWED_HOST = (hostname: string) =>
-  hostname === "mycourseville.com" || hostname.endsWith(".mycourseville.com");
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: corsHeaders });
@@ -59,64 +57,6 @@ async function authenticateUser(request: Request) {
   if (!response.ok) return null;
   const user = await response.json().catch(() => null);
   return user && typeof user.id === "string" ? user : null;
-}
-function validateCalendarUrl(raw: unknown) {
-  const text = String(raw || "").trim();
-  if (!text || text.length > 4096) throw new Error("กรุณาระบุ Calendar URL ที่ถูกต้อง");
-  let url: URL;
-  try { url = new URL(text); } catch { throw new Error("รูปแบบ Calendar URL ไม่ถูกต้อง"); }
-  if (url.protocol !== "https:" || !ALLOWED_HOST(url.hostname.toLowerCase()) ||
-      url.username || url.password || url.port || url.hash) {
-    throw new Error("ลิงก์ต้องเป็น HTTPS จากโดเมน MyCourseVille เท่านั้น");
-  }
-  return url;
-}
-async function fetchCalendarFeed(rawUrl: string, etag?: string | null, lastModified?: string | null) {
-  let url = validateCalendarUrl(rawUrl);
-  const headers: Record<string, string> = {
-    Accept: "text/calendar, text/plain;q=0.9, */*;q=0.5",
-    "User-Agent": "MedStudyFlow-Calendar-Sync/1.0",
-  };
-  if (etag) headers["If-None-Match"] = etag;
-  if (lastModified) headers["If-Modified-Since"] = lastModified;
-  for (let redirectCount = 0; redirectCount <= 2; redirectCount++) {
-    let response: Response;
-    try {
-      response = await fetch(url.toString(), {
-        method: "GET", headers, redirect: "manual", signal: AbortSignal.timeout(12000),
-      });
-    } catch {
-      throw new Error("ไม่สามารถเชื่อมต่อ Calendar Feed ได้ กรุณาตรวจสอบลิงก์หรือเครือข่าย");
-    }
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get("Location");
-      if (!location || redirectCount === 2) throw new Error("Calendar Feed เปลี่ยนเส้นทางเกินขอบเขตที่รองรับ");
-      try {
-        const next = new URL(location, url);
-        if (next.protocol !== "https:" || !ALLOWED_HOST(next.hostname.toLowerCase()) ||
-            next.username || next.password || next.port || next.hash) throw new Error("redirect");
-        url = next;
-        continue;
-      } catch {
-        throw new Error("Calendar Feed เปลี่ยนไปยังปลายทางที่ไม่อนุญาต");
-      }
-    }
-    if (response.status === 304) return {
-      notModified: true, etag: etag || "", lastModified: lastModified || "", parsed: null,
-    };
-    if (!response.ok) throw new Error("MyCourseVille ตอบกลับ HTTP " + response.status + " ขณะอ่าน Calendar Feed");
-    const contentLength = Number(response.headers.get("Content-Length") || 0);
-    if (contentLength > MAX_FEED_BYTES) throw new Error("Calendar Feed มีขนาดเกิน 2 MB");
-    const bytes = await response.arrayBuffer();
-    if (bytes.byteLength > MAX_FEED_BYTES) throw new Error("Calendar Feed มีขนาดเกิน 2 MB");
-    const text = decodeCalendarBytes(bytes, response.headers.get("Content-Type") || "");
-    const parsed = parseICalendar(text);
-    return {
-      notModified: false, etag: response.headers.get("ETag") || "",
-      lastModified: response.headers.get("Last-Modified") || "", parsed,
-    };
-  }
-  throw new Error("ไม่สามารถอ่าน Calendar Feed ได้");
 }
 async function getConnection(userId: string) {
   const query = new URLSearchParams({
