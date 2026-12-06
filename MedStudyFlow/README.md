@@ -317,3 +317,8 @@ Level F will redesign every MT StudyFlow screen so the app feels modern, layered
 - Work proceeds in feature branches and Preview batches, beginning with F0/F1; no direct Production changes.
 
 Level F runs in parallel while Level E's real-source-change and second-device acceptance checks are paused. The pause does not stop the existing MyCourseVille polling service. See PRODUCT_PLAN.md for the detailed roadmap.
+
+
+## MT StudyFlow visual identity update
+
+The application now uses the owner-specified Lavender Twilight — Blue Gray Light/Dark neutral palette, a persistent local theme toggle, and a TailwindAdmin-inspired light-sidebar/topbar layout. Existing page logic, IDs, Cloud Sync, quiz and planner features are preserved. FC Vision Rounded is configured as the preferred UI face; only the static Bold face was supplied, so all standard UI weights use that face while MathJax retains its math fonts. The supplied logo asset and exact font binary are added as the next asset portion of the same visual foundation.
