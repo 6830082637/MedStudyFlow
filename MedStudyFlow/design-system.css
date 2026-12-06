@@ -1715,3 +1715,311 @@ body :not(mjx-container):not(mjx-container *) {
   .subject-actions{margin-left:auto}
   .calendar-task-item{align-items:flex-start}
 }
+
+
+/* ==========================================================================
+   LEVEL F — F3 QuizGen visual refinement
+   Library, builders, flashcards, exam workspace, results and history.
+   ========================================================================== */
+
+/* QuizGen library, filters and collection cards */
+.quizgen-section-tabs { border-bottom-color:var(--border); }
+.quizgen-library-toolbar { gap:14px; }
+.quizgen-search {
+  border-color:var(--border);
+  background:var(--surface);
+  box-shadow:var(--ds-shadow-sm);
+}
+.quizgen-search > span { color:var(--text-muted); }
+.quizgen-search input { color:var(--text-primary); }
+.quizgen-search input::placeholder { color:var(--text-secondary); }
+.quizgen-filters { border:1px solid var(--border); background:var(--surface-secondary); }
+.quizgen-filter-button { color:var(--text-secondary); }
+.quizgen-filter-button:hover { background:var(--surface-tertiary); color:var(--text-primary); }
+.quizgen-filter-button.is-active { border:1px solid var(--border); background:var(--surface); color:var(--primary-strong); box-shadow:var(--ds-shadow-sm); }
+.quizgen-library-section { margin-bottom:30px; }
+.quizgen-section-heading h2 { color:var(--text-primary); }
+.quizgen-section-heading p { color:var(--text-secondary); }
+.quizgen-section-count { border:1px solid var(--border); background:var(--surface-secondary); color:var(--text-secondary); }
+.quizgen-library-grid { gap:15px; }
+.quizgen-set-card,.quizgen-flashcard-card,.quizgen-exam-card {
+  min-width:0;
+  overflow:hidden;
+  border:1px solid var(--border);
+  border-radius:16px;
+  background:var(--surface);
+  box-shadow:var(--ds-shadow-sm);
+  color:var(--text-primary);
+  transition:transform var(--ds-motion-fast),border-color var(--ds-motion-fast),box-shadow var(--ds-motion-fast);
+}
+.quizgen-set-card:hover,.quizgen-flashcard-card:hover,.quizgen-exam-card:hover {
+  transform:translateY(-2px);
+  border-color:var(--border-strong);
+  box-shadow:var(--ds-shadow-card);
+}
+.quizgen-card-art { border-bottom:1px solid var(--border); }
+.quizgen-art-flashcards { background:linear-gradient(135deg,var(--bg-info),var(--surface-secondary)); color:var(--secondary); }
+.quizgen-art-exam { background:linear-gradient(135deg,var(--primary-soft),var(--surface-secondary)); color:var(--primary-strong); }
+.quizgen-card-body { color:var(--text-primary); }
+.quizgen-card-body h3,.quizgen-card-body b { color:var(--text-primary); }
+.quizgen-card-body p,.quizgen-card-meta,.quizgen-card-meta span { color:var(--text-secondary); }
+.quizgen-card-count { color:var(--text-secondary); }
+.quizgen-card-footer { border-top:1px solid var(--border); }
+.quizgen-continue-button { background:var(--primary); color:var(--primary-contrast-text); }
+.quizgen-continue-button:hover { background:var(--primary-hover); color:var(--primary-contrast-text); }
+.quizgen-more-button { border-color:var(--border); background:var(--surface); color:var(--text-secondary); }
+.quizgen-more-button:hover,.quizgen-more-button[aria-expanded=true] { border-color:var(--primary); background:var(--primary-soft); color:var(--primary-strong); }
+.quizgen-card-menu { border-color:var(--border); background:var(--surface); box-shadow:var(--ds-shadow-raised); }
+.quizgen-card-menu button { background:transparent; color:var(--text-primary); }
+.quizgen-card-menu button:hover { background:var(--surface-secondary); color:var(--primary-strong); }
+.quizgen-card-menu button.is-danger { color:var(--danger-text); }
+.quizgen-empty,.quizgen-section-empty,.quizgen-search-empty {
+  border:1px dashed var(--border-strong);
+  border-radius:15px;
+  background:var(--surface-secondary);
+  color:var(--text-secondary);
+}
+.quizgen-empty-icon { background:var(--primary-soft); color:var(--primary-strong); }
+
+/* Builders, drafts, dialogs and exam launch */
+.quizgen-modal-backdrop,.quizgen-launch-backdrop { background:rgba(21,35,52,.52); backdrop-filter:blur(5px); }
+.quizgen-create-modal,.quizgen-launch-modal {
+  border:1px solid var(--border);
+  border-radius:18px;
+  background:var(--surface);
+  color:var(--text-primary);
+  box-shadow:var(--ds-shadow-raised);
+}
+.quizgen-modal-head,.quizgen-launch-head { border-bottom:1px solid var(--border); }
+.quizgen-modal-head h2,.quizgen-launch-head h2 { color:var(--text-primary); }
+.quizgen-modal-kicker { color:var(--primary-strong); }
+.quizgen-modal-close { border:1px solid var(--border); background:var(--surface-secondary); color:var(--text-secondary); }
+.quizgen-modal-close:hover { background:var(--primary-soft); color:var(--primary-strong); }
+.study-set-builder,.exam-builder-panel { background:var(--surface); color:var(--text-primary); }
+.study-builder-fields { gap:13px; }
+.study-import-form,.exam-import-form { border-color:var(--border); background:var(--surface-secondary); }
+.study-import-hint,.quizgen-math-help { border-color:var(--border); background:var(--bg-info); color:var(--info-text); }
+.exam-format-guide { border-color:var(--border); background:var(--surface-secondary); color:var(--text-secondary); }
+.exam-draft-panel,.study-draft-panel {
+  border:1px solid var(--border);
+  border-radius:14px;
+  background:var(--surface);
+  color:var(--text-primary);
+  box-shadow:var(--ds-shadow-sm);
+}
+.exam-draft-card,.study-draft-row {
+  border:1px solid var(--border);
+  border-radius:11px;
+  background:var(--surface-secondary);
+  color:var(--text-primary);
+}
+.exam-draft-top,.study-draft-row-head { border-color:var(--border); }
+.exam-preview-answer,.exam-preview-options,.exam-preview-matching { background:var(--surface); border-color:var(--border); color:var(--text-primary); }
+.exam-preview-answer { background:var(--bg-success); color:var(--success-text); }
+.exam-type-pill { border:1px solid var(--border); background:var(--surface-secondary); color:var(--text-secondary); }
+.exam-type-pill.type-mcq { background:var(--bg-info); color:var(--info-text); }
+.exam-type-pill.type-true_false { background:var(--bg-success); color:var(--success-text); }
+.exam-type-pill.type-matching { background:var(--primary-soft); color:var(--primary-strong); }
+.exam-type-pill.type-short_answer { background:var(--bg-warning); color:var(--warning-text); }
+.quizgen-launch-option {
+  border:1px solid var(--border);
+  border-radius:13px;
+  background:var(--surface);
+  color:var(--text-primary);
+}
+.quizgen-launch-option:hover,.quizgen-launch-option.is-selected { border-color:var(--primary); background:var(--primary-soft); }
+.quizgen-launch-option h3,.quizgen-launch-option b { color:var(--text-primary); }
+.quizgen-launch-option p,.quizgen-launch-time-copy,.quizgen-launch-footnote { color:var(--text-secondary); }
+.quizgen-launch-option-icon { background:var(--primary-soft); color:var(--primary-strong); }
+.quizgen-launch-modal select,.quizgen-launch-modal input { border-color:var(--border-strong); background:var(--surface-secondary); color:var(--text-primary); }
+
+/* Flashcard and spaced-repetition workspace */
+.study-question-panel,.study-flashcard-wrap {
+  border:1px solid var(--border);
+  border-radius:18px;
+  background:var(--surface);
+  box-shadow:var(--ds-shadow-card);
+}
+.study-flashcard { color:var(--text-primary); }
+.study-card-side {
+  border:1px solid var(--border);
+  border-radius:17px;
+  background:linear-gradient(145deg,var(--surface),var(--surface-secondary));
+  color:var(--text-primary);
+  box-shadow:var(--ds-shadow-card);
+}
+.study-card-side small,.study-card-side .muted { color:var(--text-secondary); }
+.study-card-bookmark-row { color:var(--accent); }
+.study-session-progress { background:var(--surface-tertiary); }
+.study-session-progress>span { background:linear-gradient(90deg,var(--secondary),var(--primary)); }
+.spaced-current-state,.spaced-no-due,.spaced-empty {
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:var(--surface-secondary);
+  color:var(--text-secondary);
+}
+.spaced-empty-icon { background:var(--primary-soft); color:var(--primary-strong); }
+.spaced-rating-actions { gap:8px; }
+.spaced-rating-button {
+  min-height:44px;
+  border:1px solid var(--border);
+  border-radius:11px;
+  box-shadow:none;
+}
+.spaced-rating-button.rating-again { background:var(--bg-danger); border-color:var(--bg-danger); color:var(--danger-text); }
+.spaced-rating-button.rating-hard { background:var(--bg-warning); border-color:var(--bg-warning); color:var(--warning-text); }
+.spaced-rating-button.rating-good { background:var(--bg-success); border-color:var(--bg-success); color:var(--success-text); }
+.spaced-rating-button.rating-easy { background:var(--bg-info); border-color:var(--bg-info); color:var(--info-text); }
+.study-answer-option,.exam-matching-answer {
+  border:1px solid var(--border-strong);
+  border-radius:11px;
+  background:var(--surface);
+  color:var(--text-primary);
+}
+.study-answer-option:hover,.exam-matching-answer:hover { border-color:var(--primary); background:var(--surface-secondary); }
+.study-answer-option.selected,.exam-matching-answer.selected { border-color:var(--primary); background:var(--primary-soft); color:var(--primary-strong); }
+.study-answer-feedback,.explanation-box {
+  border:1px solid var(--border);
+  border-radius:11px;
+  background:var(--surface-secondary);
+  color:var(--text-primary);
+}
+.study-answer-feedback.is-correct { border-color:var(--bg-success); background:var(--bg-success); color:var(--success-text); }
+.study-answer-feedback.is-wrong { border-color:var(--bg-danger); background:var(--bg-danger); color:var(--danger-text); }
+.field-hint { color:var(--text-secondary); }
+
+/* Exam focus workspace and question navigator */
+.exam-page-heading,.exam-result-page-heading { align-items:flex-start; }
+.exam-page-heading h1,.exam-result-page-heading h1 { color:var(--text-primary); }
+.exam-navigation-panel {
+  border:1px solid var(--border);
+  border-radius:15px;
+  background:var(--surface);
+  box-shadow:var(--ds-shadow-sm);
+}
+.exam-progress-head,.exam-progress-meta,.exam-question-navigation-head { color:var(--text-secondary); }
+.exam-progress-head b,.exam-progress-percent { color:var(--primary-strong); }
+.exam-progress-track { background:var(--surface-tertiary); }
+.exam-progress-track>span { background:linear-gradient(90deg,var(--secondary),var(--primary)); }
+.exam-question-grid { gap:7px; }
+.exam-question-jump {
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:var(--surface-secondary);
+  color:var(--text-secondary);
+}
+.exam-question-jump:hover { border-color:var(--primary); background:var(--primary-soft); color:var(--primary-strong); }
+.exam-question-jump.is-started { border-color:var(--border-strong); background:var(--surface-tertiary); color:var(--text-primary); }
+.exam-question-jump.is-answered { border-color:var(--bg-success); background:var(--bg-success); color:var(--success-text); }
+.exam-question-jump.is-current { outline-color:var(--primary); background:var(--primary-soft); color:var(--primary-strong); }
+.exam-question-jump.is-reviewed { box-shadow:inset 0 0 0 1px var(--secondary); }
+.exam-question-star { color:var(--accent); }
+.exam-navigation-legend { color:var(--text-secondary); }
+.exam-navigation-legend i { border-color:var(--border-strong); background:var(--surface-secondary); }
+.exam-single-question,.exam-question-combined {
+  border:1px solid var(--border);
+  border-radius:17px;
+  background:var(--surface);
+  color:var(--text-primary);
+  box-shadow:var(--ds-shadow-card);
+}
+.exam-single-question-top { border-color:var(--border); color:var(--text-secondary); }
+.exam-question-divider { background:var(--border); }
+.exam-question-flags { gap:8px; }
+.question-bookmark-button.is-active { border-color:var(--accent); background:var(--bg-success); color:var(--success-text); }
+.question-review-button.is-active { border-color:var(--secondary); background:var(--bg-info); color:var(--info-text); }
+.exam-countdown {
+  border:1px solid var(--border);
+  background:var(--surface-secondary);
+  color:var(--primary-strong);
+  font-variant-numeric:tabular-nums;
+}
+.exam-countdown.is-urgent { border-color:var(--bg-danger); background:var(--bg-danger); color:var(--danger-text); }
+.exam-question-controls { border-top:1px solid var(--border); }
+.exam-session-actions { z-index:155; }
+.exam-session-menu { z-index:160; }
+.exam-annotation-toolbar {
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:var(--surface);
+  color:var(--text-primary);
+  box-shadow:var(--ds-shadow-card);
+}
+.exam-annotation-tool-button { border-color:var(--border); background:var(--surface-secondary); color:var(--text-secondary); }
+.exam-annotation-tool-button.is-active { border-color:var(--primary); background:var(--primary-soft); color:var(--primary-strong); }
+.exam-scratchpad-panel { border:1px solid var(--border); background:var(--surface); box-shadow:var(--ds-shadow-raised); }
+.exam-scratchpad-titlebar,.exam-scratchpad-toolbar-dock { border-color:var(--border); background:var(--surface-secondary); color:var(--text-primary); }
+.exam-scratchpad-paper { border-color:var(--border); background-color:var(--surface); color:var(--text-primary); }
+
+/* Exam results, review and history */
+.study-result-panel {
+  border:1px solid var(--border);
+  border-radius:17px;
+  background:linear-gradient(115deg,var(--surface),var(--surface-secondary));
+  color:var(--text-primary);
+  box-shadow:var(--ds-shadow-card);
+}
+.study-result-ring { border-color:var(--primary); color:var(--primary-strong); }
+.exam-result-summary { gap:12px; }
+.exam-result-stat {
+  border:1px solid var(--border);
+  border-radius:13px;
+  background:var(--surface);
+  color:var(--text-secondary);
+}
+.exam-result-stat b { color:var(--text-primary); }
+.exam-result-stat.is-correct { border-color:var(--bg-success); background:var(--bg-success); color:var(--success-text); }
+.exam-result-stat.is-wrong { border-color:var(--bg-danger); background:var(--bg-danger); color:var(--danger-text); }
+.exam-result-stat.is-unanswered { border-color:var(--border); background:var(--surface-secondary); color:var(--text-secondary); }
+.exam-result-review,.exam-review-item,.saved-question-review-card {
+  border:1px solid var(--border);
+  border-radius:13px;
+  background:var(--surface);
+  color:var(--text-primary);
+}
+.exam-review-heading { border-color:var(--border); }
+.exam-review-heading b { color:var(--text-primary); }
+.exam-history-row,.saved-question-card {
+  border:1px solid var(--border);
+  border-radius:13px;
+  background:var(--surface);
+  color:var(--text-primary);
+  box-shadow:var(--ds-shadow-sm);
+}
+.exam-history-row:hover,.saved-question-card:hover { border-color:var(--border-strong); background:var(--surface-secondary); }
+.exam-history-copy b,.saved-question-copy b { color:var(--text-primary); }
+.exam-history-copy small,.saved-question-copy small,.saved-question-meta { color:var(--text-secondary); }
+.exam-history-icon { background:var(--primary-soft); color:var(--primary-strong); }
+.saved-question-tag { border:1px solid var(--border); background:var(--surface-secondary); color:var(--text-secondary); }
+.saved-question-tag.is-bookmarked { background:var(--bg-success); color:var(--success-text); }
+.saved-question-tag.is-review { background:var(--bg-info); color:var(--info-text); }
+.exam-draft-floating {
+  border:1px solid var(--border);
+  border-radius:14px;
+  background:var(--surface);
+  color:var(--text-primary);
+  box-shadow:var(--ds-shadow-raised);
+}
+.exam-draft-floating-heading,.exam-draft-floating-toggle { color:var(--text-primary); }
+.exam-draft-floating-subtitle,.exam-draft-center-note { color:var(--text-secondary); }
+.exam-draft-center-content { border-color:var(--border); }
+.exam-draft-progress { background:var(--surface-tertiary); }
+.exam-draft-progress>span { background:linear-gradient(90deg,var(--secondary),var(--primary)); }
+
+@media(max-width:760px){
+  .quizgen-library-toolbar { align-items:stretch; flex-direction:column; }
+  .quizgen-search { max-width:none; width:100%; }
+  .quizgen-filters { justify-content:space-between; }
+  .quizgen-filter-button { flex:1; }
+  .quizgen-launch-modal,.quizgen-create-modal { width:min(100% - 24px,620px); max-height:calc(100vh - 28px); overflow:auto; }
+  .exam-question-controls { gap:8px; flex-wrap:wrap; }
+  .exam-result-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:430px){
+  .quizgen-library-grid { grid-template-columns:minmax(0,1fr); }
+  .study-draft-row,.exam-draft-card { padding:12px; }
+  .spaced-rating-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .exam-question-flags { flex-wrap:wrap; }
+  .exam-result-summary { gap:8px; }
+  .exam-result-stat { padding:11px; }
+}
