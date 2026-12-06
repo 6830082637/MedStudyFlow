@@ -2511,3 +2511,94 @@ test('Study Planner imports selected iCalendar events and preserves user edits o
   expect(saved.tasks.some((task) => task.title === 'ชื่อที่ผู้ใช้แก้ไขเอง')).toBe(true);
   expect(saved.tasks.some((task) => task.sourceMetadata?.uid === 'e2e-another-assignment')).toBe(true);
 });
+
+
+test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and preserves theme preference', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'dark'));
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+
+  const palette = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const body = getComputedStyle(document.body);
+    const sidebar = getComputedStyle(document.querySelector('.sidebar'));
+    const topbar = getComputedStyle(document.querySelector('.topbar'));
+    const rgb = (value) => {
+      const match = String(value).match(/#([0-9a-f]{6})/i);
+      if (!match) throw new Error('Expected a six-digit hex color: ' + value);
+      const number = parseInt(match[1], 16);
+      return [(number >> 16) & 255, (number >> 8) & 255, number & 255];
+    };
+    const luminance = (hex) => {
+      const channels = rgb(hex).map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    };
+    const ratio = (foreground, background) => {
+      const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+      return (values[0] + 0.05) / (values[1] + 0.05);
+    };
+    const token = (name) => root.getPropertyValue(name).trim();
+    const pairs = {
+      primaryOnCard: ratio(token('--text-primary'), token('--surface')),
+      secondaryOnNested: ratio(token('--text-secondary'), token('--surface-secondary')),
+      mutedOnCanvas: ratio(token('--text-muted'), token('--background')),
+      primaryButton: ratio(token('--button-text'), token('--button-primary')),
+      successStatus: ratio(token('--success'), token('--bg-success')),
+      warningStatus: ratio(token('--warning'), token('--bg-warning')),
+      dangerStatus: ratio(token('--danger'), token('--bg-danger')),
+      infoStatus: ratio(token('--info'), token('--bg-info')),
+      controlBoundary: ratio(token('--control-border'), token('--surface-secondary'))
+    };
+    return {
+      background: token('--background'),
+      sidebarToken: token('--surface-sidebar'),
+      card: token('--surface'),
+      nested: token('--surface-secondary'),
+      elevated: token('--surface-elevated'),
+      body: body.backgroundColor,
+      sidebar: sidebar.backgroundColor,
+      topbar: topbar.backgroundColor,
+      themeColor: document.querySelector('meta[name="theme-color"]')?.content,
+      pairs
+    };
+  });
+
+  expect(palette.background).toBe('#101827');
+  expect(palette.sidebarToken).toBe('#151F33');
+  expect(palette.card).toBe('#1B2840');
+  expect(palette.nested).toBe('#24334D');
+  expect(palette.elevated).toBe('#2D3D58');
+  expect(palette.body).toBe('rgb(16, 24, 39)');
+  expect(palette.sidebar).toBe('rgb(21, 31, 51)');
+  expect(palette.topbar).toBe('rgb(21, 31, 51)');
+  expect(palette.themeColor).toBe('#101827');
+
+  for (const [pair, value] of Object.entries(palette.pairs)) {
+    expect(value, pair + ' WCAG contrast').toBeGreaterThanOrEqual(4.5);
+  }
+
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#appearancePreference')).toHaveValue('dark');
+  const inputBorder = await page.locator('#appearancePreference').evaluate((element) => getComputedStyle(element).borderTopColor);
+  expect(inputBorder).toBe('rgb(113, 132, 163)');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await page.locator('#appearancePreference').selectOption('light');
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.locator('#appearancePreference').selectOption('system');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#101827');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
+});
