@@ -139,3 +139,19 @@ A 360px browser regression isolated the remaining 18px overflow to the fourth Qu
 - Text-on-card, text-on-nested-surface, muted-on-canvas, primary-button text, semantic status text, and control-outline pairs are covered by the new E2E contrast calculation. This is not a claim that every text node in every rendered page has passed WCAG 2.1 AA; visual and page-by-page contrast review remains required.
 - Main regression risks are legacy hard-coded QuizGen colors, specific selectors with high specificity, dark form controls in nested modals, status colors, MathJax, and mobile overflow. The implementation is CSS/theme-only apart from theme bootstrap/meta color and Service Worker cache version; it does not alter auth, Supabase, database schema, sync, calculation, scoring, or exam data.
 - Current E2E workflow is Playwright and the project scripts are `npm run test:unit` and `npm run test:e2e`. Run and record the new branch CI before acceptance.
+
+
+## QuizGen layout and Dark Mode contrast follow-up — 7 December 2026
+
+### Findings
+- `styles.css` constrained `.quizgen-library` to `max-width:1180px`, while the shared `.page-content` layout provides a wider content area.
+- The canonical Dashboard refinement in `design-system.css` overrode the earlier `.exam-resume-panel` margin with `margin:0 0 20px`, removing the intended separation above the resume panel.
+- The original `.quizgen-section-tabs` rules in `styles.css` contain literal Light Mode colors for the tab rail, inactive/active text, and count badges; before this follow-up, no complete Dark Mode mapping existed.
+- `.study-answer-option` in `styles.css` sets its foreground using `!important`, so the earlier non-important Dark Mode token mapping could not override the Light Mode foreground. The option markup wraps visible choice text in a child `span`.
+
+### Changes
+- `.quizgen-library` is now full width within the existing page-content container; the page-content max-width, padding and responsive layout are retained.
+- `.exam-resume-panel` receives a 20px top margin to separate it from the Dashboard hero.
+- All QuizGen section-tab states and count badges now use Blue Hour Lavender Dark Mode tokens.
+- Dark Mode foreground for the MCQ choice label and child text span is explicitly important to override the legacy Light Mode declaration.
+- E2E coverage exercises the actual rendered exam-choice markup and Dashboard resume-panel spacing. The Service Worker cache is v49.
