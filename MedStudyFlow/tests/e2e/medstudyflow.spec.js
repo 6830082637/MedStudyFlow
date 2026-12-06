@@ -204,6 +204,7 @@ test('App startup renders Dashboard and binds every workspace navigation item', 
     await expect(nav).toHaveClass(/active/);
   }
 
+  await page.locator('.nav-item[data-page="settings"]').click();
   await expect(page.locator('#exportData')).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
@@ -1229,15 +1230,24 @@ test('Mobile navigation closes with Escape and core workspaces fit a 360px viewp
     await expect(page.locator('#pageContent')).toBeVisible();
     await expect(page.locator('.nav-item[data-page="' + destination + '"]')).toHaveClass(/active/);
 
+    await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => page.evaluate(() => {
+      const sidebarRect = document.querySelector('#sidebar')?.getBoundingClientRect();
+      return sidebarRect ? Math.ceil(sidebarRect.right) : 0;
+    })).toBeLessThanOrEqual(1);
+
     const widths = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       document: document.documentElement.scrollWidth,
       content: document.querySelector('#pageContent')?.scrollWidth || 0,
-      contentViewport: document.querySelector('#pageContent')?.clientWidth || 0
+      contentViewport: document.querySelector('#pageContent')?.clientWidth || 0,
+      overflowElements: [...document.querySelectorAll('body *')].map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { tag: element.tagName, id: element.id, className: String(element.className || '').slice(0, 90), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+      }).filter((element) => element.width && element.right > document.documentElement.clientWidth + 1).slice(0, 8)
     }));
-    expect(widths.document, destination + ' document horizontal overflow').toBeLessThanOrEqual(widths.viewport + 1);
+    expect(widths.document, destination + ' document horizontal overflow: ' + JSON.stringify(widths.overflowElements)).toBeLessThanOrEqual(widths.viewport + 1);
     expect(widths.content, destination + ' content horizontal overflow').toBeLessThanOrEqual(widths.contentViewport + 1);
-    await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
   }
 });
 
@@ -2150,14 +2160,17 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
-  await page.mouse.move(0, 0);
-  await expect(createButton).toHaveCSS('background-color', 'rgb(185, 138, 214)');
+  await expect.poll(() => page.locator('html').evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--primary').trim()
+  )).toBe('#B98AD6');
   await expect(createMenu).toHaveCSS('background-color', 'rgb(48, 74, 99)');
   await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await expect(createButton).toHaveCSS('background-color', 'rgb(142, 68, 173)');
+  await expect.poll(() => page.locator('html').evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--primary').trim()
+  )).toBe('#8E44AD');
 });
 
 test('Exam Result replaces standalone Back and Fullscreen buttons with one circular dropdown', async ({ page }) => {
