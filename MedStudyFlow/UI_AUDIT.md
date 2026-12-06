@@ -47,14 +47,24 @@ The approved direction is an academic, calm and modern interface with a clear La
 - F1 is a foundation, not a completed redesign of every dense page-specific workflow. Dashboard/Analytics/Recommendations/Subjects/Planner and LabMate/QuizGen still need focused F2/F3 visual passes.
 - The repository still contains legacy CSS declarations; they will be migrated in batches rather than rewriting all component styles in one risky change.
 
-## 4. F2–F5 remaining work
+## 4. Incremental implementation — Exam theme menu and QuizGen creation area
+
+**Updated 6 December 2026**
+
+- Added a Light / Dark control to the existing arrow dropdown in both the active exam and exam-result views, beside Fullscreen and Exit. It calls the same Appearance preference API as the Topbar and Settings, so the selected mode updates immediately and persists locally.
+- Reworked the **YOUR PERSONAL STUDY SPACE** hero, Create button and Create menu to use the approved Lavender Twilight semantic tokens. Their surfaces, borders, labels, icon chips and button colors now adapt to both Light and Dark modes rather than retaining the older hard-coded blue palette.
+- Aligned the legacy `--ds-*` compatibility variables with the approved theme, removed the unused embedded FC Vision Rounded font, and kept normal UI typography on IBM Plex Sans Thai / Inter. MathJax's own font stack is deliberately left untouched.
+- Bumped the Service Worker cache to `mt-studyflow-v43` so the updated UI assets are refreshed.
+- Added browser regression coverage for theme switching from the exam dropdown and computed Light/Dark colors in the QuizGen Create area. CI and rendered visual review must still pass before this increment can be marked accepted.
+
+## 5. F2–F5 remaining work
 
 - **F2:** refine Dashboard, Analytics, Recommendations, Subjects and Study Planner/Calendar, including empty/loading/error and MyCourseVille panels.
 - **F3:** refine LabMate calculations and all QuizGen states, including flashcards, exam session, results/review, bookmarks, annotation and scratchpad.
 - **F4:** complete responsive navigation, dialogs, dropdowns, keyboard focus, touch targets, hover/pressed/disabled/loading states and reduced motion.
 - **F5:** capture desktop/tablet/mobile screenshots, check overflow/text clipping/Thai math rendering, contrast and keyboard accessibility, then run full Unit and Browser E2E regression.
 
-## 5. Visual review still required
+## 6. Visual review still required
 
 Source-level checks are not a substitute for rendered visual acceptance. Review the Preview at:
 - Desktop: 1440 × 900
@@ -64,7 +74,7 @@ Source-level checks are not a substitute for rendered visual acceptance. Review 
 
 Confirm Sidebar/Drawer, Topbar, Settings controls, cards, forms, dialogs and full-screen exam states. No final Level F completion claim should be made until the rendered screenshots and regression checks are reviewed.
 
-## 6. Guardrails
+## 7. Guardrails
 
 - Do not change authentication, Supabase schema/RLS, Cloud Sync, calendar import/sync, task data, LabMate formulas, QuizGen scoring, exam behavior or user data as part of UI work.
 - Preserve current page IDs, DOM IDs, event delegation, `data-action` hooks and app logic.
