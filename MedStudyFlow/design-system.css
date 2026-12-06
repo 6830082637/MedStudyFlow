@@ -2023,3 +2023,114 @@ body :not(mjx-container):not(mjx-container *) {
   .exam-result-summary { gap:8px; }
   .exam-result-stat { padding:11px; }
 }
+
+
+/* ==========================================================================
+   LEVEL F — F4 responsive and interaction polish
+   ========================================================================== */
+button,a,input,select,textarea,[tabindex] { -webkit-tap-highlight-color:transparent; }
+button:not(.icon-button):not(.quizgen-more-button):not(.exam-session-menu-toggle) { touch-action:manipulation; }
+button:disabled,input:disabled,select:disabled,textarea:disabled {
+  cursor:not-allowed;
+  opacity:.52;
+}
+button:hover:not(:disabled) { transition:background var(--ds-motion-fast),color var(--ds-motion-fast),border-color var(--ds-motion-fast),box-shadow var(--ds-motion-fast); }
+button:active:not(:disabled) { transform:translateY(1px); }
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible {
+  outline:2px solid var(--primary);
+  outline-offset:3px;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 18%,transparent);
+}
+.page-content { min-width:0; }
+.page-content>* { min-width:0; }
+.page-content img, .page-content svg, .page-content canvas { max-width:100%; }
+.page-content table { max-width:100%; }
+.subject-card,.planner-task,.recommendation-card,.exam-history-row,.saved-question-card,.quizgen-set-card { overflow-wrap:anywhere; }
+.formula,.formula-grid,.calculator-panel mjx-container { max-width:100%; }
+.quizgen-create-modal,.quizgen-launch-modal,.cloud-dialog,.exam-question-picker-modal {
+  max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - 24px);
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.quizgen-modal-backdrop,.quizgen-launch-backdrop,.cloud-modal { padding:12px; }
+.exam-session-menu { max-width:min(280px,calc(100vw - 24px)); }
+.exam-session-menu button { min-height:42px; }
+.mobile-menu { min-width:44px; min-height:44px; border-radius:10px; }
+.mobile-menu:hover { background:var(--surface-secondary); }
+.sidebar { overscroll-behavior:contain; }
+.nav-item { min-height:44px; }
+.icon-button,.quizgen-more-button,.exam-session-menu-toggle,.calendar-month-controls .icon-button {
+  min-width:40px;
+  min-height:40px;
+}
+.file-drop { min-height:44px; }
+.appearance-select-label select { min-height:44px; }
+
+@media (min-width:761px) and (max-width:1120px) {
+  .sidebar { width:238px; }
+  .main-area { margin-left:238px; width:calc(100% - 238px); }
+  .page-content { padding-left:24px; padding-right:24px; }
+  .stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .analytics-stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .analytics-grid,.analytics-advanced-grid,.analytics-exam-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .analytics-advanced-grid > :last-child:nth-child(odd) { grid-column:1/-1; }
+}
+@media (max-width:760px) {
+  .sidebar { width:min(86vw,310px); max-width:calc(100vw - 48px); }
+  .sidebar.open { box-shadow:18px 0 48px rgba(10,28,48,.22); }
+  .main-area { width:100%; margin-left:0; min-width:0; }
+  .topbar { min-height:60px; height:auto; padding:8px 14px; gap:8px; }
+  .topbar-right { gap:8px; }
+  .mobile-menu { display:inline-grid; place-items:center; flex:none; }
+  .today-label { display:none; }
+  .top-avatar { width:30px; height:30px; }
+  .page-content { padding:22px 15px 30px; }
+  .app-footer { flex-wrap:wrap; gap:6px 14px; }
+  .page-heading { align-items:flex-start; flex-direction:column; gap:8px; }
+  .page-heading .heading-stat { align-self:flex-start; }
+  .form-layout,.section-grid,.analytics-grid,.analytics-advanced-grid,.analytics-exam-grid { grid-template-columns:minmax(0,1fr); }
+  .settings-grid { grid-template-columns:minmax(0,1fr); }
+  .settings-grid .danger-zone { grid-column:auto; }
+  .study-calendar-grid { gap:4px; }
+  .study-calendar-cell,.study-calendar-day { min-width:0; }
+  .study-calendar-day { padding:5px 2px; }
+  .calendar-day-count,.calendar-day-done { min-width:18px; padding:2px 4px; }
+  .exam-question-number-row .exam-question-grid { max-width:100%; }
+  .exam-navigation-panel { padding:13px; }
+  .exam-question-jump { min-height:34px; }
+  .exam-annotation-toolbar { max-width:100%; flex-wrap:wrap; }
+  .exam-scratchpad-panel { max-width:calc(100vw - 24px); }
+  .exam-result-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .analytics-range-toolbar { min-width:0; }
+  .analytics-range-switch { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .analytics-range-switch button { min-width:0; }
+}
+@media (max-width:430px) {
+  .page-content { padding:18px 12px 26px; }
+  .panel { padding:14px; border-radius:14px; }
+  .stats-grid,.analytics-stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .stat-card { padding:12px; }
+  .stat-card strong { font-size:22px; }
+  .stat-label { font-size:10px; }
+  .stat-card small { font-size:9px; }
+  .hero-panel { padding:18px; }
+  .hero-copy h2 { font-size:23px; }
+  .hero-copy p { font-size:13px; }
+  .recommendation-intro { padding:14px; }
+  .recommendation-main { gap:10px; }
+  .recommendation-card { padding:15px; }
+  .subject-card { padding:12px; }
+  .planner-task { align-items:flex-start; padding:12px; }
+  .planner-task-content { min-width:0; }
+  .calendar-selected-panel { padding:12px; }
+  .calc-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .calc-tab { min-width:0; padding:8px 5px; }
+  .quizgen-library-stats { flex-wrap:wrap; gap:8px; }
+  .quizgen-card-footer { gap:6px; }
+  .quizgen-continue-button { min-width:0; flex:1; }
+  .exam-question-grid { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .exam-question-number-row .exam-question-grid { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .exam-progress-head { flex-wrap:wrap; }
+  .exam-question-controls > .btn { flex:1; }
+}
