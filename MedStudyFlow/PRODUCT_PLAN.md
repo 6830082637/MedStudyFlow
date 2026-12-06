@@ -1,6 +1,6 @@
 # MedStudyFlow — Product Requirements (Initial)
 
-> ชื่อ MedStudyFlow เป็นชื่อใช้งานชั่วคราวสำหรับต้นแบบนี้ สามารถเปลี่ยนชื่อและอัตลักษณ์ได้ภายหลัง
+> ชื่อผลิตภัณฑ์ปัจจุบันคือ **MT StudyFlow**; คง internal identifiers ที่ใช้ `MedStudyFlow` ไว้เพื่อรองรับ compatibility ของระบบเดิมและไฟล์สำรอง
 
 ## 1. Product goal
 
@@ -283,7 +283,7 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Calendar URL ไม่ปรากฏใน client storage, task metadata, Git, logs หรือ response
 - งานไม่ซ้ำ ไม่ลบข้อมูลผู้ใช้โดยอัตโนมัติ และทำงานข้ามอุปกรณ์
 - แสดงเวลาซิงก์ล่าสุดและข้อผิดพลาดอย่างโปร่งใส โดยไม่อ้างว่าเป็นการอัปเดตทันที
-### Level F — UI/UX Redesign Across the Entire App (In Progress)
+### Level F — MT StudyFlow UI/UX Redesign Across the Entire App (In Progress)
 
 **เป้าหมาย:** ปรับหน้าตา MedStudyFlow ทุกหน้าให้ทันสมัย มีมิติ สบายตา อ่านง่าย และลดความรู้สึกว่าหน้าจอมีตัวอักษรหรือองค์ประกอบหนาแน่นเกินไป โดยคงความสามารถเดิม ข้อมูลเดิม และเส้นทางการใช้งานที่ผู้ใช้คุ้นเคย
 
@@ -311,8 +311,8 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 
 **ลำดับการพัฒนา**
 
-- **F0 — UI Audit & Design Direction (เริ่มแล้ว):** สำรวจ source architecture, หน้าหลัก 8 ส่วน, workflow ย่อย, stylesheet และ responsive rules แล้ว; กำหนดทิศทาง Calm Clinical Workspace ใน UI_AUDIT.md; ยังต้องเก็บ baseline screenshots ที่ 1440×900, 820×1180 และ 390×844 ระหว่าง visual review
-- **F1 — Foundation Design System (เริ่มแล้ว):** เพิ่ม semantic tokens และ design-system.css layer สำหรับสี, surface, typography, spacing, radius, shadow, border, focus และ motion พร้อมปรับ shared shell/components แบบ compatibility-first; คง CSS class/API hooks เดิมและตรวจ regression ก่อนขยายไปหน้าเฉพาะ
+- **F0 — UI Audit & Design Direction (กำลังดำเนินการ):** สำรวจ source architecture, หน้าหลัก 8 ส่วน, workflow ย่อย, stylesheet และ responsive rules แล้ว; กำหนดทิศทาง Calm Clinical Workspace; เพิ่ม brand text เป็น MT StudyFlow และใช้ monogram `MT` ชั่วคราว; ยังต้องเก็บ baseline screenshots ที่ 1440×900, 820×1180 และ 390×844 และเปลี่ยน favicon/PWA icon หลังได้รับไฟล์โลโก้จริง
+- **F1 — Foundation Design System (ปรับรอบแรกแล้ว):** เพิ่ม semantic tokens และ design-system.css layer; ใช้ FC Vision Rounded Bold เฉพาะ wordmark/หัวข้อ/ปุ่มที่ต้องการน้ำหนัก โดยคง IBM Plex Sans Thai สำหรับ body copy; ขยาย body เป็น 16px, metadata เป็น 12–13px, navigation 15px และ control target อย่างน้อย 44px; flatten nested panels/cards และรายการซ้ำที่ไม่จำเป็นโดยใช้ separators/shared surfaces แทน โดยไม่ลบข้อมูลหรือ action; คง CSS class/API hooks เดิมและรอ visual/CI regression ก่อนขยายไปหน้าเฉพาะ
 - **F2 — Core Workspace Redesign:** ปรับ App Shell, Dashboard, Analytics, Recommendations, Subjects และ Study Planner ทั้ง list/calendar/notifications/MyCourseVille
 - **F3 — Lab & QuizGen Redesign:** ปรับ LabMate และทุก workflow ของ QuizGen รวมถึง Flashcards, exam builder/session/result/review, history, spaced repetition, draft center, bookmarks, annotations และ scratchpad
 - **F4 — Responsive & Interaction Polish:** เก็บรายละเอียด Desktop/Tablet/Mobile, navigation, dialogs, dropdowns, focus, hover/pressed/disabled/loading states, motion และ reduced-motion behavior
