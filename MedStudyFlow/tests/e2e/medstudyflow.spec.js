@@ -2835,6 +2835,8 @@ test('Theme switching changes colors only, Template Font applies globally, and A
       topbar: measure('.topbar'),
       pageContent: measure('.page-content'),
       pageHeading: measure('.welcome-row h1'),
+      welcomeContainer: measure('.welcome-row'),
+      pageHeadingContainer: measure('.page-heading'),
       hero: measure('.hero-panel'),
       heroHeading: measure('.hero-copy h2'),
       stats: measure('.stats-grid'),
