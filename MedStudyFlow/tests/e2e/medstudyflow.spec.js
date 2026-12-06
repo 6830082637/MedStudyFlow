@@ -2800,8 +2800,9 @@ test('Theme switching changes colors only, Template Font applies globally, and A
   await preparePage(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
-    localStorage.setItem('mt-studyflow-theme', 'light');
-    localStorage.setItem('mt-studyflow-font', 'ibm');
+    // Seed defaults once only; do not overwrite preferences on page.reload().
+    if (!localStorage.getItem('mt-studyflow-theme')) localStorage.setItem('mt-studyflow-theme', 'light');
+    if (!localStorage.getItem('mt-studyflow-font')) localStorage.setItem('mt-studyflow-font', 'ibm');
   });
   await page.goto('/');
   await expect(page.locator('.hero-panel')).toBeVisible();
