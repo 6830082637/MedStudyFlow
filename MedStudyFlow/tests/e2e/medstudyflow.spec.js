@@ -2150,6 +2150,7 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.mouse.move(0, 0);
   await expect(createButton).toHaveCSS('background-color', 'rgb(185, 138, 214)');
   await expect(createMenu).toHaveCSS('background-color', 'rgb(48, 74, 99)');
   await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
