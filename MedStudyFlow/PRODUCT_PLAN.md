@@ -257,7 +257,7 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - ทดสอบ Feed ของบัญชีจริงสำเร็จ: poll ตรวจ 1 connection และ succeeded 1 รายการ โดยมี 2 Event ที่ผู้ใช้เลือก, last_error เป็น null; ข้อมูล Assignment ภาษาไทยถูกเก็บครบและชื่อที่ใช้ใน Task ตรงกับชื่อเต็มใน metadata
 - Feed จริงปัจจุบันส่ง Last-Modified แต่ไม่มี ETag; การส่ง If-None-Match / If-Modified-Since และ HTTP 304 ถูกทดสอบแยกด้วย mock HTTP regression tests
 - Browser E2E สำหรับการนำเข้าไฟล์ .ics ผ่าน: เลือกเฉพาะรายการ, ปิดการเลือก Event ที่ถูกยกเลิก, ป้องกันรายการซ้ำ, รักษาชื่อ/กำหนดส่ง/หมายเหตุ/สถานะที่ผู้ใช้แก้เอง และไม่ลบ Task เมื่อ Snapshot ถัดไปไม่มี UID เดิม
-- CI ล่าสุด run #131 ผ่าน 77/77 Unit tests และ 32/32 Browser E2E tests
+- CI ล่าสุด run #132 ผ่าน 77/77 Unit tests และ 32/32 Browser E2E tests
 - Cron invocation ตามตารางจริงหลัง Deploy Edge Function v7 สำเร็จเมื่อ 6 ธันวาคม 2026 เวลา 11:55 UTC: checked 1, succeeded 1 และ last_success_at ตรงกับรอบดังกล่าว
 - Vercel Preview ของ commit ล่าสุด READY; PR #52 ยังเปิดและ target develop, ยังไม่ได้ merge หรือ deploy Frontend Production
 
