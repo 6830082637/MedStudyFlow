@@ -2158,7 +2158,7 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
   const createButton = page.locator('.quizgen-create-button');
   await expect(hero).toBeVisible();
   await expect(createButton).toBeVisible();
-  await expect(createButton).toHaveCSS('background-color', 'rgb(142, 68, 173)');
+  await expect(createButton).toHaveCSS('background-color', 'rgb(142, 61, 180)');
 
   await createButton.click();
   const createMenu = page.locator('.quizgen-create-menu');
@@ -2173,14 +2173,14 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
   await expect.poll(() => page.locator('html').evaluate((el) =>
     getComputedStyle(el).getPropertyValue('--primary-strong').trim()
   )).toBe('#B98AD6');
-  await expect(createMenu).toHaveCSS('background-color', 'rgb(48, 74, 99)');
-  await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
+  await expect(createMenu).toHaveCSS('background-color', 'rgb(45, 61, 88)');
+  await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('27, 40, 64');
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await expect.poll(() => page.locator('html').evaluate((el) =>
     getComputedStyle(el).getPropertyValue('--primary').trim()
-  )).toBe('#8E44AD');
+  )).toBe('#8E3DB4');
 });
 
 test('Exam Result replaces standalone Back and Fullscreen buttons with one circular dropdown', async ({ page }) => {
