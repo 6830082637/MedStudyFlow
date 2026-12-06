@@ -318,6 +318,12 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - **F4 — Responsive & Interaction Polish:** เก็บรายละเอียด Desktop/Tablet/Mobile, navigation, dialogs, dropdowns, focus, hover/pressed/disabled/loading states, motion และ reduced-motion behavior
 - **F5 — Visual QA & Regression:** ตรวจ screenshots เทียบก่อน/หลังทุกหน้า, ตรวจ overflow และ text clipping, ทดสอบภาษาไทย/สัญลักษณ์/สูตร, accessibility checks และรัน Unit + Browser E2E ทั้งชุด พร้อมตรวจว่า Cloud Sync และข้อมูลเดิมไม่เปลี่ยน
 
+**บันทึกการพัฒนาเพิ่มเติม — 6 ธันวาคม 2026**
+- เพิ่มตัวเลือกสลับ Light / Dark Mode ในเมนูลูกศรของหน้าทำข้อสอบ โดยใช้ Appearance API เดียวกับ Topbar และ Settings และคงการบันทึกค่าธีมไว้ใน localStorage ของอุปกรณ์
+- ปรับบล็อก **YOUR PERSONAL STUDY SPACE** ใน QuizGen รวมถึงปุ่ม “สร้าง” และเมนูสร้าง Flashcards / ชุดข้อสอบ ให้ใช้ Lavender Twilight tokens และเปลี่ยนสีตาม Light / Dark
+- จัดแนว legacy CSS aliases (`--ds-*`) และฟอนต์ขององค์ประกอบ UI ให้ตรงกับ IBM Plex Sans Thai / Inter ตาม Master Prompt; นำ embedded FC Vision Rounded ออกจาก stylesheet และไม่แตะฟอนต์เฉพาะของ MathJax
+- เพิ่ม Unit/Browser E2E coverage สำหรับ exam dropdown theme switch และสีของ QuizGen creation block; ยังต้องรอ CI และ visual review ก่อนรับรองผลขั้นสุดท้าย
+
 **เกณฑ์ตรวจรับ Level F**
 - หน้าหลักทั้ง 8 ส่วนและ workflow/หน้ารองที่เกี่ยวข้องใช้ Design System เดียวกัน
 - เนื้อหาสำคัญไม่ถูกตัดทิ้ง แต่ข้อมูลรองถูกจัดลำดับหรือพับเก็บอย่างเหมาะสม ทำให้หน้าไม่แน่นเกินไป
