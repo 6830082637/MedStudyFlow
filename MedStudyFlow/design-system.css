@@ -3562,6 +3562,7 @@ html[data-font-preset="sarabun"] {
    controls that previously hard-coded Inter / IBM Plex in individual rules.
    MathJax and code samples preserve their dedicated typesetting fonts. */
 body {
+  font-family: var(--font-ui) !important;
   font-size: var(--font-size-body);
   line-height: var(--font-leading-body);
 }
