@@ -161,3 +161,25 @@ A 360px browser regression isolated the remaining 18px overflow to the fourth Qu
 - Added Dark Mode styling for default nested option cards, hover/elevated state, and selected/checked Lavender state. The option label and nested text span explicitly use the accessible primary foreground to override the original Light Mode `!important` declaration.
 - Added E2E checks for visible option label/span color plus Default, Hover and Selected background/border states.
 - Final Service Worker cache version: `mt-studyflow-v50`.
+
+
+## Lavender Twilight reference-led redesign — 7 December 2026
+
+### Reference and source audit
+- Used the owner-provided Dashboard screenshot as the principal visual reference. The current Vanilla HTML/CSS/JavaScript shell already contained the correct data-backed Dashboard content blocks (welcome/date, orbital hero, conditional exam-resume banner, four statistics and two lower panels), so the redesign preserves the existing render functions and action hooks.
+- The prior Light Mode used a pale Blue Gray canvas and a light sidebar, which did not match the reference's navy-to-purple sidebar, pale blue topbar and soft lavender workspace. The shared design layer is therefore extended with the specified Lavender Twilight Light tokens and shell geometry.
+- The existing Blue Hour Lavender Dark Mode token set remains the paired dark theme. Only its shell surfaces and visual gradient are refined to align with the new Light Mode geometry.
+
+### Implemented on `feat/lavender-twilight-platform-redesign`
+- Light Mode palette now uses the reference canvas/surface/lavender palette, deep navy typography and the exact navy-to-purple sidebar gradient.
+- Sidebar keeps the original MT logo, navigation labels, Local-first status and Settings/Backup action. It adds a translucent Personal Workspace card, Lavender active-navigation state, low-opacity CSS botanical decoration and a gradient depth treatment.
+- Topbar height is aligned to 62px, keeps existing breadcrumb, dynamically inserted real Cloud/account status, date, theme toggle and avatar, and uses a pale blue surface.
+- Shared content width/padding, page headings, cards, form controls and primary buttons use a consistent soft-radius/soft-shadow system. Dashboard hero, orbital decoration, actual exam-draft banner and four data-backed statistics receive the reference gradient and spacing.
+- Responsive shell uses the existing drawer, click-away and Escape handlers; no interaction handler was replaced. The stylesheet adds a mobile backdrop and compact content geometry.
+- Appearance browser theme-color follows the Lavender Twilight Light canvas (#F5F6FC). The Service Worker cache is v51.
+- Corrected a pre-existing Dark Mode test expectation: `--primary` is #C6A0E8 per the user-specified palette; #B98AD6 belongs to `--primary-strong`. This was the only cause of the prior PR #54 CI failure; the source implementation already used the correct token.
+
+### Preservation boundary
+- No changes to app.js rendering/business logic, Cloud Sync, Supabase, database schema/RLS, local data keys, LabMate formulas, analytics calculations, QuizGen scoring, Spaced Repetition, Exam History/Draft Recovery, PDF.js, MathJax or service-worker fetch strategy.
+- The Light Mode muted text token is mapped to the accessible secondary tone (#52647F); the lighter #75859B reference value is not used for normal small copy because it does not provide the required normal-text contrast on white/pale surfaces. Disabled text remains separately tokenized.
+- Acceptance remains pending the new branch's CI and real Preview screenshot review across desktop, tablet and mobile. No Production deployment was performed.
