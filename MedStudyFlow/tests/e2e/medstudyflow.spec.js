@@ -2792,3 +2792,118 @@ test('Lavender Twilight reference shell matches the supplied dashboard layout', 
   expect(mobile.document).toBeLessThanOrEqual(mobile.viewport);
   expect(mobile.sidebarPosition).toBe('fixed');
 });
+
+
+test('Theme switching changes colors only, Template Font applies globally, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem('mt-studyflow-theme', 'light');
+    localStorage.setItem('mt-studyflow-font', 'ibm');
+  });
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const captureGeometry = () => page.evaluate(() => {
+    const measure = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        width: Math.round(rect.width * 100) / 100,
+        height: Math.round(rect.height * 100) / 100,
+        fontSize: style.fontSize,
+        lineHeight: style.lineHeight,
+        fontFamily: style.fontFamily,
+        padding: style.padding,
+        margin: style.margin,
+        gap: style.gap,
+        borderRadius: style.borderRadius,
+        gridTemplateColumns: style.gridTemplateColumns
+      };
+    };
+    return {
+      body: {
+        fontSize: getComputedStyle(document.body).fontSize,
+        lineHeight: getComputedStyle(document.body).lineHeight,
+        fontFamily: getComputedStyle(document.body).fontFamily
+      },
+      sidebar: measure('.sidebar'),
+      topbar: measure('.topbar'),
+      pageContent: measure('.page-content'),
+      pageHeading: measure('.welcome-row h1'),
+      hero: measure('.hero-panel'),
+      heroHeading: measure('.hero-copy h2'),
+      stats: measure('.stats-grid'),
+      statCard: measure('.stat-card'),
+      dashboardPanel: measure('.dashboard-grid > .panel'),
+      activeNavigation: measure('.nav-item.active')
+    };
+  });
+
+  const lightDesktop = await captureGeometry();
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkDesktop = await captureGeometry();
+  expect(darkDesktop).toEqual(lightDesktop);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const darkMobile = await captureGeometry();
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  const lightMobile = await captureGeometry();
+  expect(lightMobile).toEqual(darkMobile);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#fontPreference')).toHaveValue('ibm');
+  await page.locator('#fontPreference').selectOption('prompt');
+  await expect.poll(() => page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
+    .toContain('Prompt');
+
+  const promptFonts = await page.evaluate(() => [
+    getComputedStyle(document.querySelector('.page-heading h1')).fontFamily,
+    getComputedStyle(document.querySelector('.appearance-select-label')).fontFamily,
+    getComputedStyle(document.querySelector('.btn-primary')).fontFamily,
+    getComputedStyle(document.querySelector('#fontPreference')).fontFamily
+  ]);
+  for (const family of promptFonts) expect(family).toContain('Prompt');
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Prompt');
+  await page.reload();
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#fontPreference')).toHaveValue('prompt');
+  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Prompt');
+
+  await page.locator('#fontPreference').selectOption('sarabun');
+  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Sarabun');
+
+  await page.locator('.nav-item[data-page="planner"]').click();
+  const autoSync = page.locator('.mcv-auto-panel');
+  await expect(autoSync).toBeVisible();
+  const calendarSurfaces = await page.evaluate(() => {
+    const colors = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, color: style.color, border: style.borderTopColor };
+    };
+    return {
+      panel: colors('.mcv-auto-panel'),
+      status: colors('.mcv-auto-status'),
+      input: colors('#mcvCalendarUrl'),
+      subject: colors('#mcvDefaultSubject')
+    };
+  });
+  expect(calendarSurfaces.panel.background).toBe('rgb(36, 51, 77)');
+  expect(calendarSurfaces.status.background).toBe('rgb(27, 40, 64)');
+  expect(calendarSurfaces.input.background).toBe('rgb(27, 40, 64)');
+  expect(calendarSurfaces.subject.background).toBe('rgb(27, 40, 64)');
+  for (const surface of Object.values(calendarSurfaces)) {
+    expect(surface.background).not.toBe('rgb(255, 255, 255)');
+    expect(surface.color).toBe('rgb(242, 239, 248)');
+  }
+});
