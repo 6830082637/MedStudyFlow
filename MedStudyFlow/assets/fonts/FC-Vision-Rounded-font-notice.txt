@@ -1,13 +1,1 @@
-FC Vision Rounded
-Version 1.00 (2024)
-Fontcraft — Jutipong Poosumas
-Copyright© All Right Reserved.
-
-The owner-supplied memo states that general non-commercial use is free. Commercial use and the complete variable family require separate support/licensing.
-https://www.fontcraftstudio.com/
-https://www.fontcraftstudio.com/support
-https://www.fontcraftstudio.com/license/
-https://www.fontcraftstudio.com/fontsetup
-
-Supplied font file: one static Bold WOFF2 face only. The full variable 10-weight / 20-style family is not included.
-Thai shaping features enabled in CSS: calt, ccmp, kern, liga, mark, mkmk.
+FC Vision Rounded was supplied as an optional reference font in an earlier design discussion. It is NOT loaded or bundled in the current Lavender Twilight UI implementation. The approved Master Prompt specifies IBM Plex Sans Thai and Inter for the application UI.
