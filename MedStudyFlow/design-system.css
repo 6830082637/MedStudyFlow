@@ -1399,16 +1399,16 @@ body :not(mjx-container):not(mjx-container *) {
   border-color: var(--border-strong);
 }
 .quizgen-library-kicker {
-  color: var(--secondary);
+  color: var(--primary-strong);
 }
 .quizgen-library-hero h1 {
   color: var(--text-primary);
 }
 .quizgen-library-hero p {
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 .quizgen-library-stats {
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 .quizgen-library-stats b {
   color: var(--primary-strong);
@@ -1449,14 +1449,14 @@ body :not(mjx-container):not(mjx-container *) {
   color: var(--text-primary);
 }
 .quizgen-create-menu small {
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 .quizgen-create-menu i {
   color: var(--text-muted);
 }
 .menu-flashcards {
   background: var(--bg-info);
-  color: var(--info);
+  color: var(--info-text);
 }
 .menu-exam {
   background: var(--primary-soft);
