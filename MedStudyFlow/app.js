@@ -2680,10 +2680,15 @@
 
   function renderExamSessionActionMenu(session, { resultPage = false } = {}) {
     const returnLabel = resultPage ? 'กลับไปหน้าข้อสอบ' : 'ออกจากข้อสอบ';
+    const currentTheme = window.MedStudyFlowAppearance?.getResolvedTheme?.() ||
+      (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    const themeLabel = nextTheme === 'dark' ? '☾ Dark Mode' : '☀ Light Mode';
     return '<div class="exam-session-actions"><button type="button" class="exam-session-menu-toggle" data-action="exam-session-menu-toggle" aria-label="เมนูข้อสอบ" aria-expanded="' +
       Boolean(session.examMenuOpen) + '" aria-haspopup="true" title="เมนูข้อสอบ">' +
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 9.5h9.2L12 15.3z" fill="#1f3042"/></svg></button>' +
-      (session.examMenuOpen ? '<div id="examSessionMenu" class="exam-session-menu" role="menu"><button type="button" role="menuitem" data-action="exam-fullscreen-toggle">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 9.5h9.2L12 15.3z" fill="currentColor"/></svg></button>' +
+      (session.examMenuOpen ? '<div id="examSessionMenu" class="exam-session-menu" role="menu"><button type="button" role="menuitem" data-action="exam-theme-toggle" aria-pressed="' +
+        (currentTheme === 'dark' ? 'true' : 'false') + '">' + themeLabel + '</button><button type="button" role="menuitem" data-action="exam-fullscreen-toggle">' +
         (document.fullscreenElement ? 'ย่อหน้าจอ' : 'เต็มจอ') + '</button><button type="button" role="menuitem" data-action="exam-session-exit">' +
         returnLabel + '</button></div>' : '') + '</div>';
   }
@@ -3889,6 +3894,17 @@
       toggleExamFullscreen();
       if (activeExamSession) {
         activeExamSession.examMenuOpen = false;
+        render();
+      }
+    } else if (action === 'exam-theme-toggle') {
+      const appearance = window.MedStudyFlowAppearance;
+      const currentTheme = appearance?.getResolvedTheme?.() ||
+        (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+      const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      if (appearance?.setPreference) appearance.setPreference(nextTheme);
+      else document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+      if (activeExamSession) {
+        activeExamSession.examMenuOpen = true;
         render();
       }
     } else if (action === 'quizgen-card-menu') {
