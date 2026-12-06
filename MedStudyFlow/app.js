@@ -1404,7 +1404,9 @@
       const subjectWasSelected = Object.prototype.hasOwnProperty.call(myCourseVilleImport.subjectByKey, event.uidKey);
       const subjectId = subjectWasSelected ? myCourseVilleImport.subjectByKey[event.uidKey] : (existing?.subjectId || '');
       const previousAppliedTitle = previous.appliedTitle || previous.importedTitle || '';
-      const titleWasEdited = Boolean(existing && previousAppliedTitle && existing.title !== previousAppliedTitle);
+      const previousWasAutoTruncated = Boolean(existing && !previous.appliedTitle && previous.importedTitle &&
+        existing.title === ICalendar.fitTaskTitle(previous.importedTitle));
+      const titleWasEdited = Boolean(existing && previousAppliedTitle && existing.title !== previousAppliedTitle && !previousWasAutoTruncated);
       const dueWasEdited = Boolean(existing && Object.prototype.hasOwnProperty.call(previous, 'importedDue') &&
         String(existing.due || '') !== String(previous.importedDue || ''));
       const title = titleWasEdited ? existing.title : ICalendar.fitTaskTitle(event.summary);

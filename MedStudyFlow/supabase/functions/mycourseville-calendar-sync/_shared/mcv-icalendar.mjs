@@ -37,9 +37,11 @@ export function decodeCalendarBytes(input, contentType = "") {
     if (["utf8", "unicode-1-1-utf-8"].includes(value)) return "utf-8";
     return value;
   };
-  const candidates = [...new Set(declared
-    ? [normalize(declared), "utf-8", "windows-874"]
-    : ["utf-8", "windows-874"])];
+  const candidates = [...new Set([
+    "utf-8",
+    ...(declared ? [normalize(declared)] : []),
+    "windows-874"
+  ])];
   for (const label of candidates) {
     try {
       return new TextDecoder(label, { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");

@@ -42,6 +42,8 @@ test("decodes Thai calendar text from UTF-8 and legacy Windows-874/TIS-620 bytes
   const source = calendar(["BEGIN:VEVENT", "UID:thai-assignment", "SUMMARY:" + thaiTitle, "END:VEVENT"]);
   const utf8 = new TextEncoder().encode(source);
   assert.equal(decodeCalendarBytes(utf8, "text/calendar; charset=UTF-8"), source);
+  // Prefer actual UTF-8 bytes over a stale legacy-charset declaration.
+  assert.equal(decodeCalendarBytes(utf8, "text/calendar; charset=windows-874"), source);
 
   const legacyBytes = encodeWindows874(source);
   const autoDecoded = decodeCalendarBytes(legacyBytes);
@@ -73,6 +75,32 @@ test("fits overlong Thai task titles without losing the source title or breaking
 
   const userEdited = { ...revised, title: "ชื่อที่ผู้ใช้แก้ไขเอง" };
   const preserved = toTaskRow(revisedEvent, "MyCourseVille", "user-1", userEdited, null);
+  assert.equal(preserved.title, userEdited.title);
+});
+
+test("repairs legacy mojibake auto-truncation but preserves an actual user title edit", () => {
+  const correctTitle = "งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์ ".repeat(2);
+  const corruptedTitle = new TextDecoder("windows-874").decode(new TextEncoder().encode(correctTitle));
+  const event = parseICalendar(calendar([
+    "BEGIN:VEVENT", "UID:repair-old-title", "SUMMARY:" + correctTitle, "END:VEVENT"
+  ])).events[0];
+  const oldTask = {
+    id: stableTaskId("MyCourseVille", event.uidKey),
+    user_id: "user-1",
+    created_at: "2026-12-01T00:00:00.000Z",
+    title: fitTaskTitle(corruptedTitle),
+    due: null,
+    notes: "",
+    done: false,
+    source_metadata: { importedTitle: corruptedTitle, importedDue: "", description: "" }
+  };
+  const repaired = toTaskRow(event, "MyCourseVille", "user-1", oldTask, null);
+  assert.equal(repaired.title, fitTaskTitle(correctTitle));
+  assert.equal(repaired.source_metadata.importedTitle, correctTitle);
+  assert.equal(repaired.source_metadata.appliedTitle, repaired.title);
+
+  const userEdited = { ...repaired, title: "ชื่อที่ผู้ใช้แก้ไขเอง" };
+  const preserved = toTaskRow(event, "MyCourseVille", "user-1", userEdited, null);
   assert.equal(preserved.title, userEdited.title);
 });
 

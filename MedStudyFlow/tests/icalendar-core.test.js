@@ -40,6 +40,8 @@ test('decodes Thai calendar text from UTF-8 and legacy Windows-874/TIS-620 bytes
   const source = calendar(['BEGIN:VEVENT', 'UID:thai-assignment', 'SUMMARY:' + thaiTitle, 'END:VEVENT']);
   const utf8 = new TextEncoder().encode(source);
   assert.equal(core.decodeCalendarBytes(utf8, 'text/calendar; charset=UTF-8'), source);
+  // A stale Windows-874 header must not override bytes that are valid UTF-8.
+  assert.equal(core.decodeCalendarBytes(utf8, 'text/calendar; charset=windows-874'), source);
 
   const legacyBytes = encodeWindows874(source);
   const autoDecoded = core.decodeCalendarBytes(legacyBytes);
