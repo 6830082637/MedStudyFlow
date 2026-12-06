@@ -2158,7 +2158,7 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
   const createButton = page.locator('.quizgen-create-button');
   await expect(hero).toBeVisible();
   await expect(createButton).toBeVisible();
-  await expect(createButton).toHaveCSS('background-color', 'rgb(142, 61, 180)');
+  await expect(createButton.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('142, 61, 180');
 
   await createButton.click();
   const createMenu = page.locator('.quizgen-create-menu');
@@ -2777,6 +2777,7 @@ test('Lavender Twilight reference shell matches the supplied dashboard layout', 
   });
   expect(dark.background).toBe('#101827');
   expect(dark.primary).toBe('#C6A0E8');
+  expect(await page.locator('.sidebar').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(264);
   expect(dark.sidebar).toContain('16, 24, 39');
   expect(dark.sidebar).toContain('84, 44, 112');
   expect(dark.hero).toContain('56, 39, 77');
