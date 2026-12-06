@@ -1243,7 +1243,14 @@ test('Mobile navigation closes with Escape and core workspaces fit a 360px viewp
       contentViewport: document.querySelector('#pageContent')?.clientWidth || 0,
       overflowElements: [...document.querySelectorAll('body *')].map((element) => {
         const rect = element.getBoundingClientRect();
-        return { tag: element.tagName, id: element.id, className: String(element.className || '').slice(0, 90), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+        return {
+          tag: element.tagName, id: element.id, className: String(element.className || '').slice(0, 90),
+          text: String(element.innerText || '').slice(0, 70), title: element.title || '',
+          ariaLabel: element.getAttribute('aria-label') || '',
+          left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top), bottom: Math.round(rect.bottom),
+          width: Math.round(rect.width), outerHTML: element.outerHTML.slice(0, 420),
+          parentHTML: element.parentElement?.outerHTML.slice(0, 420) || ''
+        };
       }).filter((element) => element.width && element.right > document.documentElement.clientWidth + 1).slice(0, 8)
     }));
     expect(widths.document, destination + ' document horizontal overflow: ' + JSON.stringify(widths.overflowElements)).toBeLessThanOrEqual(widths.viewport + 1);
