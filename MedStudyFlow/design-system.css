@@ -3574,10 +3574,6 @@ body kbd,
 body samp {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
 }
-body mjx-container,
-body mjx-container * {
-  font-family: inherit;
-}
 
 /* Keep the branded numeric family for scores and measurement readouts. */
 body .stat-card strong,
