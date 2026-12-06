@@ -2007,6 +2007,7 @@ test('Exam dropdown menu remains above navigation and its actions are clickable'
   };
   await preparePage(page);
   await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('mt-studyflow-theme', 'light');
     localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
       subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
     }));
@@ -2021,6 +2022,16 @@ test('Exam dropdown menu remains above navigation and its actions are clickable'
   await toggle.click();
   const menu = page.locator('.exam-session-menu');
   await expect(menu).toBeVisible();
+  const themeItem = menu.locator('[data-action="exam-theme-toggle"]');
+  await expect(themeItem).toContainText('Dark Mode');
+  await themeItem.click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-action="exam-theme-toggle"]')).toContainText('Light Mode');
+  await menu.locator('[data-action="exam-theme-toggle"]').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect(menu).toBeVisible();
+
   const actionItem = menu.locator('[data-action="exam-fullscreen-toggle"]');
   const bounds = await actionItem.boundingBox();
   const topElementIsMenu = await page.evaluate(({ x, y }) => {
@@ -2032,6 +2043,35 @@ test('Exam dropdown menu remains above navigation and its actions are clickable'
   await expect(menu).toHaveCount(0);
 });
 
+
+
+test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Light and Dark themes', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const hero = page.locator('.quizgen-library-hero');
+  const createButton = page.locator('.quizgen-create-button');
+  await expect(hero).toBeVisible();
+  await expect(createButton).toBeVisible();
+  expect(await createButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(142, 68, 173)');
+
+  await createButton.click();
+  const createMenu = page.locator('.quizgen-create-menu');
+  await expect(createMenu).toBeVisible();
+  expect(await createMenu.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect(await createButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(185, 138, 214)');
+  expect(await createMenu.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(48, 74, 99)');
+  expect(await hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  expect(await createButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(142, 68, 173)');
+});
 
 test('Exam Result replaces standalone Back and Fullscreen buttons with one circular dropdown', async ({ page }) => {
   const question = {
