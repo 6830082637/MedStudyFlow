@@ -1,4 +1,4 @@
-import { parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../_shared/mcv-icalendar.mjs";
+import { parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "./_shared/mcv-icalendar.mjs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

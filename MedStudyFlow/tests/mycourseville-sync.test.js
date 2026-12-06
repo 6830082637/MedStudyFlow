@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/_shared/mcv-icalendar.mjs";
+import { parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/mycourseville-calendar-sync/_shared/mcv-icalendar.mjs";
 
 function calendar(events, name = "MyCourseVille") {
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:" + name, ...events, "END:VCALENDAR"].join("\r\n");
