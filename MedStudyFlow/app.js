@@ -1370,7 +1370,8 @@
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = ICalendar.parseICalendar(String(reader.result || ''));
+        const decodedCalendar = ICalendar.decodeCalendarBytes(reader.result, file.type || '');
+        const parsed = ICalendar.parseICalendar(decodedCalendar);
         myCourseVilleFilter = 'upcoming';
         myCourseVilleSearch = '';
         myCourseVilleImport = {
@@ -1387,7 +1388,7 @@
       }
     };
     reader.onerror = () => toast('ไม่สามารถอ่านไฟล์ .ics ได้');
-    reader.readAsText(file, 'UTF-8');
+    reader.readAsArrayBuffer(file);
   }
 
   function importSelectedMyCourseVilleEvents() {

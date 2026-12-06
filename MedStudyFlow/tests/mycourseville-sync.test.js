@@ -1,9 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/mycourseville-calendar-sync/_shared/mcv-icalendar.mjs";
+import { decodeCalendarBytes, parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/mycourseville-calendar-sync/_shared/mcv-icalendar.mjs";
 
 function calendar(events, name = "MyCourseVille") {
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:" + name, ...events, "END:VCALENDAR"].join("\r\n");
+}
+
+function encodeWindows874(text) {
+  const decoder = new TextDecoder("windows-874", { fatal: true });
+  const reverse = new Map();
+  for (let byte = 0; byte < 256; byte++) {
+    try {
+      const character = decoder.decode(Uint8Array.of(byte));
+      if ([...character].length === 1) reverse.set(character, byte);
+    } catch (error) {}
+  }
+  return Uint8Array.from([...text].map((character) => {
+    const byte = reverse.get(character);
+    assert.notEqual(byte, undefined, "Windows-874 fixture must contain encodable characters");
+    return byte;
+  }));
 }
 
 test("parses folded lines, escaped text, all-day dates and Bangkok timezone", () => {
@@ -19,6 +35,21 @@ test("parses folded lines, escaped text, all-day dates and Bangkok timezone", ()
   assert.equal(parsed.events[0].dueDate, "2026-12-10");
   assert.equal(parsed.events[0].allDay, true);
   assert.equal(parsed.events[1].dueAt, "2026-12-11T02:00:00.000Z");
+});
+
+test("decodes Thai calendar text from UTF-8 and legacy Windows-874/TIS-620 bytes", () => {
+  const thaiTitle = "งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์";
+  const source = calendar(["BEGIN:VEVENT", "UID:thai-assignment", "SUMMARY:" + thaiTitle, "END:VEVENT"]);
+  const utf8 = new TextEncoder().encode(source);
+  assert.equal(decodeCalendarBytes(utf8, "text/calendar; charset=UTF-8"), source);
+
+  const legacyBytes = encodeWindows874(source);
+  const autoDecoded = decodeCalendarBytes(legacyBytes);
+  assert.equal(autoDecoded, source);
+  assert.equal(autoDecoded.includes("\uFFFD"), false);
+  const declaredDecoded = decodeCalendarBytes(legacyBytes, 'text/calendar; charset="TIS-620"');
+  assert.equal(declaredDecoded, source);
+  assert.equal(parseICalendar(autoDecoded).events[0].summary, thaiTitle);
 });
 
 test("uses DUE and stable recurrence-aware IDs", () => {

@@ -9,6 +9,33 @@
   const MAX_FILE_LENGTH = 2 * 1024 * 1024;
   const MAX_EVENTS = 2000;
 
+  function decodeCalendarBytes(input, contentType = '') {
+    const bytes = input instanceof Uint8Array
+      ? input
+      : ArrayBuffer.isView(input)
+        ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+        : new Uint8Array(input || 0);
+    if (bytes.byteLength > MAX_FILE_LENGTH) throw new Error('ไฟล์ .ics มีขนาดเกิน 2 MB');
+    const charsetMatch = String(contentType || '').match(/charset\s*=\s*["']?([^;"'\s]+)/i);
+    const declared = charsetMatch ? charsetMatch[1].trim().toLowerCase() : '';
+    const normalize = (value) => {
+      if (['tis-620', 'iso-8859-11', 'cp874', 'x-cp874'].includes(value)) return 'windows-874';
+      if (['utf8', 'unicode-1-1-utf-8'].includes(value)) return 'utf-8';
+      return value;
+    };
+    const candidates = [...new Set(declared
+      ? [normalize(declared), 'utf-8', 'windows-874']
+      : ['utf-8', 'windows-874'])];
+    for (const label of candidates) {
+      try {
+        return new TextDecoder(label, { fatal: true }).decode(bytes).replace(/^\uFEFF/, '');
+      } catch (error) {
+        // Try the next supported charset; UTF-8 is always attempted before legacy Thai.
+      }
+    }
+    throw new Error('ไม่สามารถถอดรหัสอักขระในไฟล์ปฏิทินได้ กรุณาตรวจสอบการเข้ารหัสไฟล์');
+  }
+
   function unfoldLines(input) {
     const physical = String(input || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     const logical = [];
@@ -218,5 +245,5 @@
     return { calendarName, events: [...unique.values()], eventCount: events.length };
   }
 
-  return Object.freeze({ MAX_FILE_LENGTH, MAX_EVENTS, unfoldLines, decodeText, parseDateProperty, parseICalendar, filterEvents, stableTaskId });
+  return Object.freeze({ MAX_FILE_LENGTH, MAX_EVENTS, unfoldLines, decodeText, decodeCalendarBytes, parseDateProperty, parseICalendar, filterEvents, stableTaskId });
 });

@@ -6,6 +6,22 @@ function calendar(events, name = 'MyCourseVille') {
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MedStudyFlow//MCV//TH', 'X-WR-CALNAME:' + name, ...events, 'END:VCALENDAR'].join('\r\n');
 }
 
+function encodeWindows874(text) {
+  const decoder = new TextDecoder("windows-874", { fatal: true });
+  const reverse = new Map();
+  for (let byte = 0; byte < 256; byte++) {
+    try {
+      const character = decoder.decode(Uint8Array.of(byte));
+      if ([...character].length === 1) reverse.set(character, byte);
+    } catch (error) {}
+  }
+  return Uint8Array.from([...text].map((character) => {
+    const byte = reverse.get(character);
+    assert.notEqual(byte, undefined, "Windows-874 fixture must contain encodable characters");
+    return byte;
+  }));
+}
+
 test('parses folded summaries, escaped text and all-day events', () => {
   const parsed = core.parseICalendar(calendar([
     'BEGIN:VEVENT', 'UID:task-1', 'SUMMARY:ส่งรายงาน CBC morphology และ', ' รายละเอียดเพิ่มเติม',
@@ -17,6 +33,21 @@ test('parses folded summaries, escaped text and all-day events', () => {
   assert.equal(parsed.events[0].description, 'Line 1\nLine 2, with comma; semicolon');
   assert.equal(parsed.events[0].dueDate, '2026-12-10');
   assert.equal(parsed.events[0].allDay, true);
+});
+
+test('decodes Thai calendar text from UTF-8 and legacy Windows-874/TIS-620 bytes', () => {
+  const thaiTitle = 'งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์';
+  const source = calendar(['BEGIN:VEVENT', 'UID:thai-assignment', 'SUMMARY:' + thaiTitle, 'END:VEVENT']);
+  const utf8 = new TextEncoder().encode(source);
+  assert.equal(core.decodeCalendarBytes(utf8, 'text/calendar; charset=UTF-8'), source);
+
+  const legacyBytes = encodeWindows874(source);
+  const autoDecoded = core.decodeCalendarBytes(legacyBytes);
+  assert.equal(autoDecoded, source);
+  assert.equal(autoDecoded.includes('\uFFFD'), false);
+  const declaredDecoded = core.decodeCalendarBytes(legacyBytes, 'text/calendar; charset="TIS-620"');
+  assert.equal(declaredDecoded, source);
+  assert.equal(core.parseICalendar(autoDecoded).events[0].summary, thaiTitle);
 });
 
 test('uses DUE before DTSTART and preserves UTC instant', () => {

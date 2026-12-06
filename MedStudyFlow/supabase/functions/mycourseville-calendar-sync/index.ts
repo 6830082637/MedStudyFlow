@@ -1,4 +1,4 @@
-import { parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "./_shared/mcv-icalendar.mjs";
+import { decodeCalendarBytes, parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "./_shared/mcv-icalendar.mjs";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -107,8 +107,9 @@ async function fetchCalendarFeed(rawUrl: string, etag?: string | null, lastModif
     if (!response.ok) throw new Error("MyCourseVille ตอบกลับ HTTP " + response.status + " ขณะอ่าน Calendar Feed");
     const contentLength = Number(response.headers.get("Content-Length") || 0);
     if (contentLength > MAX_FEED_BYTES) throw new Error("Calendar Feed มีขนาดเกิน 2 MB");
-    const text = await response.text();
-    if (new TextEncoder().encode(text).length > MAX_FEED_BYTES) throw new Error("Calendar Feed มีขนาดเกิน 2 MB");
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength > MAX_FEED_BYTES) throw new Error("Calendar Feed มีขนาดเกิน 2 MB");
+    const text = decodeCalendarBytes(bytes, response.headers.get("Content-Type") || "");
     const parsed = parseICalendar(text);
     return {
       notModified: false, etag: response.headers.get("ETag") || "",
