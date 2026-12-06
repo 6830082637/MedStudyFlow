@@ -2869,3 +2869,19 @@ html.dark .exam-matching-answer,
 html.dark .exam-matching-answer > span {
   color: var(--text-primary) !important;
 }
+
+
+/* MCQ choice surface hierarchy and all interaction states in Dark Mode. */
+html.dark .study-answer-option {
+  background: var(--surface-secondary);
+  border-color: var(--control-border);
+}
+html.dark .study-answer-option:hover {
+  background: var(--surface-elevated);
+  border-color: var(--primary);
+}
+html.dark .study-answer-option.selected,
+html.dark .study-answer-option:has(input:checked) {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
