@@ -183,3 +183,11 @@ A 360px browser regression isolated the remaining 18px overflow to the fourth Qu
 - No changes to app.js rendering/business logic, Cloud Sync, Supabase, database schema/RLS, local data keys, LabMate formulas, analytics calculations, QuizGen scoring, Spaced Repetition, Exam History/Draft Recovery, PDF.js, MathJax or service-worker fetch strategy.
 - The Light Mode muted text token is mapped to the accessible secondary tone (#52647F); the lighter #75859B reference value is not used for normal small copy because it does not provide the required normal-text contrast on white/pale surfaces. Disabled text remains separately tokenized.
 - Acceptance remains pending the new branch's CI and real Preview screenshot review across desktop, tablet and mobile. No Production deployment was performed.
+
+
+### Final automated verification — 7 December 2026
+- GitHub Actions run `47687290365` completed successfully on the latest redesign commit.
+- Unit and browser E2E suite: **39 passed**, 0 failed. The run includes Dark Mode token/contrast/theme-persistence coverage, QuizGen tab/MCQ contrast checks, Dashboard resume spacing, new Lavender Twilight shell palette/geometry, and mobile no-overflow assertions.
+- Verified the responsive corrections after the first CI run: gradient sidebar assertions now test the actual gradient rather than expecting a solid background, and desktop width rules no longer override Dark Mode mobile geometry.
+- Vercel Preview deployment for the latest commit is READY at `https://medstudyflow-ncgi5mwxq-supernova-73af.vercel.app`.
+- Remaining acceptance item: owner visual review of the rendered Preview across the actual target devices/pages. The app is not merged to Production.
