@@ -239,7 +239,7 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 
 **สถานะ:** ปิด Level D อย่างเป็นทางการเมื่อ 2 ธันวาคม 2026 หลังผู้ใช้ยืนยันว่า Final Verification ผ่านครบทุกข้อ
 
-### Level E — MyCourseVille Personal Course Sync (In Progress)
+### Level E — MyCourseVille Personal Course Sync (Acceptance Paused)
 
 **เป้าหมาย:** นำงานและกำหนดส่งจากบัญชี MyCourseVille ของผู้ใช้เองมาแสดงร่วมกับ Dashboard และ Study Planner โดยไม่ต้องใช้ OAuth2, รหัสผ่าน MyCourseVille, source code หรือสิทธิ์ผู้ดูแลระบบ
 
@@ -257,7 +257,7 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - ทดสอบ Feed ของบัญชีจริงสำเร็จ: poll ตรวจ 1 connection และ succeeded 1 รายการ โดยมี 2 Event ที่ผู้ใช้เลือก, last_error เป็น null; ข้อมูล Assignment ภาษาไทยถูกเก็บครบและชื่อที่ใช้ใน Task ตรงกับชื่อเต็มใน metadata
 - Feed จริงปัจจุบันส่ง Last-Modified แต่ไม่มี ETag; การส่ง If-None-Match / If-Modified-Since และ HTTP 304 ถูกทดสอบแยกด้วย mock HTTP regression tests
 - Browser E2E สำหรับการนำเข้าไฟล์ .ics ผ่าน: เลือกเฉพาะรายการ, ปิดการเลือก Event ที่ถูกยกเลิก, ป้องกันรายการซ้ำ, รักษาชื่อ/กำหนดส่ง/หมายเหตุ/สถานะที่ผู้ใช้แก้เอง และไม่ลบ Task เมื่อ Snapshot ถัดไปไม่มี UID เดิม
-- CI ล่าสุด run #132 ผ่าน 77/77 Unit tests และ 32/32 Browser E2E tests
+- CI ล่าสุด run #133 ผ่าน 77/77 Unit tests และ 32/32 Browser E2E tests
 - Cron invocation ตามตารางจริงหลัง Deploy Edge Function v7 สำเร็จเมื่อ 6 ธันวาคม 2026 เวลา 11:55 UTC: checked 1, succeeded 1 และ last_success_at ตรงกับรอบดังกล่าว
 - Vercel Preview ของ commit ล่าสุด READY; PR #52 ยังเปิดและ target develop, ยังไม่ได้ merge หรือ deploy Frontend Production
 
@@ -266,7 +266,12 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 2. **E1 — iCalendar Import MVP (เสร็จ):** นำเข้า .ics พร้อม Preview, ค้นหา/กรอง, เลือกกิจกรรม, จับคู่วิชา, UID duplicate protection และ non-destructive re-import
 3. **E2 — Near-real-time Calendar Sync (ติดตั้งและทดสอบ Feed จริงแล้ว):** URL ใน Vault, polling ทุก 5 นาที, Last-Modified/ETag conditional request, selected event updates และ Cloud Sync path
 4. **E3 — Reliability & Privacy (automated coverage ผ่าน):** ทดสอบ charset, malformed/oversized feed, URL/redirect restriction, HTTP 304, cancellation, preservation of user edits, duplicate prevention, missing UID/non-deletion และ privacy error handling
-5. **E4 — ยืนยันการใช้งานจริง (ยังเหลือ):** ทดสอบว่า Event ที่แก้ไข/ยกเลิกจาก MyCourseVille ถูกสะท้อนใน Task ภายในรอบถัดไป และตรวจการแสดงผล/refresh ข้ามอุปกรณ์จริงอย่างน้อย 2 เครื่อง (Cron invocation หลัง Deploy v7 ผ่านแล้ว)
+5. **E4 — ยืนยันการใช้งานจริง (พักชั่วคราว):** ทดสอบว่า Event ที่แก้ไข/ยกเลิกจาก MyCourseVille ถูกสะท้อนใน Task ภายในรอบถัดไป และตรวจการแสดงผล/refresh ข้ามอุปกรณ์จริงอย่างน้อย 2 เครื่อง โดยรอช่วงที่มีการเปลี่ยนแปลงในปฏิทินจริง
+
+**สถานะการพักตรวจสอบ (6 ธันวาคม 2026)**
+- พักเฉพาะการตรวจการเปลี่ยนแปลง Event จากต้นทางและการยืนยันข้ามอุปกรณ์ เนื่องจากเป็นช่วงปิดเทอมและอาจไม่มี Event เปลี่ยนแปลงให้ทดสอบ
+- ไม่ได้ปิดการเชื่อมต่อหรือหยุดระบบ Auto Sync; Edge Function v7 และ Cron ทุก 5 นาทีคงทำงานต่อไปตามเดิม
+- การตรวจ E4 จะกลับมาดำเนินการเมื่อมี Event จริงเปลี่ยนแปลงหรือเมื่อผู้ใช้พร้อมทดสอบข้ามอุปกรณ์
 
 **การป้องกันกิจกรรมที่ไม่ใช่งาน**
 - การเชื่อมต่อครั้งแรกจะแสดงรายการใน Calendar ให้ผู้ใช้เลือกเองว่าจะนำรายการใดเข้า Study Planner เพื่อไม่ให้นัดประชุมถูกเพิ่มเป็นงานโดยไม่ตั้งใจ
@@ -278,6 +283,57 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Calendar URL ไม่ปรากฏใน client storage, task metadata, Git, logs หรือ response
 - งานไม่ซ้ำ ไม่ลบข้อมูลผู้ใช้โดยอัตโนมัติ และทำงานข้ามอุปกรณ์
 - แสดงเวลาซิงก์ล่าสุดและข้อผิดพลาดอย่างโปร่งใส โดยไม่อ้างว่าเป็นการอัปเดตทันที
+### Level F — UI/UX Redesign Across the Entire App (Planned)
+
+**เป้าหมาย:** ปรับหน้าตา MedStudyFlow ทุกหน้าให้ทันสมัย มีมิติ สบายตา อ่านง่าย และลดความรู้สึกว่าหน้าจอมีตัวอักษรหรือองค์ประกอบหนาแน่นเกินไป โดยคงความสามารถเดิม ข้อมูลเดิม และเส้นทางการใช้งานที่ผู้ใช้คุ้นเคย
+
+**ขอบเขตหน้าจอ**
+- **App Shell:** Sidebar, mobile navigation, topbar, footer, page heading, global dialogs, toast, menus และ Cloud Sync / account dialogs
+- **Dashboard:** ภาพรวมการเรียน, สถิติ, งานใกล้ครบกำหนด และทางลัด
+- **Learning Analytics:** ตัวกรอง, summary metrics, charts, comparison, topic mastery และ exam analytics
+- **Study Recommendations:** คำแนะนำ, เหตุผล, priority, card actions และ empty states
+- **Subjects:** รายการวิชา, ฟอร์มเพิ่ม/แก้ไข, รายละเอียดและสถานะเมื่อไม่มีข้อมูล
+- **Study Planner:** list/calendar view, task form, task cards, reminders, Intelligent Study Planner และ MyCourseVille connection/import/preview panels
+- **LabMate:** calculator categories, input forms, result panels, equations, unit labels และ calculation history/validation states
+- **QuizGen ทุกสถานะ:** Library, search/filter, flashcards, flashcard review, spaced repetition, exam-set builder, exam preview, exam session, question navigator, bookmarks, annotations, scratchpad, exam result, answer review, exam history, draft center และ legacy views ที่ยังต้องเก็บเพื่อรองรับข้อมูลเดิม
+- **Settings:** account, cloud status/sync, backup/export/import, preferences และ destructive-action confirmations
+- **ทุกหน้ารอง:** loading, error, empty, success, disabled, confirmation, dropdown, popup, tooltip และ responsive layout
+
+**หลักการออกแบบ**
+1. **Visual hierarchy:** ให้ชื่อหน้า งานหลัก และปุ่มสำคัญเด่นก่อน รายละเอียดประกอบเป็นรอง ลดการแสดงข้อมูลซ้ำ และจัดกลุ่มข้อมูลที่เกี่ยวข้องให้ชัดเจน
+2. **Calm modern surfaces:** ใช้พื้นหลังและ surface หลายระดับอย่างพอดี เพิ่มมิติด้วย border, soft shadow, radius และ gradient แบบจำกัดจุด ไม่ใช้เงาหนักหรือสีสดทุกองค์ประกอบ
+3. **Comfortable typography:** กำหนด scale ของหัวข้อ/เนื้อหา/metadata ให้เป็นระบบ อ่านภาษาไทยได้สบายตา ใช้ line-height และความกว้างบรรทัดที่เหมาะสม
+4. **Less clutter, not less capability:** ใช้ progressive disclosure, collapsible details, tabs หรือ summary rows กับรายละเอียดที่ไม่จำเป็นต้องเห็นตลอดเวลา แต่ห้ามตัดข้อมูลสำคัญหรือซ่อน action ที่ผู้ใช้ต้องใช้เป็นประจำ
+5. **Consistent components:** ปุ่ม, input, select, checkbox, tabs, cards, badges, status, charts, dialogs และ empty states ต้องใช้ภาษาการออกแบบเดียวกันทั้งระบบ
+6. **Responsive by design:** ออกแบบ Desktop, Tablet และ Mobile ให้เหมาะกับพื้นที่จริง ไม่ใช่เพียงย่อหน้าจอ Desktop ลงมา
+7. **Accessible interaction:** มี focus state ที่เห็นได้, keyboard navigation, contrast ที่อ่านได้, touch target ที่เหมาะสม และเคารพ prefers-reduced-motion
+8. **Preserve product behavior:** ไม่เปลี่ยน logic, database schema, Supabase RLS, Cloud Sync, QuizGen scoring, exam behavior หรือข้อมูลผู้ใช้เพียงเพราะการปรับ UI
+
+**ลำดับการพัฒนา**
+
+- **F0 — UI Audit & Design Direction:** สำรวจหน้าหลัก/หน้ารอง, เก็บ baseline screenshots ที่ขนาดจอหลัก, ทำ inventory ของ component ที่ซ้ำกัน, ระบุหน้าที่รกหรือมี visual hierarchy ไม่ชัด และกำหนด moodboard/design direction ก่อนเริ่มแก้ UI
+- **F1 — Foundation Design System:** สร้าง design tokens สำหรับสี, surface, typography, spacing, radius, shadow, border, focus และ motion; ปรับ shared components ให้เป็นมาตรฐานเดียวกัน โดยรักษา CSS class/API hooks ที่ E2E tests และ app logic ใช้อยู่
+- **F2 — Core Workspace Redesign:** ปรับ App Shell, Dashboard, Analytics, Recommendations, Subjects และ Study Planner ทั้ง list/calendar/notifications/MyCourseVille
+- **F3 — Lab & QuizGen Redesign:** ปรับ LabMate และทุก workflow ของ QuizGen รวมถึง Flashcards, exam builder/session/result/review, history, spaced repetition, draft center, bookmarks, annotations และ scratchpad
+- **F4 — Responsive & Interaction Polish:** เก็บรายละเอียด Desktop/Tablet/Mobile, navigation, dialogs, dropdowns, focus, hover/pressed/disabled/loading states, motion และ reduced-motion behavior
+- **F5 — Visual QA & Regression:** ตรวจ screenshots เทียบก่อน/หลังทุกหน้า, ตรวจ overflow และ text clipping, ทดสอบภาษาไทย/สัญลักษณ์/สูตร, accessibility checks และรัน Unit + Browser E2E ทั้งชุด พร้อมตรวจว่า Cloud Sync และข้อมูลเดิมไม่เปลี่ยน
+
+**เกณฑ์ตรวจรับ Level F**
+- หน้าหลักทั้ง 8 ส่วนและ workflow/หน้ารองที่เกี่ยวข้องใช้ Design System เดียวกัน
+- เนื้อหาสำคัญไม่ถูกตัดทิ้ง แต่ข้อมูลรองถูกจัดลำดับหรือพับเก็บอย่างเหมาะสม ทำให้หน้าไม่แน่นเกินไป
+- ทุกหน้าทำงานได้ที่ความกว้างมือถือ 360 px ขึ้นไป, Tablet และ Desktop โดยไม่มี horizontal overflow หรือ control ซ้อนทับ
+- ตัวอักษรภาษาไทย อ่านง่าย ไม่มี clipping, overlap หรือความต่างของขนาด/น้ำหนักที่ไม่สม่ำเสมอ
+- ปุ่มและ input มีสถานะ hover/focus/active/disabled ชัดเจน และใช้งานด้วย keyboard ได้
+- Animation ไม่รบกวนการอ่าน และเคารพ prefers-reduced-motion
+- Unit tests และ Browser E2E ผ่าน; เส้นทาง Login, Cloud Sync, Calendar import, QuizGen, exam scoring/history และ backup ยังทำงานเหมือนเดิม
+- ไม่มีการ migration schema หรือเปลี่ยนข้อมูล Cloud เพียงเพื่อปรับหน้าตา
+
+**ขอบเขตการปล่อยงาน**
+- แยกงาน UI Redesign เป็น feature branch และ Preview batches; เริ่มจาก F0/F1 ก่อน ไม่เปลี่ยน Production โดยตรง
+- ใช้ screenshot review และผู้ใช้ยืนยันภาพรวม Design Direction ก่อนขยายรูปแบบไปยังทุกหน้า
+- ทยอยปรับเป็นกลุ่มหน้าและตรวจ regression ทุก batch เพื่อไม่ให้การเปลี่ยน CSS ครั้งใหญ่ทำให้หน้ารองหรือ Exam UI เสีย
+- Level F เป็นงานพัฒนาคู่ขนานระหว่างรอ E4; การพัก E4 ไม่ได้หมายถึงปิดหรือหยุดระบบ MyCourseVille
+
 ## 9. Acceptance checklist for the first prototype
 
 - [ ] เพิ่มและแก้ไขรายวิชาได้โดยข้อมูลที่ผูกอยู่ไม่สูญหาย

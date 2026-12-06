@@ -268,10 +268,50 @@ The Unicode/LaTeX import and rendering improvements are included as a QuizGen qu
 
 ## Level E — MyCourseVille Personal Course Sync
 
-Level E is implemented on the feat/level-e-icalendar-import branch and is in final acceptance testing. The local .ics flow supports raw-byte charset detection, preview, event filters, explicit selection, subject mapping, UID-based duplicate protection and non-destructive re-import. Browser E2E covers selected import, cancelled-event selection guard, duplicate update, preserving learner edits and retaining an existing task when a later feed snapshot omits its UID.
+Level E is implemented on the feat/level-e-icalendar-import branch. Final acceptance testing for source-event changes and a second physical device is temporarily paused during the academic break; the connected Auto Sync and five-minute Cron continue running. The local .ics flow supports raw-byte charset detection, preview, event filters, explicit selection, subject mapping, UID-based duplicate protection and non-destructive re-import. Browser E2E covers selected import, cancelled-event selection guard, duplicate update, preserving learner edits and retaining an existing task when a later feed snapshot omits its UID.
 
 OAuth2 is not approved by the MyCourseVille administrator. The automatic path uses the user's private Calendar URL, stored in Supabase Vault and fetched only by the Supabase Edge Function mycourseville-calendar-sync. The required Supabase migrations and service_role task grants are installed; anon receives no new task access and RLS remains enabled. The Edge Function is ACTIVE (version 7), and the mcv-calendar-poll pg_cron job is active on a five-minute schedule. This is periodic polling, not instant push; actual freshness also depends on MyCourseVille's feed refresh schedule.
 
 A real Calendar Feed is connected and has been fetched successfully. The latest verification poll checked one connection and succeeded; two selected events were processed and no sync error was recorded. The imported Thai assignment title was verified in Cloud with the Thai characters intact. The current live feed sends Last-Modified but not ETag; conditional ETag/HTTP 304 behavior is covered by isolated regression tests. The Calendar URL is stored only in Vault, not browser storage, task metadata, logs or API responses. The function restricts URLs to HTTPS on MyCourseVille domains and rejects redirects outside that domain.
 
-Latest CI run #132 passed 77 unit tests and 32 browser E2E tests. The scheduled Cron invocation after Edge Function v7 deployment also succeeded (checked 1 connection, succeeded 1) on its five-minute schedule, with two selected events recorded and no sync error. The Vercel Preview contains the current UI. PR #52 has not been merged to develop, and the Production frontend has not been deployed. The remaining acceptance tests are a real source-event update/cancellation and a refresh check on a second physical device. Do not send a private Calendar URL in chat or commit it to the repository. See PRODUCT_PLAN.md for the current status and acceptance criteria.
+Latest CI run #133 passed 77 unit tests and 32 browser E2E tests. The scheduled Cron invocation after Edge Function v7 deployment also succeeded (checked 1 connection, succeeded 1) on its five-minute schedule, with two selected events recorded and no sync error. The Vercel Preview contains the current UI. PR #52 has not been merged to develop, and the Production frontend has not been deployed. The remaining acceptance tests are a real source-event update/cancellation and a refresh check on a second physical device. Do not send a private Calendar URL in chat or commit it to the repository. See PRODUCT_PLAN.md for the current status and acceptance criteria.
+
+## Level F — UI/UX Redesign Across the Entire App (Planned)
+
+Level F will redesign every MedStudyFlow screen so the app feels modern, layered, calm and easier to scan, with less visual clutter while retaining all existing functions and data.
+
+### Coverage
+- App Shell: sidebar, mobile navigation, topbar, footer, page headings, global dialogs, toasts, menus and Cloud/account dialogs.
+- Dashboard, Learning Analytics, Study Recommendations and Subjects.
+- Study Planner list/calendar, task forms/cards, reminders, Intelligent Study Planner and MyCourseVille connection/import/preview panels.
+- LabMate calculators, input/result panels, equations, units and validation states.
+- All QuizGen flows: Library, Flashcards, spaced review, exam builder, exam session, question navigator, bookmarks, annotations, scratchpad, results, answer review, history, draft center and required legacy views.
+- Settings, account, sync status, backup/export/import, confirmations and all loading/error/empty/disabled states.
+- Desktop, tablet and mobile layouts, including dialogs, dropdowns and secondary screens.
+
+### Design principles
+- Clear hierarchy: page purpose and primary action first; secondary metadata is quieter and repeated information is removed.
+- Calm depth: layered surfaces, restrained shadows, borders, radii and limited gradients; avoid heavy shadows and excessive bright colors.
+- Consistent, comfortable Thai typography, spacing, buttons, forms, tabs, cards, charts, status indicators and dialogs.
+- Progressive disclosure for dense or advanced details without deleting important information or hiding frequently used actions.
+- Responsive layouts designed for each device size, not simply scaled-down desktop pages.
+- Visible focus states, keyboard access, readable contrast, comfortable touch targets and reduced-motion support.
+- Visual changes must not alter auth, database schema/RLS, Cloud Sync, task/calendar logic, QuizGen scoring or existing user data.
+
+### Delivery phases
+- F0 — UI audit, screen/component inventory, baseline screenshots and design direction.
+- F1 — Shared design tokens and reusable UI components.
+- F2 — App Shell and core workspace pages: Dashboard, Analytics, Recommendations, Subjects and Study Planner.
+- F3 — LabMate and all QuizGen flows, including exam and review states.
+- F4 — Responsive layouts, interaction states, accessibility and motion polish.
+- F5 — Screenshot review, visual QA, overflow/text checks, Thai/math rendering checks and full Unit/E2E regression.
+
+### Acceptance criteria
+- All eight main navigation sections and their related secondary workflows share one design system.
+- Important content and capabilities remain available; secondary information is organized or collapsed instead of indiscriminately removed.
+- Layouts work from 360 px mobile widths through tablet and desktop with no horizontal overflow, clipping or overlapping controls.
+- Thai text, symbols and equations remain readable; controls have clear focus/active/disabled states and can be keyboard-operated.
+- Reduced-motion preferences are respected and visual changes do not regress Login, Cloud Sync, Calendar import, QuizGen, exam results/history or backup.
+- Work proceeds in feature branches and Preview batches, beginning with F0/F1; no direct Production changes.
+
+Level F runs in parallel while Level E's real-source-change and second-device acceptance checks are paused. The pause does not stop the existing MyCourseVille polling service. See PRODUCT_PLAN.md for the detailed roadmap.
