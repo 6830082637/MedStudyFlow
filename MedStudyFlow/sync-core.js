@@ -119,8 +119,11 @@
         return { ...base, name: String(item.name || ''), code: String(item.code || ''), description: String(item.description || '') };
       }
       if (table === 'tasks') {
-        const sourceMetadata = item.sourceMetadata && typeof item.sourceMetadata === 'object' && !Array.isArray(item.sourceMetadata) ? item.sourceMetadata : {};
-        return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done), source_metadata: sourceMetadata };
+        const row = { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done) };
+        const sourceMetadata = item.sourceMetadata && typeof item.sourceMetadata === 'object' && !Array.isArray(item.sourceMetadata) ? item.sourceMetadata : null;
+        // Keep legacy task sync compatible with databases before the source_metadata migration.
+        if (sourceMetadata && Object.keys(sourceMetadata).length) row.source_metadata = sourceMetadata;
+        return row;
       }
       if (table === 'questions') {
         return { ...base, subject_id: item.subjectId || null, topic: validateQuestionTopic(item.topic), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };

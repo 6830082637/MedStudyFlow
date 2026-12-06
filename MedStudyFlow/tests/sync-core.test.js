@@ -231,3 +231,9 @@ test('MyCourseVille task source metadata survives Cloud Sync JSONB round-trip', 
   assert.equal(restored.done, true);
   assert.equal(restored.notes, 'หมายเหตุของผู้เรียน');
 });
+
+
+test('legacy tasks omit empty source metadata for pre-migration database compatibility', () => {
+  const [row] = core.toRows('tasks', [{ id: 'legacy-task', title: 'Read chapter', createdAt: Date.now() }], userId);
+  assert.equal(Object.hasOwn(row, 'source_metadata'), false);
+});
