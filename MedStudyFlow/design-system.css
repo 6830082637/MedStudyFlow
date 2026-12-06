@@ -2801,3 +2801,71 @@ html.dark .toast {
   color: var(--text-primary);
   box-shadow: var(--ds-shadow-raised);
 }
+
+
+/* ==========================================================================
+   QuizGen width, Dashboard separation and Dark Mode legibility fixes
+   ========================================================================== */
+
+/* Match every QuizGen view to the shared page-content width. */
+.quizgen-library {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+}
+
+/* Keep the hero and the resumable exam as distinct Dashboard blocks. */
+.exam-resume-panel {
+  margin: 20px 0;
+}
+
+/* The base QuizGen section tabs contain light-only hard-coded colors.
+   Explicitly map all tab states to the Blue Hour Lavender Dark tokens. */
+html.dark .quizgen-section-tabs {
+  border-color: var(--border);
+  background: var(--surface-secondary);
+}
+
+html.dark .quizgen-section-tabs button {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+html.dark .quizgen-section-tabs button:hover:not(.is-active) {
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+}
+
+html.dark .quizgen-section-tabs button.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px rgba(198, 160, 232, .22);
+}
+
+html.dark .quizgen-section-tabs button span {
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+}
+
+html.dark .quizgen-section-tabs button.is-active span {
+  background: rgba(198, 160, 232, .16);
+  color: var(--primary);
+}
+
+/* styles.css applies color: ... !important to study-answer-option.
+   Use matching importance so the option label and its text span remain
+   readable in Dark Mode, including hover/selected/checked states. */
+html.dark .study-answer-option,
+html.dark .study-answer-option > span,
+html.dark .study-answer-option:hover,
+html.dark .study-answer-option.selected,
+html.dark .study-answer-option:has(input:checked) {
+  color: var(--text-primary) !important;
+}
+
+html.dark .exam-matching-answer,
+html.dark .exam-matching-answer > span {
+  color: var(--text-primary) !important;
+}
