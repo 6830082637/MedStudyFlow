@@ -2578,7 +2578,9 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
   expect(palette.themeColor).toBe('#101827');
 
   for (const [pair, value] of Object.entries(palette.pairs)) {
-    expect(value, pair + ' WCAG contrast').toBeGreaterThanOrEqual(4.5);
+    // WCAG text pairs require 4.5:1; non-text control boundaries require 3:1.
+    const minimum = pair === 'controlBoundary' ? 3 : 4.5;
+    expect(value, pair + ' WCAG contrast').toBeGreaterThanOrEqual(minimum);
   }
 
   await page.locator('.nav-item[data-page="settings"]').click();
