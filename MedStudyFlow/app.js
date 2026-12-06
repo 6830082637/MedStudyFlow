@@ -433,6 +433,7 @@
     quizGenCardMenu = null; quizGenExamLaunchId = ''; quizGenCreateMenuOpen = false;
     $$('.nav-item[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === page));
     $('#sidebar').classList.remove('open');
+    $('#mobileMenu').setAttribute('aria-expanded', 'false');
     const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', recommendations: 'คำแนะนำการเรียน', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
     $('#breadcrumbCurrent').textContent = labels[page] || 'ภาพรวม';
     render();
@@ -3703,8 +3704,27 @@
   }
 
   // Global navigation and event delegation.
-  $$('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
-  $('#mobileMenu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  $('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
+  const mobileMenuButton = $('#mobileMenu');
+  const sidebar = $('#sidebar');
+  mobileMenuButton.setAttribute('aria-controls', 'sidebar');
+  mobileMenuButton.setAttribute('aria-expanded', 'false');
+  mobileMenuButton.addEventListener('click', () => {
+    const isOpen = sidebar.classList.toggle('open');
+    mobileMenuButton.setAttribute('aria-expanded', String(isOpen));
+  });
+  document.addEventListener('click', (event) => {
+    if (!sidebar.classList.contains('open')) return;
+    if (event.target.closest('#sidebar, #mobileMenu')) return;
+    sidebar.classList.remove('open');
+    mobileMenuButton.setAttribute('aria-expanded', 'false');
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !sidebar.classList.contains('open')) return;
+    sidebar.classList.remove('open');
+    mobileMenuButton.setAttribute('aria-expanded', 'false');
+    mobileMenuButton.focus();
+  });
   document.addEventListener('fullscreenchange', refreshFullscreenButtons);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
