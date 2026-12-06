@@ -3796,3 +3796,52 @@ html.dark .font-settings-row {
 }
 html:not(.dark) .appearance-help,
 html.dark .appearance-help { color: var(--text-secondary); }
+
+
+/* Close the remaining legacy theme-specific type and shape differences. */
+html:not(.dark) .nav-item,
+html.dark .nav-item {
+  min-height: 46px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+html:not(.dark) .nav-item.active,
+html.dark .nav-item.active {
+  font-weight: 700;
+}
+html:not(.dark) .welcome-row h1,
+html:not(.dark) .page-heading h1,
+html.dark .welcome-row h1,
+html.dark .page-heading h1 {
+  font-size: clamp(27px, 2.25vw, 34px);
+  line-height: 1.3;
+  letter-spacing: -.35px;
+}
+html:not(.dark) .panel,
+html.dark .panel {
+  border-radius: 16px;
+}
+html:not(.dark) .dashboard-grid > .panel,
+html.dark .dashboard-grid > .panel,
+html:not(.dark) .recent-panel,
+html.dark .recent-panel {
+  border-radius: 16px;
+}
+@media (max-width: 760px) {
+  html:not(.dark) .welcome-row h1,
+  html:not(.dark) .page-heading h1,
+  html.dark .welcome-row h1,
+  html.dark .page-heading h1 {
+    font-size: 26px;
+  }
+}
+@media (max-width: 430px) {
+  html:not(.dark) .panel,
+  html.dark .panel,
+  html:not(.dark) .dashboard-grid > .panel,
+  html.dark .dashboard-grid > .panel {
+    border-radius: 14px;
+  }
+}
