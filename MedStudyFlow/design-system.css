@@ -3514,3 +3514,289 @@ html.dark .page-content {
   html.dark .stat-card { padding: 13px 11px; gap: 9px; }
   html.dark .stat-icon { width: 35px; height: 35px; }
 }
+
+
+/* ==========================================================================
+   Appearance consistency — color-only theme switch + global Template Font
+   Shared geometry and typography are intentionally identical in both themes.
+   ========================================================================== */
+
+/* One source of truth for all typography metrics. The active theme never
+   modifies these values; only the user-selected font family may change. */
+:root,
+html.dark {
+  --font-size-body: 15px;
+  --font-leading-body: 1.65;
+  --font-size-caption: 11px;
+  --font-size-small: 12px;
+  --font-size-medium: 14px;
+  --font-size-large: 16px;
+  --font-size-title-small: 18px;
+  --font-size-title-medium: 24px;
+  --font-size-title-large: 30px;
+  --ds-text-xs: 11px;
+  --ds-text-sm: 12px;
+  --ds-text-md: 14px;
+  --ds-text-lg: 16px;
+  --ds-title-sm: 18px;
+  --ds-title-md: 24px;
+  --ds-title-lg: 30px;
+  --ds-font-display: var(--font-ui);
+  --ds-font-ui: var(--font-ui);
+  --ds-font-number: var(--font-number);
+  --font-number: "Inter", "IBM Plex Sans Thai", sans-serif;
+}
+
+/* Font presets are local presentation preferences, not synced study data. */
+html[data-font-preset="ibm"] {
+  --font-ui: "IBM Plex Sans Thai", "Inter", sans-serif;
+}
+html[data-font-preset="prompt"] {
+  --font-ui: "Prompt", "IBM Plex Sans Thai", "Inter", sans-serif;
+}
+html[data-font-preset="sarabun"] {
+  --font-ui: "Sarabun", "IBM Plex Sans Thai", "Inter", sans-serif;
+}
+
+/* Apply the selected template font to all ordinary UI text, including legacy
+   controls that previously hard-coded Inter / IBM Plex in individual rules.
+   MathJax and code samples preserve their dedicated typesetting fonts. */
+body {
+  font-size: var(--font-size-body);
+  line-height: var(--font-leading-body);
+}
+body :not(mjx-container):not(mjx-container *) {
+  font-family: var(--font-ui) !important;
+}
+body pre,
+body code,
+body kbd,
+body samp {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
+}
+body mjx-container,
+body mjx-container * {
+  font-family: inherit;
+}
+
+/* Keep the branded numeric family for scores and measurement readouts. */
+body .stat-card strong,
+body .heading-stat strong,
+body .score-ring strong,
+body .score-text,
+body .result-top strong,
+body .heading-stat,
+body .analytics-stat-grid strong {
+  font-family: var(--font-number) !important;
+}
+
+/* Desktop geometry is the same in Light and Dark. */
+html:not(.dark) .sidebar,
+html.dark .sidebar {
+  width: 264px;
+  padding: 24px 17px 18px;
+}
+html:not(.dark) .main-area,
+html.dark .main-area {
+  margin-left: 264px;
+  width: calc(100% - 264px);
+}
+html:not(.dark) .topbar,
+html.dark .topbar {
+  height: 62px;
+  min-height: 62px;
+  padding: 0 clamp(20px, 2.5vw, 40px);
+}
+html:not(.dark) .page-content,
+html.dark .page-content {
+  width: 100%;
+  max-width: 1480px;
+  padding: 30px clamp(28px, 5vw, 76px) 48px;
+  font-size: var(--font-size-body);
+  line-height: var(--font-leading-body);
+}
+/* Explicitly equalize the Dashboard hero; only its surface colors differ. */
+html:not(.dark) .hero-panel,
+html.dark .hero-panel {
+  min-height: 260px;
+  padding: 34px 36px;
+  border-radius: 20px;
+}
+html:not(.dark) .exam-resume-panel,
+html.dark .exam-resume-panel {
+  margin: 20px 0;
+}
+html:not(.dark) .stats-grid,
+html.dark .stats-grid {
+  gap: 15px;
+  margin: 19px 0 21px;
+}
+
+/* Tablet and mobile geometry is shared by both themes as well. */
+@media (max-width: 1120px) {
+  html:not(.dark) .sidebar,
+  html.dark .sidebar { width: 236px; }
+  html:not(.dark) .main-area,
+  html.dark .main-area { margin-left: 236px; width: calc(100% - 236px); }
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding: 26px; }
+}
+@media (max-width: 760px) {
+  html:not(.dark) .sidebar,
+  html.dark .sidebar { width: min(86vw, 310px); z-index: 40; }
+  html:not(.dark) .main-area,
+  html.dark .main-area { margin-left: 0; width: 100%; }
+  html:not(.dark) .topbar,
+  html.dark .topbar { height: 62px; min-height: 62px; padding: 0 15px; }
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding: 24px 18px 34px; }
+  html:not(.dark) .stats-grid,
+  html.dark .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:not(.dark) .dashboard-grid,
+  html.dark .dashboard-grid,
+  html:not(.dark) .section-grid,
+  html.dark .section-grid { grid-template-columns: minmax(0, 1fr); }
+  html:not(.dark) .hero-panel,
+  html.dark .hero-panel { min-height: 220px; padding: 25px 23px; }
+  html:not(.dark) .hero-graphic,
+  html.dark .hero-graphic { display: none; }
+}
+@media (max-width: 430px) {
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding: 21px 15px 30px; }
+  html:not(.dark) .welcome-row h1,
+  html:not(.dark) .page-heading h1,
+  html.dark .welcome-row h1,
+  html.dark .page-heading h1 { font-size: 26px; }
+  html:not(.dark) .hero-panel,
+  html.dark .hero-panel { padding: 22px 19px; min-height: 205px; }
+  html:not(.dark) .panel,
+  html.dark .panel { padding: 17px; }
+  html:not(.dark) .stat-card,
+  html.dark .stat-card { padding: 13px 11px; gap: 9px; }
+  html:not(.dark) .stat-icon,
+  html.dark .stat-icon { width: 35px; height: 35px; }
+}
+
+/* Automatic Calendar Sync previously hard-coded white child surfaces in
+   styles.css. Route every part of this component through the theme tokens. */
+html:not(.dark) .mcv-auto-panel,
+html.dark .mcv-auto-panel {
+  border-color: var(--border);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-head b,
+html.dark .mcv-auto-head b,
+html:not(.dark) .mcv-auto-preview-head b,
+html.dark .mcv-auto-preview-head b,
+html:not(.dark) .mcv-auto-event b,
+html.dark .mcv-auto-event b {
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-head > div > span,
+html.dark .mcv-auto-head > div > span,
+html:not(.dark) .mcv-auto-preview-head small,
+html.dark .mcv-auto-preview-head small,
+html:not(.dark) .mcv-auto-selection-footer span,
+html.dark .mcv-auto-selection-footer span,
+html:not(.dark) .mcv-auto-description,
+html.dark .mcv-auto-description,
+html:not(.dark) .mcv-auto-security,
+html.dark .mcv-auto-security,
+html:not(.dark) .mcv-auto-event small,
+html.dark .mcv-auto-event small {
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-state,
+html.dark .mcv-auto-state {
+  background: var(--surface-tertiary);
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-state.is-connected,
+html.dark .mcv-auto-state.is-connected {
+  background: var(--bg-success);
+  color: var(--success);
+}
+html:not(.dark) .mcv-auto-form label,
+html.dark .mcv-auto-form label {
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-form input,
+html:not(.dark) .mcv-auto-form select,
+html.dark .mcv-auto-form input,
+html.dark .mcv-auto-form select {
+  border-color: var(--control-border);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-form input::placeholder,
+html.dark .mcv-auto-form input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+html:not(.dark) .mcv-auto-form input:focus,
+html:not(.dark) .mcv-auto-form select:focus,
+html.dark .mcv-auto-form input:focus,
+html.dark .mcv-auto-form select:focus {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  box-shadow: var(--ds-focus-ring);
+}
+html:not(.dark) .mcv-auto-status,
+html.dark .mcv-auto-status {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-status small,
+html.dark .mcv-auto-status small {
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-status .mcv-auto-error,
+html.dark .mcv-auto-status .mcv-auto-error {
+  color: var(--danger);
+}
+html:not(.dark) .mcv-auto-preview,
+html.dark .mcv-auto-preview {
+  border-top-color: var(--border);
+}
+html:not(.dark) .mcv-auto-event,
+html.dark .mcv-auto-event {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-event.is-cancelled,
+html.dark .mcv-auto-event.is-cancelled {
+  opacity: .58;
+}
+html:not(.dark) .mcv-auto-event-description,
+html.dark .mcv-auto-event-description {
+  color: var(--text-muted) !important;
+}
+html:not(.dark) .mcv-auto-new-events,
+html.dark .mcv-auto-new-events {
+  border-color: var(--border-strong);
+  background: var(--bg-warning);
+}
+html:not(.dark) .mcv-auto-new-events b,
+html.dark .mcv-auto-new-events b {
+  color: var(--warning);
+}
+html:not(.dark) .mcv-auto-new-events small,
+html.dark .mcv-auto-new-events small {
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-actions .mcv-disconnect,
+html.dark .mcv-auto-actions .mcv-disconnect {
+  color: var(--danger);
+}
+html:not(.dark) .font-settings-row,
+html.dark .font-settings-row {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+html:not(.dark) .appearance-help,
+html.dark .appearance-help { color: var(--text-secondary); }
