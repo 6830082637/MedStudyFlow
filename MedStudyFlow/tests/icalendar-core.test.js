@@ -50,6 +50,14 @@ test('decodes Thai calendar text from UTF-8 and legacy Windows-874/TIS-620 bytes
   assert.equal(core.parseICalendar(autoDecoded).events[0].summary, thaiTitle);
 });
 
+test('keeps Thai title groups intact and fits the task title limit', () => {
+  const longTitle = 'งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์ '.repeat(2);
+  const fitted = core.fitTaskTitle(longTitle);
+  assert.ok(Array.from(fitted).length <= 100);
+  assert.ok(fitted.endsWith('…'));
+  assert.equal(fitted.includes('\uFFFD'), false);
+});
+
 test('uses DUE before DTSTART and preserves UTC instant', () => {
   const parsed = core.parseICalendar(calendar([
     'BEGIN:VEVENT', 'UID:assignment-2', 'SUMMARY:Submit report',

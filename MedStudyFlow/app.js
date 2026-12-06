@@ -1403,10 +1403,11 @@
       const previous = existing?.sourceMetadata || {};
       const subjectWasSelected = Object.prototype.hasOwnProperty.call(myCourseVilleImport.subjectByKey, event.uidKey);
       const subjectId = subjectWasSelected ? myCourseVilleImport.subjectByKey[event.uidKey] : (existing?.subjectId || '');
-      const titleWasEdited = Boolean(existing && previous.importedTitle && existing.title !== previous.importedTitle);
+      const previousAppliedTitle = previous.appliedTitle || previous.importedTitle || '';
+      const titleWasEdited = Boolean(existing && previousAppliedTitle && existing.title !== previousAppliedTitle);
       const dueWasEdited = Boolean(existing && Object.prototype.hasOwnProperty.call(previous, 'importedDue') &&
         String(existing.due || '') !== String(previous.importedDue || ''));
-      const title = titleWasEdited ? existing.title : event.summary;
+      const title = titleWasEdited ? existing.title : ICalendar.fitTaskTitle(event.summary);
       const due = dueWasEdited ? existing.due : (event.dueDate || '');
       const sourceMetadata = {
         ...previous,
@@ -1417,6 +1418,7 @@
         uidSynthetic: Boolean(event.uidSynthetic),
         calendarName: myCourseVilleImport.calendarName || '',
         importedTitle: event.summary,
+        appliedTitle: title,
         importedDue: event.dueDate || '',
         dueAt: event.dueAt || '',
         allDay: Boolean(event.allDay),
@@ -1441,7 +1443,7 @@
       } else {
         state.tasks.push({
           id: ICalendar.stableTaskId(myCourseVilleImport.calendarName, event.uidKey),
-          title: event.summary,
+          title: ICalendar.fitTaskTitle(event.summary),
           subjectId,
           due: event.dueDate || '',
           kind: 'งานที่ได้รับมอบหมาย',

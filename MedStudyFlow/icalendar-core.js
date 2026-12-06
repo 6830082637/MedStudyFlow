@@ -9,6 +9,26 @@
   const MAX_FILE_LENGTH = 2 * 1024 * 1024;
   const MAX_EVENTS = 2000;
 
+  function fitTaskTitle(value) {
+    const source = String(value ?? '').trim();
+    if (!source) return 'งานจาก MyCourseVille';
+    const segments = typeof Intl.Segmenter === 'function'
+      ? Array.from(new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(source), (item) => item.segment)
+      : Array.from(source);
+    const kept = [];
+    let codePoints = 0;
+    let overflow = false;
+    for (const segment of segments) {
+      const count = Array.from(segment).length;
+      if (codePoints + count > 100) { overflow = true; break; }
+      kept.push(segment);
+      codePoints += count;
+    }
+    if (!overflow) return kept.join('').trim() || 'งานจาก MyCourseVille';
+    while (codePoints > 99 && kept.length) codePoints -= Array.from(kept.pop()).length;
+    return (kept.join('').trimEnd() + '…').trim() || 'งานจาก MyCourseVille';
+  }
+
   function decodeCalendarBytes(input, contentType = '') {
     const bytes = input instanceof Uint8Array
       ? input
@@ -245,5 +265,5 @@
     return { calendarName, events: [...unique.values()], eventCount: events.length };
   }
 
-  return Object.freeze({ MAX_FILE_LENGTH, MAX_EVENTS, unfoldLines, decodeText, decodeCalendarBytes, parseDateProperty, parseICalendar, filterEvents, stableTaskId });
+  return Object.freeze({ MAX_FILE_LENGTH, MAX_EVENTS, unfoldLines, decodeText, decodeCalendarBytes, fitTaskTitle, parseDateProperty, parseICalendar, filterEvents, stableTaskId });
 });

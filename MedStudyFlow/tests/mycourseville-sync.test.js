@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeCalendarBytes, parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/mycourseville-calendar-sync/_shared/mcv-icalendar.mjs";
+import { decodeCalendarBytes, fitTaskTitle, parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/mycourseville-calendar-sync/_shared/mcv-icalendar.mjs";
 
 function calendar(events, name = "MyCourseVille") {
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:" + name, ...events, "END:VCALENDAR"].join("\r\n");
@@ -50,6 +50,30 @@ test("decodes Thai calendar text from UTF-8 and legacy Windows-874/TIS-620 bytes
   const declaredDecoded = decodeCalendarBytes(legacyBytes, 'text/calendar; charset="TIS-620"');
   assert.equal(declaredDecoded, source);
   assert.equal(parseICalendar(autoDecoded).events[0].summary, thaiTitle);
+});
+
+test("fits overlong Thai task titles without losing the source title or breaking later updates", () => {
+  const longTitle = "งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์ ".repeat(2);
+  const event = parseICalendar(calendar([
+    "BEGIN:VEVENT", "UID:long-thai-title", "SUMMARY:" + longTitle, "END:VEVENT"
+  ])).events[0];
+  const first = toTaskRow(event, "MyCourseVille", "user-1", null, null, new Date("2026-12-06T00:00:00.000Z"));
+  assert.ok(Array.from(first.title).length <= 100);
+  assert.equal(first.title, fitTaskTitle(longTitle));
+  assert.equal(first.source_metadata.importedTitle, longTitle);
+  assert.equal(first.source_metadata.appliedTitle, first.title);
+
+  const revisedTitle = longTitle + " แก้ไข";
+  const revisedEvent = parseICalendar(calendar([
+    "BEGIN:VEVENT", "UID:long-thai-title", "SUMMARY:" + revisedTitle, "END:VEVENT"
+  ])).events[0];
+  const revised = toTaskRow(revisedEvent, "MyCourseVille", "user-1", first, null, new Date("2026-12-07T00:00:00.000Z"));
+  assert.equal(revised.title, fitTaskTitle(revisedTitle));
+  assert.equal(revised.source_metadata.importedTitle, revisedTitle);
+
+  const userEdited = { ...revised, title: "ชื่อที่ผู้ใช้แก้ไขเอง" };
+  const preserved = toTaskRow(revisedEvent, "MyCourseVille", "user-1", userEdited, null);
+  assert.equal(preserved.title, userEdited.title);
 });
 
 test("uses DUE and stable recurrence-aware IDs", () => {

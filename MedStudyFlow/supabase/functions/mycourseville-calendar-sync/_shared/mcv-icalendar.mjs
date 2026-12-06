@@ -3,6 +3,26 @@ const MAX_FEED_BYTES = 2 * 1024 * 1024;
 const MAX_EVENTS = 2000;
 const DEFAULT_TIME_ZONE = "Asia/Bangkok";
 
+export function fitTaskTitle(value) {
+  const source = String(value ?? "").trim();
+  if (!source) return "งานจาก MyCourseVille";
+  const segments = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter("th", { granularity: "grapheme" }).segment(source), (item) => item.segment)
+    : Array.from(source);
+  const kept = [];
+  let codePoints = 0;
+  let overflow = false;
+  for (const segment of segments) {
+    const count = Array.from(segment).length;
+    if (codePoints + count > 100) { overflow = true; break; }
+    kept.push(segment);
+    codePoints += count;
+  }
+  if (!overflow) return kept.join("").trim() || "งานจาก MyCourseVille";
+  while (codePoints > 99 && kept.length) codePoints -= Array.from(kept.pop()).length;
+  return (kept.join("").trimEnd() + "…").trim() || "งานจาก MyCourseVille";
+}
+
 export function decodeCalendarBytes(input, contentType = "") {
   const bytes = input instanceof Uint8Array
     ? input
@@ -218,21 +238,22 @@ export function toTaskRow(event, calendarName, userId, existing, defaultSubjectI
   if (event.status === "CANCELLED" && !existing) return null;
   const previous = existing?.source_metadata && typeof existing.source_metadata === "object"
     ? existing.source_metadata : {};
-  const titleWasEdited = Boolean(existing && previous.importedTitle && existing.title !== previous.importedTitle);
+  const previousAppliedTitle = previous.appliedTitle || previous.importedTitle || '';
+  const titleWasEdited = Boolean(existing && previousAppliedTitle && existing.title !== previousAppliedTitle);
   const dueWasEdited = Boolean(existing && Object.prototype.hasOwnProperty.call(previous, "importedDue")
     && String(existing.due || "") !== String(previous.importedDue || ""));
   const importedNotes = Object.prototype.hasOwnProperty.call(previous, "importedNotes")
     ? previous.importedNotes : (previous.description || "");
   const notesWereEdited = Boolean(existing && String(existing.notes || "") !== String(importedNotes || ""));
   const cancelled = event.status === "CANCELLED";
-  const title = cancelled ? existing.title : (titleWasEdited ? existing.title : event.summary);
+  const title = cancelled ? existing.title : (titleWasEdited ? existing.title : fitTaskTitle(event.summary));
   const due = cancelled ? (existing.due || null) : (dueWasEdited ? (existing.due || null) : (event.dueDate || null));
   const notes = cancelled ? (existing.notes || "") : (notesWereEdited ? (existing.notes || "") : event.description);
   const metadata = {
     ...previous,
     source: "mycourseville", type: "icalendar", uid: event.uid, uidKey: event.uidKey,
     uidSynthetic: Boolean(event.uidSynthetic), calendarName: calendarName || "MyCourseVille",
-    importedTitle: event.summary, importedDue: event.dueDate || "", importedNotes: event.description || "",
+    importedTitle: event.summary, appliedTitle: title, importedDue: event.dueDate || "", importedNotes: event.description || "",
     dueAt: event.dueAt || "", allDay: Boolean(event.allDay), timeZone: event.timeZone || "",
     startAt: event.startAt || "", endAt: event.endAt || "", description: event.description || "",
     sourceUrl: event.url || "", lastModified: event.lastModified || "",
@@ -252,4 +273,4 @@ export function toTaskRow(event, calendarName, userId, existing, defaultSubjectI
     source_metadata: metadata
   };
 }
-export const LIMITS = Object.freeze({ maxBytes: MAX_FEED_BYTES, maxEvents: MAX_EVENTS, timeZone: DEFAULT_TIME_ZONE });
+export const LIMITS = Object.freeze({ maxBytes: MAX_FEED_BYTES, maxEvents: MAX_EVENTS, maxTaskTitleLength: 100, timeZone: DEFAULT_TIME_ZONE });
