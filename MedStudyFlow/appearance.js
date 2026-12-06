@@ -64,7 +64,7 @@
     root.classList.toggle("dark", resolvedTheme === "dark");
     root.classList.toggle("light", resolvedTheme === "light");
     root.dataset.theme = resolvedTheme;
-    if (meta) meta.content = resolvedTheme === "dark" ? "#101827" : "#F5F7FB";
+    if (meta) meta.content = resolvedTheme === "dark" ? "#101827" : "#F5F6FC";
     updateThemeControl();
   }
 
