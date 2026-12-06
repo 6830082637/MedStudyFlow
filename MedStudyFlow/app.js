@@ -456,29 +456,40 @@
   });
 
   function render() {
-    document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
-    document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
     const container = $('#pageContent');
-    const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
-    const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
-    examAnnotationResizeObservers.forEach((observer) => observer.disconnect());
-    examAnnotationResizeObservers = [];
-    if (typeof window.MathJax?.typesetClear === 'function') {
-      try { window.MathJax.typesetClear([container]); }
-      catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
-    }
-    container.innerHTML = (pages[currentPage] || renderDashboard)();
-    if (currentPage === 'planner') queueMyCourseVilleStatusRefresh();
-    typesetQuizGenMath(container);
-    const legacyDetails = container.querySelector('.legacy-quiz-details');
-    if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
-    if (currentPage === 'quizgen' && activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
-      initializeExamAnnotationTools();
-    } else {
-      document.body.classList.remove('exam-annotation-drawing');
+    try {
+      document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
+      document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
+      const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
+      const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
+      examAnnotationResizeObservers.forEach((observer) => observer.disconnect());
+      examAnnotationResizeObservers = [];
+      if (typeof window.MathJax?.typesetClear === 'function') {
+        try { window.MathJax.typesetClear([container]); }
+        catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
+      }
+      container.innerHTML = (pages[currentPage] || renderDashboard)();
+      if (currentPage === 'planner') queueMyCourseVilleStatusRefresh();
+      typesetQuizGenMath(container);
+      const legacyDetails = container.querySelector('.legacy-quiz-details');
+      if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
+      if (currentPage === 'quizgen' && activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+        initializeExamAnnotationTools();
+      } else {
+        document.body.classList.remove('exam-annotation-drawing');
+      }
+    } catch (error) {
+      console.error('MT StudyFlow could not render the current page:', error);
+      document.body.classList.remove('exam-focus-mode', 'exam-scratchpad-maximized', 'exam-annotation-drawing');
+      container.innerHTML = `<section class="panel app-render-error" role="alert">
+        <div class="eyebrow">PAGE RENDER ERROR</div>
+        <h1>ไม่สามารถแสดงหน้านี้ได้</h1>
+        <p>ระบบพบข้อผิดพลาดระหว่างแสดงเนื้อหา ข้อมูลที่บันทึกไว้ยังไม่ถูกลบ กรุณาลองแสดงหน้าอีกครั้ง</p>
+        <button type="button" class="btn btn-outline" data-render-retry>ลองอีกครั้ง</button>
+      </section>`;
+      container.querySelector('[data-render-retry]')?.addEventListener('click', render);
     }
   }
-
   function renderDashboard() {
     const pending = state.tasks.filter((task) => !task.done);
     const overdue = pending.filter((task) => task.due && task.due < todayISO());
@@ -3704,7 +3715,7 @@
   }
 
   // Global navigation and event delegation.
-  $('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
+  $$('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
   const mobileMenuButton = $('#mobileMenu');
   const sidebar = $('#sidebar');
   mobileMenuButton.setAttribute('aria-controls', 'sidebar');
