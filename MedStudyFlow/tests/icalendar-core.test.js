@@ -60,6 +60,15 @@ test('keeps Thai title groups intact and fits the task title limit', () => {
   assert.equal(fitted.includes('\uFFFD'), false);
 });
 
+test('repairs reversible Windows-874 mojibake while leaving valid Thai unchanged', () => {
+  const proper = 'Assignment due: งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์';
+  const corrupted = new TextDecoder('windows-874').decode(new TextEncoder().encode(proper));
+  assert.notEqual(corrupted, proper);
+  assert.equal(core.decodeText(corrupted), proper);
+  assert.equal(core.decodeText(proper), proper);
+  assert.equal(core.decodeText('งาน\uFFFD'), 'งาน\uFFFD');
+});
+
 test('uses DUE before DTSTART and preserves UTC instant', () => {
   const parsed = core.parseICalendar(calendar([
     'BEGIN:VEVENT', 'UID:assignment-2', 'SUMMARY:Submit report',

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeCalendarBytes, fitTaskTitle, parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/mycourseville-calendar-sync/_shared/mcv-icalendar.mjs";
+import { decodeCalendarBytes, decodeText, fitTaskTitle, parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/mycourseville-calendar-sync/_shared/mcv-icalendar.mjs";
 
 function calendar(events, name = "MyCourseVille") {
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:" + name, ...events, "END:VCALENDAR"].join("\r\n");
@@ -102,6 +102,15 @@ test("repairs legacy mojibake auto-truncation but preserves an actual user title
   const userEdited = { ...repaired, title: "ชื่อที่ผู้ใช้แก้ไขเอง" };
   const preserved = toTaskRow(event, "MyCourseVille", "user-1", userEdited, null);
   assert.equal(preserved.title, userEdited.title);
+});
+
+test("repairs reversible Windows-874 mojibake while leaving valid Thai unchanged", () => {
+  const proper = "Assignment due: งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์";
+  const corrupted = new TextDecoder("windows-874").decode(new TextEncoder().encode(proper));
+  assert.notEqual(corrupted, proper);
+  assert.equal(decodeText(corrupted), proper);
+  assert.equal(decodeText(proper), proper);
+  assert.equal(decodeText("งาน\uFFFD"), "งาน\uFFFD");
 });
 
 test("uses DUE and stable recurrence-aware IDs", () => {

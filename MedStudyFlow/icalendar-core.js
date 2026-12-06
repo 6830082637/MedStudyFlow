@@ -9,6 +9,40 @@
   const MAX_FILE_LENGTH = 2 * 1024 * 1024;
   const MAX_EVENTS = 2000;
 
+  let windows874ReverseMap = null;
+  function getWindows874ReverseMap() {
+    if (windows874ReverseMap) return windows874ReverseMap;
+    const decoder = new TextDecoder('windows-874');
+    const reverse = new Map();
+    for (let byte = 0; byte < 256; byte++) {
+      const character = decoder.decode(Uint8Array.of(byte));
+      if (Array.from(character).length === 1 && character !== '\uFFFD') reverse.set(character, byte);
+    }
+    windows874ReverseMap = reverse;
+    return reverse;
+  }
+
+  function repairWindows874Mojibake(value) {
+    const text = String(value ?? '');
+    if (!text || text.includes('\uFFFD') ||
+        !/[\u0E00-\u0E7F]/.test(text) || !/[\u0080-\u009F]/.test(text)) return text;
+    const reverse = getWindows874ReverseMap();
+    const bytes = new Uint8Array(Array.from(text).length);
+    let offset = 0;
+    for (const character of text) {
+      const byte = reverse.get(character);
+      if (byte === undefined) return text;
+      bytes[offset++] = byte;
+    }
+    try {
+      const repaired = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (repaired !== text && /[\u0E00-\u0E7F]/.test(repaired) && !repaired.includes('\uFFFD')) return repaired;
+    } catch (error) {
+      // The text is not a reversible Windows-874 interpretation of UTF-8; keep it unchanged.
+    }
+    return text;
+  }
+
   function fitTaskTitle(value) {
     const source = String(value ?? '').trim();
     if (!source) return 'งานจาก MyCourseVille';
@@ -83,11 +117,12 @@
   }
 
   function decodeText(value) {
-    return String(value || '')
+    const decoded = String(value || '')
       .replace(/\\[nN]/g, '\n')
       .replace(/\\,/g, ',')
       .replace(/\\;/g, ';')
       .replace(/\\\\/g, '\\');
+    return repairWindows874Mojibake(decoded);
   }
 
   function parseProperty(line) {
