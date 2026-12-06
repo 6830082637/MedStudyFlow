@@ -4763,5 +4763,5 @@
     });
   }
   scanDueReminders();
-  dueReminderInterval = window.setInterval(scanDueReminders, 60000);
+  window.setInterval(scanDueReminders, 60000);
 })();
