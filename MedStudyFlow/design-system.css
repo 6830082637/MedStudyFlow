@@ -3467,3 +3467,22 @@ html.dark .stats-grid { gap: 15px; margin: 19px 0 21px; }
     transform: none !important;
   }
 }
+
+
+/* Final shared-geometry pass: both themes use the same desktop content frame. */
+html:not(.dark) .page-content,
+html.dark .page-content {
+  width: 100%;
+  max-width: 1480px;
+  background: transparent;
+}
+html.dark .sidebar {
+  width: 264px;
+}
+html.dark .main-area {
+  margin-left: 264px;
+  width: calc(100% - 264px);
+}
+html.dark .page-content {
+  padding: 30px clamp(28px, 5vw, 76px) 48px;
+}
