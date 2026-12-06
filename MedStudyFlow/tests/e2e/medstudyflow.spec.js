@@ -2158,7 +2158,7 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
   const createButton = page.locator('.quizgen-create-button');
   await expect(hero).toBeVisible();
   await expect(createButton).toBeVisible();
-  await expect(createButton.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('142, 61, 180');
+  expect(await createButton.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('142, 61, 180');
 
   await createButton.click();
   const createMenu = page.locator('.quizgen-create-menu');
@@ -2563,7 +2563,7 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
       nested: token('--surface-secondary'),
       elevated: token('--surface-elevated'),
       body: body.backgroundColor,
-      sidebar: sidebar.backgroundColor,
+      sidebar: sidebar.backgroundImage,
       topbar: topbar.backgroundColor,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
       pairs
@@ -2576,7 +2576,8 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
   expect(palette.nested).toBe('#24334D');
   expect(palette.elevated).toBe('#2D3D58');
   expect(palette.body).toBe('rgb(16, 24, 39)');
-  expect(palette.sidebar).toBe('rgb(21, 31, 51)');
+  expect(palette.sidebar).toContain('16, 24, 39');
+  expect(palette.sidebar).toContain('84, 44, 112');
   expect(palette.topbar).toBe('rgb(21, 31, 51)');
   expect(palette.themeColor).toBe('#101827');
 
