@@ -2604,3 +2604,103 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
 });
+
+
+test('QuizGen matches page width, retains Dashboard block spacing, and uses readable Blue Hour Lavender tabs and answers', async ({ page }) => {
+  const question = {
+    id: 'e2e-blue-hour-quizgen-contrast',
+    subjectId: '',
+    topic: '__MSF_EXAM__|dark-mode-contrast|Dark Mode Contrast Exam|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000009999
+  };
+
+  await preparePage(page);
+  await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('mt-studyflow-theme', 'dark');
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
+    }));
+  }, question);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await openQuizGen(page);
+
+  // QuizGen must use the same available content width as the other pages.
+  const width = await page.locator('.quizgen-library').evaluate((element) => {
+    const parent = element.parentElement;
+    const parentStyle = getComputedStyle(parent);
+    return {
+      actual: element.getBoundingClientRect().width,
+      available: parent.clientWidth -
+        parseFloat(parentStyle.paddingLeft) -
+        parseFloat(parentStyle.paddingRight),
+      maxWidth: getComputedStyle(element).maxWidth
+    };
+  });
+  expect(width.maxWidth).toBe('none');
+  expect(Math.abs(width.actual - width.available)).toBeLessThanOrEqual(2);
+
+  // Every QuizGen section tab must follow the selected dark theme.
+  const tabs = page.locator('.quizgen-section-tabs');
+  const tabColors = await tabs.evaluate((element) => {
+    const buttons = element.querySelectorAll('button');
+    const badge = buttons[1]?.querySelector('span');
+    return {
+      background: getComputedStyle(element).backgroundColor,
+      border: getComputedStyle(element).borderTopColor,
+      inactiveText: getComputedStyle(buttons[1]).color,
+      activeBackground: getComputedStyle(buttons[0]).backgroundColor,
+      activeText: getComputedStyle(buttons[0]).color,
+      badgeBackground: badge ? getComputedStyle(badge).backgroundColor : null,
+      badgeText: badge ? getComputedStyle(badge).color : null
+    };
+  });
+  expect(tabColors.background).toBe('rgb(36, 51, 77)');
+  expect(tabColors.border).toBe('rgb(52, 68, 95)');
+  expect(tabColors.inactiveText).toBe('rgb(186, 196, 213)');
+  expect(tabColors.activeBackground).toBe('rgb(53, 39, 68)');
+  expect(tabColors.activeText).toBe('rgb(198, 160, 232)');
+  expect(tabColors.badgeBackground).toBe('rgb(45, 61, 88)');
+  expect(tabColors.badgeText).toBe('rgb(186, 196, 213)');
+
+  // Use a real Exam question so this checks the same option markup used in production.
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Dark Mode Contrast Exam' });
+  await expect(examCard).toBeVisible();
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  const firstOption = page.locator('.exam-question-combined .study-answer-option').first();
+  await expect(firstOption).toBeVisible();
+  const optionColors = await firstOption.evaluate((element) => ({
+    label: getComputedStyle(element).color,
+    text: getComputedStyle(element.querySelector('span')).color,
+    background: getComputedStyle(element).backgroundColor,
+    border: getComputedStyle(element).borderTopColor
+  }));
+  expect(optionColors.label).toBe('rgb(242, 239, 248)');
+  expect(optionColors.text).toBe('rgb(242, 239, 248)');
+  expect(optionColors.background).toBe('rgb(36, 51, 77)');
+  expect(optionColors.border).toBe('rgb(113, 132, 163)');
+
+  // Navigating away saves the active exam, allowing the Dashboard spacing to be checked in context.
+  await page.locator('.nav-item[data-page="dashboard"]').evaluate((element) => element.click());
+  await expect(page.locator('.hero-panel')).toBeVisible();
+  const resumePanel = page.locator('.exam-resume-panel');
+  await expect(resumePanel).toBeVisible();
+  await expect(resumePanel).toContainText('EXAM IN PROGRESS');
+  const dashboardGap = await page.evaluate(() => {
+    const hero = document.querySelector('.hero-panel').getBoundingClientRect();
+    const resume = document.querySelector('.exam-resume-panel');
+    const rect = resume.getBoundingClientRect();
+    return {
+      marginTop: getComputedStyle(resume).marginTop,
+      actualGap: rect.top - hero.bottom
+    };
+  });
+  expect(dashboardGap.marginTop).toBe('20px');
+  expect(dashboardGap.actualGap).toBeGreaterThanOrEqual(18);
+});
