@@ -375,3 +375,10 @@ The owner supplied a Dashboard reference screenshot and a detailed Master Prompt
 - Browser theme-color is aligned with the new Light Mode canvas and Service Worker cache advances to v51.
 
 No business logic, Supabase schema/RLS, Cloud Sync, local storage structure, task/calendar logic, LabMate formulas, analytics calculations, QuizGen parsing/scoring, Spaced Repetition, Exam History, Draft Recovery, MathJax or PDF.js behavior is changed. The branch remains Preview-only; production rollout and Level F acceptance wait for passing CI plus rendered visual QA at desktop/tablet/mobile sizes.
+
+
+### Verification update — 7 December 2026
+- The latest GitHub Actions run (47687290365) is successful: **39 unit/E2E checks passed, 0 failed**.
+- New browser coverage confirms reference Light Mode tokens, navy-purple Sidebar gradient, pale Topbar, active navigation treatment, Dashboard hero gradient, paired Blue Hour Lavender Dark Mode, responsive Dark Mode geometry and no horizontal overflow at 390px.
+- The latest Vercel Preview deployment is READY: https://medstudyflow-ncgi5mwxq-supernova-73af.vercel.app
+- PR #55 remains Draft and Preview-only pending visual review on the owner's devices. Do not merge to Production until that review is complete.
