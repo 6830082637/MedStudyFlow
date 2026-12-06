@@ -1183,8 +1183,28 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('4 / 4');
 });
 
+
+test('Settings opens without runtime errors and exports a downloadable JSON backup', async ({ page }) => {
+  await preparePage(page);
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('.page-heading h1')).toHaveText('ตั้งค่าและสำรองข้อมูล');
+  await expect(page.locator('#exportData')).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#exportData').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^medstudyflow-backup-\\d{4}-\\d{2}-\\d{2}\\.json$/);
+  await expect(page.locator('#toast')).toContainText('Export ข้อมูลแล้ว');
+  expect(pageErrors).toEqual([]);
+});
+
 test('JSON backup import restores Bookmark and Mark for Review records', async ({ page }) => {
   await preparePage(page);
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.addInitScript(() => {
     localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
       subjects: [],
@@ -1205,6 +1225,7 @@ test('JSON backup import restores Bookmark and Mark for Review records', async (
   });
   await page.goto('/');
   await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('.page-heading h1')).toHaveText('ตั้งค่าและสำรองข้อมูล');
   await page.locator('#importFile').setInputFiles({
     name: 'medstudyflow-backup.json',
     mimeType: 'application/json',
@@ -1221,6 +1242,7 @@ test('JSON backup import restores Bookmark and Mark for Review records', async (
     }))
   });
   await expect(page.locator('#toast')).toContainText('นำเข้าข้อมูลสำเร็จ');
+  expect(pageErrors).toEqual([]);
   await page.locator('.nav-item[data-page="quizgen"]').click();
   await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
   const savedItem = page.locator('.saved-question-card').filter({ hasText: 'Which RBC has a bullseye appearance?' });
@@ -2055,7 +2077,7 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
   const createButton = page.locator('.quizgen-create-button');
   await expect(hero).toBeVisible();
   await expect(createButton).toBeVisible();
-  expect(await createButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(142, 68, 173)');
+  await expect(createButton).toHaveCSS('background-color', 'rgb(142, 68, 173)');
 
   await createButton.click();
   const createMenu = page.locator('.quizgen-create-menu');
@@ -2064,13 +2086,13 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
-  expect(await createButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(185, 138, 214)');
-  expect(await createMenu.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(48, 74, 99)');
-  expect(await hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
+  await expect(createButton).toHaveCSS('background-color', 'rgb(185, 138, 214)');
+  await expect(createMenu).toHaveCSS('background-color', 'rgb(48, 74, 99)');
+  await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  expect(await createButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(142, 68, 173)');
+  await expect(createButton).toHaveCSS('background-color', 'rgb(142, 68, 173)');
 });
 
 test('Exam Result replaces standalone Back and Fullscreen buttons with one circular dropdown', async ({ page }) => {
