@@ -1,6 +1,6 @@
-# MedStudyFlow — Personal Edition
+# MT StudyFlow — Personal Edition
 
-ชื่อผลิตภัณฑ์นี้เป็นชื่อชั่วคราวของต้นแบบ สามารถปรับเปลี่ยนได้
+ชื่อผลิตภัณฑ์ปัจจุบันคือ **MT StudyFlow** โดยคง internal identifiers ที่มีชื่อ `MedStudyFlow` ไว้เพื่อรองรับ compatibility ของระบบเดิมและไฟล์สำรอง
 
 เว็บแอปจัดการการเรียนสำหรับนักศึกษาเทคนิคการแพทย์ รวม StudyFlow, LabMate และ QuizGen ไว้ในที่เดียว
 
@@ -278,9 +278,9 @@ Latest CI run #133 passed 77 unit tests and 32 browser E2E tests. The scheduled 
 
 ## Level F — UI/UX Redesign Across the Entire App (In Progress)
 
-Level F implementation is now underway on the feat/level-f-ui-foundation branch, stacked on the Level E feature branch. The first F0/F1 pass adds a source-based UI audit and the Calm Clinical Workspace design direction, a separate design-system.css token/compatibility layer, and small shared-shell refinements. Existing page IDs, data-action hooks and app logic are intentionally preserved. Baseline rendered screenshots at desktop/tablet/mobile widths are still pending visual review; this first pass is not the final page-by-page redesign.
+Level F implementation is underway on `feat/level-f-ui-foundation`, stacked on the Level E branch. The current F0/F1 refinement changes the visible product identity to **MT StudyFlow**, selectively uses the supplied FC Vision Rounded Bold display face, raises body/UI sizing (body 16px, metadata 12–13px, 44px control targets), and flattens selected nested panels and repeated cards. Long-form Thai body copy remains IBM Plex Sans Thai because the supplied archive contains only a Bold face. The sidebar logo is currently an `MT` text monogram; final artwork and PNG/PWA icon replacement await the owner attaching the actual logo image. Existing DOM IDs, `data-action` hooks, Cloud Sync and app logic are intentionally preserved. Rendered screenshots at desktop/tablet/mobile widths and the updated CI run are pending.
 
-Level F will redesign every MedStudyFlow screen so the app feels modern, layered, calm and easier to scan, with less visual clutter while retaining all existing functions and data.
+Level F will redesign every MT StudyFlow screen so the app feels modern, layered, calm and easier to scan, with less visual clutter while retaining all existing functions and data.
 
 ### Coverage
 - App Shell: sidebar, mobile navigation, topbar, footer, page headings, global dialogs, toasts, menus and Cloud/account dialogs.
