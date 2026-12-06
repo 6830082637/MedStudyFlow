@@ -361,3 +361,17 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Bumped the Service Worker cache to v50 so clients refetch the updated styles.
 
 - Final interaction pass: MCQ options now use the nested surface and control border in Default, raised surface on Hover, and Lavender-tinted surface/border when Selected or checked. E2E covers all three states.
+
+
+## Level F — Lavender Twilight reference-led visual redesign update (7 December 2026)
+
+The owner supplied a Dashboard reference screenshot and a detailed Master Prompt for **LAVENDER TWILIGHT — PREMIUM ACADEMIC WORKSPACE**. Implementation is continuing on the dedicated branch `feat/lavender-twilight-platform-redesign`, based on the latest Blue Hour Lavender branch. This is a presentation-only refinement layered on the existing Level F app foundation.
+
+- Light Mode is being aligned to the reference: navy-to-purple gradient sidebar, translucent Personal Workspace card, active Lavender navigation, soft blue topbar, pale Blue/Lavender workspace, orbital Dashboard hero, conditional exam-resume banner, four real statistics cards and two lower dashboard panels.
+- Dark Mode keeps the established Blue Hour Lavender palette and receives matching shell geometry / navy-violet gradient treatment.
+- Existing page renderers and controls remain the source of content and behavior. No new synthetic recommendations, exams, statistics or sync statuses are introduced.
+- Shared page components (cards, buttons, inputs, tabs, focus states and responsive layout) are normalized through the existing `design-system.css` layer. The original logo asset and tagline are retained.
+- The mobile drawer continues to use the existing JavaScript open/close, outside-click and Escape handlers. The visual layer adds only a backdrop and responsive shell spacing.
+- Browser theme-color is aligned with the new Light Mode canvas and Service Worker cache advances to v51.
+
+No business logic, Supabase schema/RLS, Cloud Sync, local storage structure, task/calendar logic, LabMate formulas, analytics calculations, QuizGen parsing/scoring, Spaced Repetition, Exam History, Draft Recovery, MathJax or PDF.js behavior is changed. The branch remains Preview-only; production rollout and Level F acceptance wait for passing CI plus rendered visual QA at desktop/tablet/mobile sizes.
