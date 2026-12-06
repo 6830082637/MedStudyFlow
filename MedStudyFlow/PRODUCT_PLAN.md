@@ -250,6 +250,8 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Calendar URL อาจเป็นลิงก์เฉพาะบุคคลที่ใช้เข้าถึงข้อมูลได้ จึงต้องถือเป็นข้อมูลลับ ไม่ใส่ใน Git, source code, log หรือ URL สาธารณะ
 - การซิงก์อัตโนมัติทุก 15–30 นาที ยังไม่ถือว่ารับประกันได้ จนกว่าจะตรวจสอบว่า Calendar URL ดึงจาก server ได้อย่างเสถียรและแนวทางนั้นได้รับอนุญาต หากติดข้อจำกัด CORS, URL หมดอายุ หรือเงื่อนไขการให้บริการ จะคงทางเลือกนำเข้าไฟล์ iCalendar แบบผู้ใช้สั่งเองแทน
 
+**สถานะ ณ 6 ธันวาคม 2026:** เริ่มงาน Level E ในสาขา `feat/level-e-icalendar-import` จาก `develop`. E1 กำลังเพิ่มตัวนำเข้า `.ics` แบบ local-first พร้อม Preview, การเลือกกิจกรรม, การจับคู่รายวิชา, UID-based duplicate protection และการซิงก์ source metadata ผ่าน Cloud Sync. ยังไม่ใช่ Production release; E0 ต้องรอผู้ใช้ตรวจสอบ Calendar feed จริงจากบัญชีของตน และ E4 automatic polling ยังไม่เริ่มจนกว่าจะยืนยันความเสถียรและเงื่อนไขการอนุญาต.
+
 **ลำดับการพัฒนา (เริ่มหลัง Level D Definition of Done ผ่านทั้งหมดเท่านั้น)**
 
 1. **E0 — ตรวจสอบ Calendar Feed กับบัญชีจริง**

@@ -5,6 +5,7 @@ const APP_FILES = [
   './styles.css',
   './app.js',
   './quizgen-text.js',
+  './icalendar-core.js',
   './spaced-repetition.js',
   './analytics-core.js',
   './study-planner-core.js',

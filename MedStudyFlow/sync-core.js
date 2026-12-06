@@ -119,7 +119,8 @@
         return { ...base, name: String(item.name || ''), code: String(item.code || ''), description: String(item.description || '') };
       }
       if (table === 'tasks') {
-        return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done) };
+        const sourceMetadata = item.sourceMetadata && typeof item.sourceMetadata === 'object' && !Array.isArray(item.sourceMetadata) ? item.sourceMetadata : {};
+        return { ...base, title: String(item.title || ''), subject_id: item.subjectId || null, due: item.due || null, kind: String(item.kind || 'อื่น ๆ'), notes: String(item.notes || ''), done: Boolean(item.done), source_metadata: sourceMetadata };
       }
       if (table === 'questions') {
         return { ...base, subject_id: item.subjectId || null, topic: validateQuestionTopic(item.topic), prompt: String(item.prompt || ''), options: Array.isArray(item.options) ? item.options : [], answer: Number(item.answer || 0), explanation: String(item.explanation || '') };
@@ -152,7 +153,14 @@
     return rows.map((row) => {
       const base = { id: row.id, createdAt: Date.parse(row.created_at) || Date.now() };
       if (table === 'subjects') return { ...base, name: row.name, code: row.code || '', description: row.description || '' };
-      if (table === 'tasks') return { ...base, title: row.title, subjectId: row.subject_id || '', due: row.due || '', kind: row.kind || 'อื่น ๆ', notes: row.notes || '', done: Boolean(row.done) };
+      if (table === 'tasks') {
+        let sourceMetadata = row.source_metadata;
+        if (typeof sourceMetadata === 'string') {
+          try { sourceMetadata = JSON.parse(sourceMetadata); } catch (error) { sourceMetadata = null; }
+        }
+        const cleanMetadata = sourceMetadata && typeof sourceMetadata === 'object' && !Array.isArray(sourceMetadata) ? sourceMetadata : {};
+        return { ...base, title: row.title, subjectId: row.subject_id || '', due: row.due || '', kind: row.kind || 'อื่น ๆ', notes: row.notes || '', done: Boolean(row.done), ...(Object.keys(cleanMetadata).length ? { sourceMetadata: cleanMetadata } : {}) };
+      }
       if (table === 'questions') return { ...base, subjectId: row.subject_id || '', topic: row.topic || '', prompt: row.prompt || '', options: parseJsonArray(row.options), answer: Number(row.answer || 0), explanation: row.explanation || '' };
       if (table === 'attempts') return { ...base, title: row.title, subject: row.subject || 'ทุกวิชา', score: Number(row.score), total: Number(row.total), percent: Number(row.percent), details: parseJsonArray(row.details) };
       if (table === 'bookmarks') return { ...base, isBookmarked: Boolean(row.is_bookmarked), markedForReview: Boolean(row.marked_for_review), updatedAt: Date.parse(row.updated_at) || base.createdAt };

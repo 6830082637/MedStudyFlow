@@ -2104,3 +2104,39 @@ body.exam-scratchpad-maximized .exam-scratchpad-paper {
   overflow-y: hidden;
   padding: 2px 0;
 }
+
+
+/* Level E — MyCourseVille iCalendar import preview */
+.mcv-import-panel { margin-top: 18px; }
+.mcv-import-intro { display: grid; gap: 12px; }
+.mcv-import-intro p, .mcv-import-guidance { margin: 0; color: var(--muted, #64748b); line-height: 1.6; }
+.mcv-import-intro small { color: var(--muted, #64748b); line-height: 1.5; }
+.mcv-file-drop { justify-self: start; }
+.mcv-import-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 12px 0; }
+.mcv-import-toolbar > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.mcv-import-toolbar small { color: var(--muted, #64748b); overflow-wrap: anywhere; }
+.mcv-import-file-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mcv-import-guidance { margin: 8px 0 14px; font-size: .92rem; }
+.mcv-event-list { display: grid; gap: 9px; max-height: 540px; overflow: auto; padding: 2px; }
+.mcv-event-card { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(170px, 230px); align-items: start; gap: 12px; padding: 13px; border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: var(--surface, #fff); }
+.mcv-event-check { padding-top: 3px; }
+.mcv-event-check input { width: 17px; height: 17px; accent-color: var(--primary, #2563eb); }
+.mcv-event-copy { min-width: 0; display: grid; gap: 5px; }
+.mcv-event-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mcv-event-title b { overflow-wrap: anywhere; }
+.mcv-event-copy > small { color: var(--muted, #64748b); }
+.mcv-event-description { margin: 0; color: var(--muted, #64748b); font-size: .86rem; line-height: 1.5; overflow-wrap: anywhere; }
+.mcv-event-subject { display: grid; gap: 5px; color: var(--muted, #64748b); font-size: .84rem; }
+.mcv-event-subject select { width: 100%; min-width: 0; }
+.mcv-imported-label, .mcv-cancelled-label, .mcv-source-badge { display: inline-flex; align-items: center; width: fit-content; border-radius: 999px; padding: 3px 8px; font-size: .72rem; font-weight: 650; background: var(--surface-muted, #f1f5f9); color: var(--muted, #475569); }
+.mcv-cancelled-label { background: #fff1f2; color: #be123c; }
+.mcv-source-badge { background: #eff6ff; color: #1d4ed8; }
+.mcv-import-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border, #e2e8f0); }
+.mcv-import-footer span { color: var(--muted, #64748b); font-size: .9rem; }
+@media (max-width: 760px) {
+  .mcv-import-toolbar { align-items: flex-start; flex-direction: column; }
+  .mcv-event-card { grid-template-columns: 22px minmax(0, 1fr); }
+  .mcv-event-subject { grid-column: 2; }
+  .mcv-import-footer { align-items: stretch; flex-direction: column; }
+  .mcv-import-footer .btn { width: 100%; }
+}

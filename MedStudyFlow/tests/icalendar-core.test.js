@@ -1,0 +1,66 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const core = require('../icalendar-core');
+
+function calendar(events, name = 'MyCourseVille') {
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MedStudyFlow//MCV//TH', 'X-WR-CALNAME:' + name, ...events, 'END:VCALENDAR'].join('\r\n');
+}
+
+test('parses folded summaries, escaped text and all-day events', () => {
+  const parsed = core.parseICalendar(calendar([
+    'BEGIN:VEVENT', 'UID:task-1', 'SUMMARY:ส่งรายงาน CBC morphology และ', ' รายละเอียดเพิ่มเติม',
+    'DESCRIPTION:Line 1\\nLine 2\\, with comma\\; semicolon',
+    'DTSTART;VALUE=DATE:20261210', 'END:VEVENT'
+  ]));
+  assert.equal(parsed.calendarName, 'MyCourseVille');
+  assert.equal(parsed.events[0].summary, 'ส่งรายงาน CBC morphology และรายละเอียดเพิ่มเติม');
+  assert.equal(parsed.events[0].description, 'Line 1\nLine 2, with comma; semicolon');
+  assert.equal(parsed.events[0].dueDate, '2026-12-10');
+  assert.equal(parsed.events[0].allDay, true);
+});
+
+test('uses DUE before DTSTART and preserves UTC instant', () => {
+  const parsed = core.parseICalendar(calendar([
+    'BEGIN:VEVENT', 'UID:assignment-2', 'SUMMARY:Submit report',
+    'DTSTART:20261205T090000Z', 'DUE:20261206T170000Z', 'END:VEVENT'
+  ]));
+  assert.equal(parsed.events[0].dueAt, '2026-12-06T17:00:00.000Z');
+  assert.equal(parsed.events[0].timeZone, 'UTC');
+});
+
+test('converts IANA TZID wall time to an absolute timestamp', () => {
+  const parsed = core.parseICalendar(calendar([
+    'BEGIN:VEVENT', 'UID:bangkok-task', 'SUMMARY:Submit in Bangkok',
+    'DTSTART;TZID=Asia/Bangkok:20261206T090000', 'END:VEVENT'
+  ]));
+  assert.equal(parsed.events[0].dueAt, '2026-12-06T02:00:00.000Z');
+  assert.equal(parsed.events[0].dueDate, '2026-12-06');
+});
+
+test('recurring event instances have separate keys and stable task IDs', () => {
+  const parsed = core.parseICalendar(calendar([
+    'BEGIN:VEVENT', 'UID:weekly-lab', 'RECURRENCE-ID;TZID=Asia/Bangkok:20261207T090000', 'SUMMARY:Lab',
+    'DTSTART;TZID=Asia/Bangkok:20261207T090000', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:weekly-lab', 'RECURRENCE-ID;TZID=Asia/Bangkok:20261214T090000', 'SUMMARY:Lab',
+    'DTSTART;TZID=Asia/Bangkok:20261214T090000', 'END:VEVENT'
+  ]));
+  assert.equal(parsed.events.length, 2);
+  assert.notEqual(parsed.events[0].uidKey, parsed.events[1].uidKey);
+  assert.notEqual(core.stableTaskId(parsed.calendarName, parsed.events[0].uidKey), core.stableTaskId(parsed.calendarName, parsed.events[1].uidKey));
+});
+
+test('creates deterministic identifiers for missing UID and retains cancelled status', () => {
+  const input = calendar(['BEGIN:VEVENT', 'SUMMARY:Task without UID', 'DTSTART;VALUE=DATE:20261211', 'STATUS:CANCELLED', 'END:VEVENT']);
+  const first = core.parseICalendar(input), second = core.parseICalendar(input);
+  assert.equal(first.events[0].uidSynthetic, true);
+  assert.equal(first.events[0].uidKey, second.events[0].uidKey);
+  assert.equal(first.events[0].status, 'CANCELLED');
+  assert.equal(core.stableTaskId(first.calendarName, first.events[0].uidKey), core.stableTaskId(second.calendarName, second.events[0].uidKey));
+});
+
+test('rejects empty, invalid, oversized and empty calendar data', () => {
+  assert.throws(() => core.parseICalendar(''), /ไม่มีข้อมูล/);
+  assert.throws(() => core.parseICalendar('BEGIN:VCARD\nEND:VCARD'), /VCALENDAR/);
+  assert.throws(() => core.parseICalendar('x'.repeat(core.MAX_FILE_LENGTH + 1)), /2 MB/);
+  assert.throws(() => core.parseICalendar(calendar([])), /ไม่พบกิจกรรม/);
+});

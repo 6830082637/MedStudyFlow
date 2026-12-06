@@ -200,3 +200,34 @@ test('question topic validation keeps ordinary topics at 80 characters and rejec
     /ขีดจำกัด 1024 ตัวอักษร/
   );
 });
+
+
+test('MyCourseVille task source metadata survives Cloud Sync JSONB round-trip', () => {
+  const task = {
+    id: 'b4d9fdc7-0cf2-4e96-8d4c-63ea2c1f9103',
+    title: 'ส่งรายงาน',
+    subjectId: 'subject-1',
+    due: '2026-12-10',
+    kind: 'งานที่ได้รับมอบหมาย',
+    notes: 'หมายเหตุของผู้เรียน',
+    done: true,
+    createdAt: Date.parse('2026-12-01T10:00:00.000Z'),
+    sourceMetadata: {
+      source: 'mycourseville',
+      type: 'icalendar',
+      uid: 'assignment-1',
+      uidKey: 'assignment-1',
+      importedTitle: 'ส่งรายงาน',
+      importedDue: '2026-12-10',
+      dueAt: '2026-12-10T17:00:00.000Z',
+      allDay: false,
+      timeZone: 'Asia/Bangkok',
+      status: 'CONFIRMED'
+    }
+  };
+  const [row] = core.toRows('tasks', [task], userId);
+  const restored = core.fromRows('tasks', [{ ...row, source_metadata: JSON.stringify(row.source_metadata) }])[0];
+  assert.deepEqual(restored.sourceMetadata, task.sourceMetadata);
+  assert.equal(restored.done, true);
+  assert.equal(restored.notes, 'หมายเหตุของผู้เรียน');
+});
