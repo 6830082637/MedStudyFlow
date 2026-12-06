@@ -1307,3 +1307,45 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   .page-content { padding:22px 15px 32px; }
   .panel { padding:17px; }
 }
+
+
+
+/* Contrast-safe foregrounds for semantic status surfaces.
+   Core status tokens remain the exact Master Prompt palette. */
+:root {
+  --success-text: #116447;
+  --warning-text: #815312;
+  --danger-text: #B32E35;
+  --info-text: #426298;
+}
+.dark {
+  --success-text: var(--success);
+  --warning-text: var(--warning);
+  --danger-text: var(--danger);
+  --info-text: var(--info);
+}
+.safe-chip, .status-pill, .correct-label, .score-text,
+.analytics-topic-row strong { color: var(--success-text); }
+.wrong-label, .overdue, .btn-danger, .danger-zone .panel-icon { color: var(--danger-text) !important; }
+.warning-box, .review-count, .wrong-topic-row b { color: var(--warning-text); }
+.notice-banner, .pdf-privacy-note { color: var(--info-text); }
+.result-top b, .result-top strong { color: var(--success-text); }
+.dark .btn-primary { color: #1C2F45; }
+.dark .btn-primary:hover { color: #1C2F45; }
+.dark .btn-danger { color: var(--danger-text); }
+.dark .safe-chip, .dark .status-pill, .dark .correct-label,
+.dark .score-text, .dark .analytics-topic-row strong { color: var(--success-text); }
+.dark .wrong-label, .dark .overdue { color: var(--danger-text) !important; }
+.dark .warning-box, .dark .review-count, .dark .wrong-topic-row b { color: var(--warning-text); }
+.dark .notice-banner, .dark .pdf-privacy-note { color: var(--info-text); }
+
+/* The UI remains usable with reduced-motion preferences. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
