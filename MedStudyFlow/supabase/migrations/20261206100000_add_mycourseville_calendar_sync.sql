@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pg_cron with schema pg_catalog;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 
 create table if not exists public.mycourseville_calendar_connections (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -271,7 +271,7 @@ begin
           'x-mcv-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'mcv_cron_secret')
         ),
         body := '{"action":"poll"}'::jsonb,
-        timeout_milliseconds := 15000
+        timeout_milliseconds := 60000
       )
       where exists (select 1 from vault.decrypted_secrets where name = 'mcv_publishable_key');
     $job$
