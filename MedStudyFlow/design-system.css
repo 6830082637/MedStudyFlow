@@ -1293,7 +1293,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   --ds-font-number: var(--font-number);
 }
 html.dark {
-  --primary-contrast-text: #1C2F45;
+  --primary-contrast-text: #FFFFFF;
   --ds-font-display: var(--font-ui);
   --ds-font-ui: var(--font-ui);
   --ds-font-number: var(--font-number);
