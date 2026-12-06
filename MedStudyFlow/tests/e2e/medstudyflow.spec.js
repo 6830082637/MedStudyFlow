@@ -2795,6 +2795,8 @@ test('Lavender Twilight reference shell matches the supplied dashboard layout', 
 
 
 test('Theme switching changes colors only, Template Font applies globally, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
+  page.setDefaultTimeout(5000);
+  page.setDefaultNavigationTimeout(10000);
   await preparePage(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
@@ -2881,6 +2883,7 @@ test('Theme switching changes colors only, Template Font applies globally, and A
   });
   const darkDesktop = await captureGeometry();
   expect(darkDesktop).toEqual(lightDesktop);
+  console.log('[theme-geometry] desktop parity passed');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(async () => {
@@ -2902,6 +2905,7 @@ test('Theme switching changes colors only, Template Font applies globally, and A
   });
   const lightMobile = await captureGeometry();
   expect(lightMobile).toEqual(darkMobile);
+  console.log('[theme-geometry] mobile parity passed');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.locator('.nav-item[data-page="settings"]').click();
@@ -2917,6 +2921,7 @@ test('Theme switching changes colors only, Template Font applies globally, and A
     getComputedStyle(document.querySelector('#fontPreference')).fontFamily
   ]);
   for (const family of promptFonts) expect(family).toContain('Prompt');
+  console.log('[template-font] Prompt applied to body, headings, labels, buttons and controls');
 
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
@@ -2928,10 +2933,12 @@ test('Theme switching changes colors only, Template Font applies globally, and A
 
   await page.locator('#fontPreference').selectOption('sarabun');
   expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Sarabun');
+  console.log('[template-font] persistence and Sarabun selection passed');
 
   await page.locator('.nav-item[data-page="planner"]').click();
   const autoSync = page.locator('.mcv-auto-panel');
   await expect(autoSync).toBeVisible();
+  console.log('[calendar-sync] Automatic Calendar Sync panel visible');
   const calendarSurfaces = await page.evaluate(() => {
     const colors = (selector) => {
       const element = document.querySelector(selector);
