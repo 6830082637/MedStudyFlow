@@ -358,4 +358,6 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Added Blue Hour Lavender states for the QuizGen section navigation tabs (surface, inactive, selected and count badge).
 - Corrected the high-specificity Light Mode `!important` foreground on `.study-answer-option`; Dark Mode now applies the light foreground to the option label and text span, including checked/hover/selected states.
 - Added a Playwright E2E test that checks the actual QuizGen width, tab colors, rendered MCQ choice colors, and Dashboard resume-panel spacing.
-- Bumped the Service Worker cache to v49 so clients refetch the updated styles.
+- Bumped the Service Worker cache to v50 so clients refetch the updated styles.
+
+- Final interaction pass: MCQ options now use the nested surface and control border in Default, raised surface on Hover, and Lavender-tinted surface/border when Selected or checked. E2E covers all three states.
