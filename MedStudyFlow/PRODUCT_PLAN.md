@@ -239,60 +239,40 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 
 **สถานะ:** ปิด Level D อย่างเป็นทางการเมื่อ 2 ธันวาคม 2026 หลังผู้ใช้ยืนยันว่า Final Verification ผ่านครบทุกข้อ
 
-### Level E — MyCourseVille Personal Course Sync (Planned)
+### Level E — MyCourseVille Personal Course Sync (In Progress)
 
-**เป้าหมาย:** นำงานและกำหนดส่งจากบัญชี myCourseVille ของผู้ใช้เองมาแสดงร่วมกับ Dashboard, Study Planner และ Task Manager โดยไม่ต้องขอ source code, ฐานข้อมูลภายใน หรือสิทธิ์ผู้ดูแลจากผู้พัฒนา myCourseVille
+**เป้าหมาย:** นำงานและกำหนดส่งจากบัญชี MyCourseVille ของผู้ใช้เองมาแสดงร่วมกับ Dashboard และ Study Planner โดยไม่ต้องใช้ OAuth2, รหัสผ่าน MyCourseVille, source code หรือสิทธิ์ผู้ดูแลระบบ
 
-**ขอบเขตความเป็นไปได้**
+**แนวทางและข้อจำกัด**
+- ใช้เฉพาะ Calendar URL / iCalendar Feed ที่ผู้ใช้มีสิทธิ์เปิดจาก Account → My Calendar
+- ผู้ดูแล MyCourseVille ไม่อนุญาต OAuth2 ในขณะนี้ จึงยกเลิกเส้นทาง OAuth2 และไม่พยายามเลียนแบบการล็อกอินหรือ scrape หน้าเว็บ
+- Calendar URL เป็น bearer-like secret ที่ให้สิทธิ์อ่านข้อมูลปฏิทิน ต้องไม่ใส่ใน Git, source code, client storage, task metadata, log หรือ response
+- Near-real-time หมายถึงการตรวจ Feed อัตโนมัติเป็นรอบเวลา ไม่ใช่ Push แบบทันที และความเร็วที่เห็นจริงยังขึ้นกับเวลาที่ MyCourseVille อัปเดต Feed
+- ใช้เฉพาะ HTTPS บนโดเมน MyCourseVille และไม่ติดตาม redirect ไปโดเมนอื่น
 
-- มีคู่มือการใช้งาน myCourseVille ที่เผยแพร่โดยหน่วยงานในจุฬาฯ ระบุเมนู Account → My Calendar และ Calendar URL สำหรับปฏิทินรูปแบบ iCalendar ซึ่งแสดง online meetings และ assignment deadlines ได้ อย่างไรก็ตาม ต้องทดสอบ Calendar URL ของบัญชีผู้ใช้จริงก่อนว่า Assignment มีข้อมูลครบเพียงใด
-- ใช้ข้อมูลจาก Calendar/iCalendar ที่ผู้ใช้มีสิทธิ์เข้าถึงเท่านั้น ไม่เก็บรหัสผ่าน myCourseVille, ไม่เลียนแบบการล็อกอิน, ไม่ scrape หน้าเว็บที่ต้องยืนยันตัวตน และไม่พึ่ง undocumented/private API
-- Calendar URL อาจเป็นลิงก์เฉพาะบุคคลที่ใช้เข้าถึงข้อมูลได้ จึงต้องถือเป็นข้อมูลลับ ไม่ใส่ใน Git, source code, log หรือ URL สาธารณะ
-- การซิงก์อัตโนมัติทุก 15–30 นาที ยังไม่ถือว่ารับประกันได้ จนกว่าจะตรวจสอบว่า Calendar URL ดึงจาก server ได้อย่างเสถียรและแนวทางนั้นได้รับอนุญาต หากติดข้อจำกัด CORS, URL หมดอายุ หรือเงื่อนไขการให้บริการ จะคงทางเลือกนำเข้าไฟล์ iCalendar แบบผู้ใช้สั่งเองแทน
+**สถานะ ณ 6 ธันวาคม 2026**
+- PR #52 บน `feat/level-e-icalendar-import` เพิ่มการนำเข้าไฟล์ `.ics` แบบ local-first, Preview, กรองงานย้อนหลัง/อนาคต, เลือกรายการ, จับคู่รายวิชา และป้องกันรายการซ้ำด้วย UID
+- PR เดียวกันกำลังต่อยอด Automatic Calendar Sync ผ่าน Supabase Edge Function, Supabase Vault, pg_cron และ pg_net โดยตั้งรอบตรวจทุก 5 นาที พร้อมรองรับ ETag/Last-Modified
+- Backend migration และ Edge Function เป็นโค้ดใน PR เท่านั้น ยัง **ไม่ได้ apply migration, deploy Edge Function หรือเปิดใช้งาน Cron** กับ Supabase ที่ใช้งานจริง และยังไม่ใช่ Production release
+- ยังไม่ได้ทดสอบ Calendar URL จริงจากบัญชีผู้ใช้ ห้ามส่ง URL ส่วนตัวในบทสนทนา
 
-**สถานะ ณ 6 ธันวาคม 2026:** เริ่มงาน Level E ในสาขา `feat/level-e-icalendar-import` จาก `develop`. E1 กำลังเพิ่มตัวนำเข้า `.ics` แบบ local-first พร้อม Preview, การเลือกกิจกรรม, การจับคู่รายวิชา, UID-based duplicate protection และการซิงก์ source metadata ผ่าน Cloud Sync. ยังไม่ใช่ Production release; E0 ต้องรอผู้ใช้ตรวจสอบ Calendar feed จริงจากบัญชีของตน และ E4 automatic polling ยังไม่เริ่มจนกว่าจะยืนยันความเสถียรและเงื่อนไขการอนุญาต.
+**ลำดับการพัฒนา**
+1. **E0 — ยืนยัน Calendar Feed:** ตรวจว่ามี Assignment, รายละเอียด, UID และกำหนดส่งครบ โดยป้อน URL ใน Study Planner เท่านั้น
+2. **E1 — iCalendar Import MVP (เสร็จใน PR #52):** นำเข้า .ics พร้อม Preview, ค้นหา/กรอง, เลือกกิจกรรม, จับคู่วิชา และป้องกันรายการซ้ำ
+3. **E2 — Near-real-time Calendar Sync (กำลังพัฒนา):** เก็บ URL ใน Vault, ตรวจ Feed ทุก 5 นาที, ใช้ ETag/Last-Modified, อัปเดตงานที่เลือกไว้ และซิงก์ข้ามอุปกรณ์ผ่าน Cloud Sync/Realtime
+4. **E3 — Reliability & Privacy:** จำกัด Feed 2 MB/2,000 events, HTTPS และ redirect เฉพาะ MyCourseVille, timeout, UID-based upsert, ไม่ลบงานอัตโนมัติ, รักษา status/notes/การแก้ไขของผู้ใช้
+5. **E4 — ยืนยันการใช้งานจริง:** ทดสอบ Feed จริง, การแก้ไข/ยกเลิก, Feed หมดอายุ, เครือข่าย และข้ามอุปกรณ์ ก่อนเปิดใช้งานจริง
 
-**ลำดับการพัฒนา (เริ่มหลัง Level D Definition of Done ผ่านทั้งหมดเท่านั้น)**
-
-1. **E0 — ตรวจสอบ Calendar Feed กับบัญชีจริง**
-   - ผู้ใช้เปิด Account → My Calendar ใน myCourseVille และตรวจสอบ Calendar URL ของตนเอง
-   - ทดลองเปิด/สมัคร feed ในแอปปฏิทินที่รองรับ iCalendar และตรวจว่ามีชื่อวิชา ชื่องาน รายละเอียด และวัน/เวลาครบกำหนดจริง
-   - ตรวจรูปแบบ event, timezone, UID และข้อมูลอัปเดต โดยไม่ส่ง Calendar URL ส่วนตัวมาในแชตหรือ commit ลง repository
-   - หากไม่มีรายการ Assignment หรือวันครบกำหนดไม่ครบ ให้หยุดการเชื่อมต่ออัตโนมัติและใช้การเพิ่ม/นำเข้าข้อมูลที่ผู้ใช้ตรวจสอบเอง
-
-2. **E1 — iCalendar Import (MVP ที่พึ่งพาระบบภายนอกน้อยที่สุด)**
-   - รองรับนำเข้าไฟล์ .ics หรือเนื้อหา iCalendar ที่ผู้ใช้ได้มาจากบัญชีตนเอง
-   - แสดงตัวอย่างก่อนบันทึก: ชื่อรายวิชา ชื่องาน รายละเอียด วัน/เวลาที่เกี่ยวข้อง และแหล่งที่มา
-   - ให้ผู้ใช้ยืนยันการจับคู่ชื่อวิชาจาก myCourseVille กับรายวิชาใน MedStudyFlow; ห้ามเดาชื่อวิชาอัตโนมัติเมื่อจับคู่ไม่ชัดเจน
-   - รองรับ timezone, all-day event และข้อมูลที่ไม่มีวันครบกำหนดอย่างปลอดภัย โดยไม่แปลงเวลาหรือกำหนดส่งแบบคาดเดา
-
-3. **E2 — Assignment-to-Task Mapping & Duplicate Protection**
-   - เก็บรหัส UID และ source metadata เพื่อป้องกันการนำเข้างานเดิมซ้ำ
-   - แยกงานที่นำเข้าจาก myCourseVille ออกจากงานที่ผู้ใช้สร้างเอง พร้อมแสดงต้นทางและลิงก์ต้นฉบับเมื่อมี
-   - อัปเดตชื่อ/รายละเอียด/วันครบกำหนดจากรายการต้นทางได้ โดยไม่เขียนทับสถานะเสร็จแล้วหรือหมายเหตุส่วนตัวโดยไม่แจ้งผู้ใช้
-   - หากรายการหายไปจาก feed ให้ทำเครื่องหมายตรวจสอบ/ไม่พบ แทนการลบ Task หรือประวัติของผู้ใช้อัตโนมัติ
-
-4. **E3 — Dashboard, Planner & Reminder Integration**
-   - แสดงงานที่นำเข้าบน Dashboard และ Task Manager พร้อมตัวกรองงานจาก myCourseVille
-   - ส่งงานที่ยังไม่เสร็จและมีวันครบกำหนดเข้าสู่ Intelligent Study Planner โดยคงวันครบกำหนดต้นฉบับ
-   - ใช้ระบบแจ้งเตือนของ MedStudyFlow ที่มีอยู่สำหรับงานใหม่และกำหนดส่ง โดยแยกการแจ้งเตือนในแอปออกจาก push notification ที่ทำงานแม้ปิดแอป
-
-5. **E4 — Optional Calendar URL Auto Sync (Conditional)**
-   - เริ่มทำเฉพาะเมื่อ E0 ยืนยันว่า feed ใช้งานได้ต่อเนื่องและเงื่อนไขการใช้งานอนุญาต
-   - ใช้ backend ที่ยืนยันตัวตนกับ MedStudyFlow และจัดเก็บ Calendar URL อย่างปลอดภัย ไม่เปิดเผย token ใน browser logs หรือ response
-   - ตั้งค่าเริ่มต้นตรวจสอบทุก 30 นาที พร้อมรองรับ ETag/Last-Modified, retry/backoff, rate limiting และสถานะการซิงก์ล่าสุด
-   - หากไม่สามารถปกป้อง Calendar URL หรือ feed ไม่รองรับการดึงข้อมูลอย่างปลอดภัย ให้ตัด E4 ออกได้โดยไม่กระทบ E1–E3
+**การป้องกันกิจกรรมที่ไม่ใช่งาน**
+- การเชื่อมต่อครั้งแรกจะแสดงรายการใน Calendar ให้ผู้ใช้เลือกเองว่าจะนำรายการใดเข้า Study Planner เพื่อไม่ให้นัดประชุมถูกเพิ่มเป็นงานโดยไม่ตั้งใจ
+- รายการที่เลือกไว้จะได้รับการอัปเดตอัตโนมัติทุก 5 นาที; รายการใหม่จะต้อง Preview และเลือกก่อน เว้นแต่ผู้ใช้จะเปิด “เพิ่มกิจกรรมใหม่ในอนาคตอัตโนมัติ” ซึ่งจะนำเข้า event ที่มีกำหนดวันตั้งแต่วันนี้ รวมถึงกิจกรรม/ประชุมที่มีวันด้วย
+- การยกเลิกการเลือกหรือรายการหายไปจาก Feed จะไม่ลบ Task ที่มีอยู่เดิม; ระบบเพียงหยุดอัปเดตรายการนั้น
 
 **เกณฑ์ปิดงาน Level E**
-
-- นำเข้า Assignment จากข้อมูล iCalendar ของบัญชีผู้ใช้ได้จริง และตรวจสอบรายการก่อนบันทึกได้
-- ไม่สร้างงานซ้ำเมื่อ import feed เดิมซ้ำ และการอัปเดตไม่ทำให้สถานะ/หมายเหตุของผู้ใช้สูญหาย
-- งานจากแหล่งภายนอกแสดงต้นทางชัดเจนและถูกนำไปใช้ใน Dashboard/Planner ได้
-- ไม่มีการเก็บรหัสผ่าน myCourseVille หรือเปิดเผย Calendar URL/secret ใน client bundle, repository หรือ logs
-- ทดสอบ timezone, all-day events, รายการแก้ไข/ยกเลิก, feed ว่าง/ผิดรูปแบบ และกรณี network failure
-- E4 เป็นงานเสริมแบบมีเงื่อนไข; Level E ยังถือว่ามี MVP ที่ใช้งานได้เมื่อ E1–E3 สำเร็จ แม้ต้องตัด auto polling ออก
-
-**เงื่อนไขเริ่มต้น:** Level E จะเริ่มได้ต่อเมื่อ Level D ผ่าน Unit Tests, Browser E2E, Cloud Sync/Recovery, การทดสอบข้ามอุปกรณ์จริง และเกณฑ์ความปลอดภัย/การกู้คืนข้อมูลครบทั้งหมดแล้วเท่านั้น
+- เชื่อมต่อ Calendar URL ได้โดยไม่ใช้ OAuth2/รหัสผ่าน และอัปเดตข้อมูลแบบ Near-real-time ตามรอบ 5 นาที
+- Calendar URL ไม่ปรากฏใน client storage, task metadata, Git, logs หรือ response
+- งานไม่ซ้ำ ไม่ลบข้อมูลผู้ใช้โดยอัตโนมัติ และทำงานข้ามอุปกรณ์
+- แสดงเวลาซิงก์ล่าสุดและข้อผิดพลาดอย่างโปร่งใส โดยไม่อ้างว่าเป็นการอัปเดตทันที
 
 ## 9. Acceptance checklist for the first prototype
 

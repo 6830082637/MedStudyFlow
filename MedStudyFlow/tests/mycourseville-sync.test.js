@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseICalendar, stableTaskId, toTaskRow, selectEventsForSync } from "../supabase/functions/_shared/mcv-icalendar.mjs";
+
+function calendar(events, name = "MyCourseVille") {
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:" + name, ...events, "END:VCALENDAR"].join("\r\n");
+}
+
+test("parses folded lines, escaped text, all-day dates and Bangkok timezone", () => {
+  const parsed = parseICalendar(calendar([
+    "BEGIN:VEVENT", "UID:task-1", "SUMMARY:ส่งรายงาน CBC และ", " รายละเอียดเพิ่มเติม",
+    "DESCRIPTION:Line 1\\nLine 2\\, with comma\\; semicolon",
+    "DTSTART;VALUE=DATE:20261210", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:task-2", "SUMMARY:Meeting",
+    "DTSTART;TZID=Asia/Bangkok:20261211T090000", "END:VEVENT"
+  ]));
+  assert.equal(parsed.events[0].summary, "ส่งรายงาน CBC และรายละเอียดเพิ่มเติม");
+  assert.equal(parsed.events[0].description, "Line 1\nLine 2, with comma; semicolon");
+  assert.equal(parsed.events[0].dueDate, "2026-12-10");
+  assert.equal(parsed.events[0].allDay, true);
+  assert.equal(parsed.events[1].dueAt, "2026-12-11T02:00:00.000Z");
+});
+
+test("uses DUE and stable recurrence-aware IDs", () => {
+  const parsed = parseICalendar(calendar([
+    "BEGIN:VEVENT", "UID:weekly", "RECURRENCE-ID;TZID=Asia/Bangkok:20261207T090000",
+    "SUMMARY:Lab", "DTSTART;TZID=Asia/Bangkok:20261207T090000", "DUE;TZID=Asia/Bangkok:20261207T170000", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:weekly", "RECURRENCE-ID;TZID=Asia/Bangkok:20261214T090000",
+    "SUMMARY:Lab", "DTSTART;TZID=Asia/Bangkok:20261214T090000", "END:VEVENT"
+  ]));
+  assert.equal(parsed.events.length, 2);
+  assert.notEqual(stableTaskId("MyCourseVille", parsed.events[0].uidKey), stableTaskId("MyCourseVille", parsed.events[1].uidKey));
+  assert.equal(parsed.events[0].dueDate, "2026-12-07");
+});
+
+test("updates imported fields but preserves personal edits and completion", () => {
+  const first = parseICalendar(calendar(["BEGIN:VEVENT", "UID:edited", "SUMMARY:Original", "DESCRIPTION:Feed note", "DTSTART;VALUE=DATE:20261210", "END:VEVENT"])).events[0];
+  const row = toTaskRow(first, "MyCourseVille", "user-1", null, "subject-1", new Date("2026-12-06T00:00:00.000Z"));
+  const edited = { ...row, title: "My own title", notes: "My own note", due: "2026-12-12", done: true };
+  const revised = parseICalendar(calendar(["BEGIN:VEVENT", "UID:edited", "SUMMARY:Updated by course", "DESCRIPTION:Updated note", "DTSTART;VALUE=DATE:20261215", "END:VEVENT"])).events[0];
+  const updated = toTaskRow(revised, "MyCourseVille", "user-1", edited, "subject-1", new Date("2026-12-07T00:00:00.000Z"));
+  assert.equal(updated.id, row.id);
+  assert.equal(updated.title, "My own title");
+  assert.equal(updated.notes, "My own note");
+  assert.equal(updated.due, "2026-12-12");
+  assert.equal(updated.done, true);
+  assert.equal(updated.source_metadata.importedTitle, "Updated by course");
+  assert.equal(updated.subject_id, "subject-1");
+});
+
+test("cancelled event does not create a task and never deletes an existing task", () => {
+  const cancelled = parseICalendar(calendar(["BEGIN:VEVENT", "UID:cancelled", "SUMMARY:Cancelled work", "STATUS:CANCELLED", "END:VEVENT"])).events[0];
+  assert.equal(toTaskRow(cancelled, "MyCourseVille", "user-1", null, null), null);
+  const existing = { id: stableTaskId("MyCourseVille", cancelled.uidKey), user_id: "user-1", created_at: "2026-01-01T00:00:00.000Z", title: "Existing", due: null, notes: "", done: true, source_metadata: { importedTitle: "Old", importedDue: "" } };
+  const updated = toTaskRow(cancelled, "MyCourseVille", "user-1", existing, null);
+  assert.equal(updated.title, "Existing");
+  assert.equal(updated.done, true);
+  assert.equal(updated.source_metadata.status, "CANCELLED");
+});
+
+test("auto sync includes only approved events unless future auto-add is explicitly enabled", () => {
+  const parsed = parseICalendar(calendar([
+    "BEGIN:VEVENT", "UID:selected-old", "SUMMARY:Selected old", "DTSTART;VALUE=DATE:20261201", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:new-assignment", "SUMMARY:New assignment", "DTSTART;VALUE=DATE:20261220", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:past-unselected", "SUMMARY:Past unselected", "DTSTART;VALUE=DATE:20261202", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:cancelled-new", "SUMMARY:Cancelled", "STATUS:CANCELLED", "DTSTART;VALUE=DATE:20261221", "END:VEVENT"
+  ]));
+  const approved = selectEventsForSync(parsed.events, ["selected-old"], false, "2026-12-06");
+  assert.deepEqual(approved.map((event) => event.uidKey), ["selected-old"]);
+  const automatic = selectEventsForSync(parsed.events, ["selected-old"], true, "2026-12-06");
+  assert.deepEqual(automatic.map((event) => event.uidKey), ["selected-old", "new-assignment"]);
+});
+
+test("rejects invalid and oversized feeds", () => {
+  assert.throws(() => parseICalendar("BEGIN:VCARD"));
+  assert.throws(() => parseICalendar("x".repeat(2 * 1024 * 1024 + 1)));
+});

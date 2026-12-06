@@ -1059,6 +1059,19 @@
   }
 
   bridge.onLocalStateChanged = scheduleSync;
+  window.MedStudyFlowCloud = Object.freeze({
+    isSignedIn: () => Boolean(session && baseline !== null),
+    invokeMyCourseVille: async (action, payload = {}) => {
+      if (!session || baseline === null) throw new Error('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน');
+      const { data, error } = await client.functions.invoke('mycourseville-calendar-sync', {
+        body: { action, ...payload }
+      });
+      if (error) throw new Error(error.message || 'เชื่อมต่อบริการปฏิทินไม่สำเร็จ');
+      if (data?.error) throw new Error(String(data.error));
+      return data || {};
+    },
+    syncNow: (force = true) => syncNow(force)
+  });
   accountButton.addEventListener('click', showModal);
   $('#cloudClose').addEventListener('click', () => { modal.hidden = true; });
   modal.addEventListener('click', (event) => { if (event.target === modal) modal.hidden = true; });

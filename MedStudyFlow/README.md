@@ -266,8 +266,12 @@ Completed Level D capabilities include:
 
 The Unicode/LaTeX import and rendering improvements are included in this release as a QuizGen quality improvement. Level E (myCourseVille Personal Course Sync) remains planned and has not started.
 
-## Level E roadmap — MyCourseVille Personal Course Sync
+## Level E — MyCourseVille Personal Course Sync
 
-Level E is planned for after all Level D acceptance criteria are complete. Its supported baseline is user-authorized iCalendar import from the user's own myCourseVille account, subject to verifying that the account's Calendar URL actually contains assignment details and deadlines. The MVP will preview and import .ics data with duplicate protection, then integrate confirmed assignments with Dashboard, Task Manager, Study Planner, and existing reminders.
+Level E is in progress on the `feat/level-e-icalendar-import` branch. The MVP supports manual `.ics` import with preview, filters, event selection, UID-based duplicate protection and non-destructive updates.
 
-Automatic Calendar URL polling (default target: every 30 minutes) is conditional on a secure server-side fetch being technically reliable and permitted. The feed URL is treated as a private secret. The application will not request or store a myCourseVille password, scrape authenticated pages, or depend on undocumented internal APIs. If automatic polling cannot meet these conditions, the manual iCalendar import remains the supported approach. The Level E working branch adds local `.ics` parsing, event preview/selection, explicit subject mapping, deterministic IDs for duplicate protection and task source metadata; it is not a Production release. A real account feed must be verified before polling is considered. See PRODUCT_PLAN.md for the full Level E phases and acceptance criteria.
+OAuth2 is not approved by the MyCourseVille administrator. The selected path uses the user's private Calendar URL, stored in Supabase Vault and fetched only by a Supabase Edge Function. The planned Near-real-time mode polls every 5 minutes through pg_cron/pg_net. This is periodic polling, not instant push, and actual freshness depends on MyCourseVille's feed refresh schedule.
+
+To prevent meeting events from becoming Study Planner tasks, the user selects which events to import after Preview. Selected events are then updated automatically; new events require approval unless the user explicitly enables automatic import of future dated events. The URL is never intended to appear in browser storage, task metadata, logs or API responses. The server restricts URLs to HTTPS on MyCourseVille domains and does not follow redirects elsewhere.
+
+The automatic-sync implementation is currently staged in PR #52. Its Supabase migration has **not** been applied and the Edge Function/Cron job have **not** been deployed to the connected Supabase project; therefore URL syncing is not active in Production yet. Do not send a private Calendar URL in chat or commit it to the repository. Complete Feed verification and backend rollout/Preview tests before regular use. See PRODUCT_PLAN.md for details.
