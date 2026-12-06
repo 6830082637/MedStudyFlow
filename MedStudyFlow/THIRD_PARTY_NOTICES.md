@@ -8,7 +8,7 @@ The memo states that general, non-commercial use is free. Commercial use, and th
 
 The supplied WOFF2 file contains a static Bold face only. The full 10-weight / 20-style variable family is not included. The UI loads the same supplied face for all standard UI text weights. MathJax retains its specialist math fonts to preserve equation rendering.
 
-The font is served locally from the application origin. Thai shaping OpenType features enabled by the UI CSS are `calt`, `ccmp`, `kern`, `liga`, `mark` and `mkmk`.
+When the font is successfully installed in the app, Thai shaping OpenType features enabled by the UI CSS are `calt`, `ccmp`, `kern`, `liga`, `mark` and `mkmk`.
 
 - Font: FC Vision Rounded
 - Version: 1.00 (2024)
