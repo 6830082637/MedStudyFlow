@@ -3845,3 +3845,12 @@ html.dark .recent-panel {
     border-radius: 14px;
   }
 }
+
+
+/* Light and Dark share identical spacing beneath page and Dashboard headings. */
+html:not(.dark) .welcome-row,
+html.dark .welcome-row,
+html:not(.dark) .page-heading,
+html.dark .page-heading {
+  margin-bottom: 23px;
+}
