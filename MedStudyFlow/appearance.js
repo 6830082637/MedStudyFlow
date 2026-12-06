@@ -52,7 +52,10 @@
     if (description) {
       const modeLabel = resolvedTheme === "dark" ? "Dark Mode" : "Light Mode";
       const source = preference === "system" ? "ตามการตั้งค่าของอุปกรณ์" : "ตามค่าที่เลือกไว้";
-      description.textContent = `กำลังใช้ ${modeLabel} · ${source}`;
+      const nextDescription = `กำลังใช้ ${modeLabel} · ${source}`;
+      if (description.textContent !== nextDescription) {
+        description.textContent = nextDescription;
+      }
     }
   }
 
@@ -104,12 +107,22 @@
   if (media?.addEventListener) media.addEventListener("change", handleSystemChange);
   else if (media?.addListener) media.addListener(handleSystemChange);
 
-  // The app replaces Settings markup during navigation; re-sync its control
-  // after each render without touching the user's selected preference.
+  // Settings is rendered dynamically. Re-sync once for each newly created
+  // selector only; changing the description itself must never retrigger a
+  // feedback loop that can freeze the browser's main thread.
   const page = document.getElementById("pageContent");
   if (page && typeof MutationObserver !== "undefined") {
+    let lastAppearanceSelector = null;
     const observer = new MutationObserver(() => {
-      if (document.getElementById("appearancePreference")) updateThemeControl();
+      const selector = page.querySelector("#appearancePreference");
+      if (!selector) {
+        lastAppearanceSelector = null;
+        return;
+      }
+      if (selector !== lastAppearanceSelector) {
+        lastAppearanceSelector = selector;
+        updateThemeControl();
+      }
     });
     observer.observe(page, { childList: true, subtree: true });
   }

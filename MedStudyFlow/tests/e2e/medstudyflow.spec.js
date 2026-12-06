@@ -194,7 +194,7 @@ test('App startup renders Dashboard and binds every workspace navigation item', 
   await page.goto('/');
 
   await expect(page.locator('#pageContent .welcome-row')).toBeVisible();
-  await expect(page.locator('.brand-caption')).toHaveText('FLOW EVERY CLASS, PASS EVERY TEST');
+  await expect(page.locator('.brand-caption span')).toHaveText(['FLOW EVERY CLASS,', 'PASS EVERY TEST']);
 
   for (const route of ['analytics', 'recommendations', 'subjects', 'planner', 'labmate', 'quizgen', 'settings', 'dashboard']) {
     const nav = page.locator(`.nav-item[data-page="${route}"]`);
@@ -1249,6 +1249,13 @@ test('Settings opens without runtime errors and exports a downloadable JSON back
   await page.locator('.nav-item[data-page="settings"]').click();
   await expect(page.locator('.page-heading h1')).toHaveText('ตั้งค่าและสำรองข้อมูล');
   await expect(page.locator('#exportData')).toBeVisible();
+  await page.locator('#appearancePreference').selectOption('dark');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('.nav-item[data-page="dashboard"]').click();
+  await expect(page.locator('#pageContent .welcome-row')).toBeVisible();
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#appearancePreference')).toHaveValue('dark');
+  await expect(page.locator('.page-heading h1')).toHaveText('ตั้งค่าและสำรองข้อมูล');
 
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#exportData').click();

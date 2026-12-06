@@ -93,3 +93,10 @@ The first Level F browser regression run (workflow #161) failed across 35 end-to
 The navigation binding now uses `$$()`. The shared render function also catches page-level rendering errors and displays a recoverable in-app message rather than leaving the content region blank. A new Playwright smoke test checks initial Dashboard rendering, each primary navigation destination, the Settings backup control, the new brand tagline, and browser page errors.
 
 Brand identity updates replace the sidebar icon and PWA icons and change the tagline to **FLOW EVERY CLASS, PASS EVERY TEST**. The service-worker cache moves to v46 so the browser fetches the updated app assets. CI re-run and visual acceptance are still required before marking Level F complete.
+
+
+## Settings freeze — confirmed root cause and hotfix (7 December 2026)
+
+The uploaded browser screenshot showed Chrome's native “Page Unresponsive” dialog rather than a normal application error. The cause was a self-triggering `MutationObserver` in `appearance.js`: its callback ran whenever Settings appeared and rewrote `#appearanceCurrentMode.textContent`; that child-list mutation triggered the same observer again without an exit condition. This could continuously occupy the main thread after opening Settings and prevent all clicks from being handled.
+
+The observer now checks the identity of the dynamically rendered `#appearancePreference` select and calls the theme-control sync only when a new selector element appears. The description is updated only if its text actually changes. E2E coverage now opens Settings, changes theme, navigates away, reopens Settings, and exports a backup. Service Worker cache bumped to v47. CI and Preview verification remain pending.

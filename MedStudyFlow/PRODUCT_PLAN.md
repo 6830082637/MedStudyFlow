@@ -327,3 +327,12 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Bumped the service-worker cache to v46 to ensure clients refresh the fixed scripts and branding.
 - Added a browser smoke test for first render, all primary navigation destinations, the Settings backup control, and uncaught page errors.
 - Status: implementation committed to the Level F preview branch; CI and visual acceptance remain pending. Production has not been changed.
+
+
+## Settings freeze hotfix — 7 December 2026
+
+- Root cause: the appearance module observed all child-list mutations in `#pageContent`. When Settings was rendered, the observer called `updateThemeControl()`, which rewrote the appearance description with `textContent`. That mutation triggered the same observer again indefinitely, locking the browser main thread and causing Chrome's “Page Unresponsive” dialog.
+- Fixed the observer to update only when a new `#appearancePreference` selector is mounted, and made the description update idempotent.
+- Added E2E coverage for opening Settings, changing appearance, navigating away, reopening Settings, and exporting a JSON backup.
+- Bumped the Service Worker cache to v47 so existing clients fetch the fixed appearance module.
+- Status: hotfix implementation committed to Preview; CI and live-browser verification pending. Production remains unchanged.
