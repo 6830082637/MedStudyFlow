@@ -2169,6 +2169,9 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect.poll(() => page.locator('html').evaluate((el) =>
     getComputedStyle(el).getPropertyValue('--primary').trim()
+  )).toBe('#C6A0E8');
+  await expect.poll(() => page.locator('html').evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--primary-strong').trim()
   )).toBe('#B98AD6');
   await expect(createMenu).toHaveCSS('background-color', 'rgb(48, 74, 99)');
   await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
@@ -2593,7 +2596,7 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
   await page.locator('.nav-item[data-page="settings"]').click();
   await page.locator('#appearancePreference').selectOption('light');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F6FC');
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.locator('#appearancePreference').selectOption('system');
@@ -2602,7 +2605,7 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
 
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F6FC');
 });
 
 
@@ -2714,4 +2717,76 @@ test('QuizGen matches page width, retains Dashboard block spacing, and uses read
   });
   expect(dashboardGap.marginTop).toBe('20px');
   expect(dashboardGap.actualGap).toBeGreaterThanOrEqual(18);
+});
+
+
+test('Lavender Twilight reference shell matches the supplied dashboard layout', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const light = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const sidebar = document.querySelector('.sidebar');
+    const topbar = document.querySelector('.topbar');
+    const hero = document.querySelector('.hero-panel');
+    const active = document.querySelector('.nav-item.active');
+    const content = document.querySelector('.page-content');
+    return {
+      background: root.getPropertyValue('--background').trim(),
+      primary: root.getPropertyValue('--primary').trim(),
+      primaryStrong: root.getPropertyValue('--primary-strong').trim(),
+      text: root.getPropertyValue('--text-primary').trim(),
+      sidebarWidth: Math.round(sidebar.getBoundingClientRect().width),
+      sidebarGradient: getComputedStyle(sidebar).backgroundImage,
+      topbarHeight: Math.round(topbar.getBoundingClientRect().height),
+      topbarColor: getComputedStyle(topbar).backgroundColor,
+      activeFill: getComputedStyle(active).backgroundColor,
+      activeBorder: getComputedStyle(active).borderTopColor,
+      heroGradient: getComputedStyle(hero).backgroundImage,
+      contentOverflow: content.scrollWidth > content.clientWidth
+    };
+  });
+  expect(light.background).toBe('#F5F6FC');
+  expect(light.primary).toBe('#8E3DB4');
+  expect(light.primaryStrong).toBe('#753BA0');
+  expect(light.text).toBe('#1F2E52');
+  expect(light.sidebarWidth).toBe(264);
+  expect(light.sidebarGradient).toContain('23, 38, 77');
+  expect(light.sidebarGradient).toContain('117, 59, 160');
+  expect(light.topbarHeight).toBe(62);
+  expect(light.topbarColor).toBe('rgba(238, 242, 250, 0.94)');
+  expect(light.activeFill).toBe('rgba(198, 160, 232, 0.2)');
+  expect(light.activeBorder).toBe('rgba(218, 185, 240, 0.75)');
+  expect(light.heroGradient).toContain('234, 220, 247');
+  expect(light.contentOverflow).toBe(false);
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const dark = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const sidebar = getComputedStyle(document.querySelector('.sidebar')).backgroundImage;
+    const hero = getComputedStyle(document.querySelector('.hero-panel')).backgroundImage;
+    return {
+      background: root.getPropertyValue('--background').trim(),
+      primary: root.getPropertyValue('--primary').trim(),
+      sidebar,
+      hero
+    };
+  });
+  expect(dark.background).toBe('#101827');
+  expect(dark.primary).toBe('#C6A0E8');
+  expect(dark.sidebar).toContain('16, 24, 39');
+  expect(dark.sidebar).toContain('84, 44, 112');
+  expect(dark.hero).toContain('56, 39, 77');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth,
+    sidebarPosition: getComputedStyle(document.querySelector('.sidebar')).position
+  }));
+  expect(mobile.document).toBeLessThanOrEqual(mobile.viewport);
+  expect(mobile.sidebarPosition).toBe('fixed');
 });
