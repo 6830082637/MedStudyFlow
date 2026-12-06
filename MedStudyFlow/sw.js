@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mt-studyflow-v48';
+const CACHE_NAME = 'mt-studyflow-v49';
 const APP_FILES = [
   './',
   './index.html',
