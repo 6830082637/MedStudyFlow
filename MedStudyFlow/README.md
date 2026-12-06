@@ -278,8 +278,7 @@ Latest CI run #133 passed 77 unit tests and 32 browser E2E tests. The scheduled 
 
 ## Level F — UI/UX Redesign Across the Entire App (In Progress)
 
-Level F implementation is underway on `feat/level-f-ui-foundation`, stacked on the Level E branch. The current F0/F1 refinement changes the visible product identity to **MT StudyFlow**, selectively uses the supplied FC Vision Rounded Bold display face, raises body/UI sizing (body 16px, metadata 12–13px, 44px control targets), and flattens selected nested panels and repeated cards. Long-form Thai body copy remains IBM Plex Sans Thai because the supplied archive contains only a Bold face. The sidebar logo is currently an `MT` text monogram; final artwork and PNG/PWA icon replacement await the owner attaching the actual logo image. Existing DOM IDs, `data-action` hooks, Cloud Sync and app logic are intentionally preserved. Rendered screenshots at desktop/tablet/mobile widths and the updated CI run are pending.
-
+Level F implementation is underway on the feature branch feat/level-f-ui-foundation, stacked on the Level E branch. The branch contains first implementation passes for F0–F4: Lavender Twilight Light/Dark tokens, IBM Plex Sans Thai / Inter typography, the approved logo, Settings theme preference, shared app-shell styling, core workspace pages, LabMate, major QuizGen states, the exam dropdown appearance switch, responsive layouts and accessible mobile navigation. The unused FC Vision Rounded font was removed; MathJax retains its specialist fonts. A Settings / Backup startup freeze was traced to an undeclared reminder timer identifier and fixed. E2E coverage includes Settings open/export/import, theme switching and 360px layout/navigation checks. Rendered visual review and the latest CI run still need to pass before Level F can be accepted as complete.
 Level F will redesign every MT StudyFlow screen so the app feels modern, layered, calm and easier to scan, with less visual clutter while retaining all existing functions and data.
 
 ### Coverage
@@ -301,12 +300,12 @@ Level F will redesign every MT StudyFlow screen so the app feels modern, layered
 - Visual changes must not alter auth, database schema/RLS, Cloud Sync, task/calendar logic, QuizGen scoring or existing user data.
 
 ### Delivery phases
-- F0 — UI audit, screen/component inventory, baseline screenshots and design direction.
-- F1 — Shared design tokens and reusable UI components.
-- F2 — App Shell and core workspace pages: Dashboard, Analytics, Recommendations, Subjects and Study Planner.
-- F3 — LabMate and all QuizGen flows, including exam and review states.
-- F4 — Responsive layouts, interaction states, accessibility and motion polish.
-- F5 — Screenshot review, visual QA, overflow/text checks, Thai/math rendering checks and full Unit/E2E regression.
+- F0 — Source audit and Lavender Twilight design direction implemented; rendered baseline screenshots pending.
+- F1 — Shared Light/Dark tokens, app-shell foundation, typography and Appearance preference implemented; visual acceptance pending.
+- F2 — First visual implementation pass complete for Dashboard, Analytics, Recommendations, Subjects, Study Planner and LabMate; rendered QA pending.
+- F3 — First visual implementation pass complete for QuizGen Library, Flashcards, builders, exam workflow, review/history and Draft Center; workflow review pending.
+- F4 — First responsive/accessibility interaction pass implemented, including mobile drawer behavior and 360px regression checks; acceptance pending.
+- F5 — Still to complete: rendered screenshot review, accessibility audit and fully passing Unit/Browser E2E regression.
 
 ### Acceptance criteria
 - All eight main navigation sections and their related secondary workflows share one design system.
