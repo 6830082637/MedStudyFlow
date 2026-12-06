@@ -154,4 +154,10 @@ A 360px browser regression isolated the remaining 18px overflow to the fourth Qu
 - `.exam-resume-panel` receives a 20px top margin to separate it from the Dashboard hero.
 - All QuizGen section-tab states and count badges now use Blue Hour Lavender Dark Mode tokens.
 - Dark Mode foreground for the MCQ choice label and child text span is explicitly important to override the legacy Light Mode declaration.
-- E2E coverage exercises the actual rendered exam-choice markup and Dashboard resume-panel spacing. The Service Worker cache is v49.
+- E2E coverage exercises the actual rendered exam-choice markup and Dashboard resume-panel spacing. The Service Worker cache is v50.
+
+
+### MCQ option interaction-state verification
+- Added Dark Mode styling for default nested option cards, hover/elevated state, and selected/checked Lavender state. The option label and nested text span explicitly use the accessible primary foreground to override the original Light Mode `!important` declaration.
+- Added E2E checks for visible option label/span color plus Default, Hover and Selected background/border states.
+- Final Service Worker cache version: `mt-studyflow-v50`.
