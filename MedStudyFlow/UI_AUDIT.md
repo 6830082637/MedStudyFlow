@@ -31,38 +31,42 @@ The approved direction is an academic, calm and modern interface with a clear La
 
 ## 3. F0/F1 implementation
 
-### Implemented in source
+- Source audit completed for the Vanilla JS single-page architecture, all eight top-level sections and QuizGen secondary workflows.
+- Added exact Lavender Twilight Light/Dark semantic token sets and legacy compatibility aliases.
+- Added Topbar theme toggle and Settings → Appearance Light / Dark / System Preference, with local per-device persistence.
+- Replaced the temporary brand mark with the supplied MT StudyFlow logo in Sidebar, favicon and PWA icon.
+- Standard UI typography is IBM Plex Sans Thai / Inter. The unused embedded FC Vision Rounded font was removed. MathJax's own math fonts are preserved.
 
-- Replaced the temporary MT monogram with the supplied neon MT StudyFlow logo in the Sidebar, favicon and PWA icon.
-- Added the Lavender Twilight Light and Dark semantic token sets and compatibility aliases for the existing component stylesheet.
-- Changed the app shell toward a light/Blue Gray Sidebar in Light Mode, layered surfaces, cleaner Topbar, restrained elevation and responsive spacing.
-- Added a Topbar Light/Dark toggle.
-- Added Settings → Appearance with **Light Mode / Dark Mode / System Preference** selection. System Preference follows `prefers-color-scheme`; explicit selections persist in localStorage on the current device only.
-- Updated the browser theme-color and PWA cache version so the new styles, script and logo can be refreshed.
-- Added shared styling for common cards, buttons, form controls, status surfaces, analytics accents, LabMate panels and QuizGen surfaces. Existing content, action IDs and data hooks remain intact.
+## 4. F2–F4 visual implementation
 
-### Intentionally not included
+### F2 — Core workspaces
+- Dashboard: refreshed hero, statistics, shortcuts, upcoming tasks, recent attempts and exam resume card.
+- Analytics: refreshed range controls, metrics, comparisons, charts, topic mastery, spaced-repetition indicators and exam breakdowns.
+- Recommendations and Subjects: added token-based cards, priority surfaces, forms, lists and action controls.
+- Study Planner: refined task cards, reminder banner, list/calendar layouts, date selection and intelligent plan settings/results.
+- LabMate: refined calculator tabs, forms, inputs, result panels and formula-reference cards. Calculation expressions and handlers remain unchanged.
 
-- FC Vision Rounded is not used by this Master Prompt implementation. The specified IBM Plex Sans Thai and Inter are used instead.
-- F1 is a foundation, not a completed redesign of every dense page-specific workflow. Dashboard/Analytics/Recommendations/Subjects/Planner and LabMate/QuizGen still need focused F2/F3 visual passes.
-- The repository still contains legacy CSS declarations; they will be migrated in batches rather than rewriting all component styles in one risky change.
+### F3 — QuizGen and exam workflows
+- Refined QuizGen library, collection cards, search/filter controls, builders, draft previews and launch dialog.
+- Refined flashcard review, spaced-repetition rating actions and answer feedback.
+- Refined exam navigator, question states, bookmarks, result/review/history surfaces, annotations, scratchpad and Exam Draft Center.
+- Added Light/Dark toggle to the arrow menu in active exam and result views; it shares the same Appearance preference as Topbar and Settings.
+- Restyled the YOUR PERSONAL STUDY SPACE hero, Create button and Create menu for both themes.
+- These are UI changes only; exam scoring, spaced repetition algorithm and stored content are not changed.
 
-## 4. Incremental implementation — Exam theme menu and QuizGen creation area
+### F4 — Responsive and interaction polish
+- Added tablet/mobile layout overrides, modal viewport constraints, touch-friendly control sizes, visible focus and disabled states.
+- Mobile Sidebar now tracks aria-expanded, closes on Escape or outside click, and returns focus to the menu button.
+- Added E2E checks for Settings / Backup, appearance switching, QuizGen theme colors and 360px navigation / overflow.
 
-**Updated 6 December 2026**
+### Settings / Backup defect fix
+- The previous app startup assigned an interval handle to an undeclared dueReminderInterval identifier. Because the app runs in strict mode, this produced a startup ReferenceError; Settings navigation then appeared unresponsive.
+- Replaced the invalid assignment with a normal window.setInterval(...) call.
+- Added browser regression checks to open Settings without page errors, export a JSON download and import a backup while verifying there are no page errors.
 
-- Added a Light / Dark control to the existing arrow dropdown in both the active exam and exam-result views, beside Fullscreen and Exit. It calls the same Appearance preference API as the Topbar and Settings, so the selected mode updates immediately and persists locally.
-- Reworked the **YOUR PERSONAL STUDY SPACE** hero, Create button and Create menu to use the approved Lavender Twilight semantic tokens. Their surfaces, borders, labels, icon chips and button colors now adapt to both Light and Dark modes rather than retaining the older hard-coded blue palette.
-- Aligned the legacy `--ds-*` compatibility variables with the approved theme, removed the unused embedded FC Vision Rounded font, and kept normal UI typography on IBM Plex Sans Thai / Inter. MathJax's own font stack is deliberately left untouched.
-- Bumped the Service Worker cache to `mt-studyflow-v43` so the updated UI assets are refreshed.
-- Added browser regression coverage for theme switching from the exam dropdown and computed Light/Dark colors in the QuizGen Create area. CI and rendered visual review must still pass before this increment can be marked accepted.
+## 5. F2–F5 acceptance status
 
-## 5. F2–F5 remaining work
-
-- **F2:** refine Dashboard, Analytics, Recommendations, Subjects and Study Planner/Calendar, including empty/loading/error and MyCourseVille panels.
-- **F3:** refine LabMate calculations and all QuizGen states, including flashcards, exam session, results/review, bookmarks, annotation and scratchpad.
-- **F4:** complete responsive navigation, dialogs, dropdowns, keyboard focus, touch targets, hover/pressed/disabled/loading states and reduced motion.
-- **F5:** capture desktop/tablet/mobile screenshots, check overflow/text clipping/Thai math rendering, contrast and keyboard accessibility, then run full Unit and Browser E2E regression.
+F2, F3 and F4 have source-level visual implementation passes in the current feature branch. This does not mean the rendered design has been accepted. All phases remain subject to screenshot review and passing CI. F5 is still outstanding.
 
 ## 6. Visual review still required
 
