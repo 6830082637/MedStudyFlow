@@ -129,7 +129,7 @@ function parseProperty(line) {
   }
   return { name, params, value: line.slice(separator + 1) };
 }
-function decodeText(value) {
+export function decodeText(value) {
   const decoded = String(value || "").replace(/\\[nN]/g, "\n").replace(/\\,/g, ",")
     .replace(/\\;/g, ";").replace(/\\\\/g, "\\");
   return repairWindows874Mojibake(decoded);
