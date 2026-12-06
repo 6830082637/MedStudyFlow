@@ -257,7 +257,8 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - ทดสอบ Feed ของบัญชีจริงสำเร็จ: poll ตรวจ 1 connection และ succeeded 1 รายการ โดยมี 2 Event ที่ผู้ใช้เลือก, last_error เป็น null; ข้อมูล Assignment ภาษาไทยถูกเก็บครบและชื่อที่ใช้ใน Task ตรงกับชื่อเต็มใน metadata
 - Feed จริงปัจจุบันส่ง Last-Modified แต่ไม่มี ETag; การส่ง If-None-Match / If-Modified-Since และ HTTP 304 ถูกทดสอบแยกด้วย mock HTTP regression tests
 - Browser E2E สำหรับการนำเข้าไฟล์ .ics ผ่าน: เลือกเฉพาะรายการ, ปิดการเลือก Event ที่ถูกยกเลิก, ป้องกันรายการซ้ำ, รักษาชื่อ/กำหนดส่ง/หมายเหตุ/สถานะที่ผู้ใช้แก้เอง และไม่ลบ Task เมื่อ Snapshot ถัดไปไม่มี UID เดิม
-- CI ล่าสุด run #130 ผ่าน 77/77 Unit tests และ 32/32 Browser E2E tests
+- CI ล่าสุด run #131 ผ่าน 77/77 Unit tests และ 32/32 Browser E2E tests
+- Cron invocation ตามตารางจริงหลัง Deploy Edge Function v7 สำเร็จเมื่อ 6 ธันวาคม 2026 เวลา 11:55 UTC: checked 1, succeeded 1 และ last_success_at ตรงกับรอบดังกล่าว
 - Vercel Preview ของ commit ล่าสุด READY; PR #52 ยังเปิดและ target develop, ยังไม่ได้ merge หรือ deploy Frontend Production
 
 **ลำดับการพัฒนา**
@@ -265,7 +266,7 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 2. **E1 — iCalendar Import MVP (เสร็จ):** นำเข้า .ics พร้อม Preview, ค้นหา/กรอง, เลือกกิจกรรม, จับคู่วิชา, UID duplicate protection และ non-destructive re-import
 3. **E2 — Near-real-time Calendar Sync (ติดตั้งและทดสอบ Feed จริงแล้ว):** URL ใน Vault, polling ทุก 5 นาที, Last-Modified/ETag conditional request, selected event updates และ Cloud Sync path
 4. **E3 — Reliability & Privacy (automated coverage ผ่าน):** ทดสอบ charset, malformed/oversized feed, URL/redirect restriction, HTTP 304, cancellation, preservation of user edits, duplicate prevention, missing UID/non-deletion และ privacy error handling
-5. **E4 — ยืนยันการใช้งานจริง (ยังเหลือ):** ยืนยันว่า polling ตาม Cron 5 นาทีรับ Event ที่เปลี่ยนจริง, ทดสอบการเปลี่ยน/ยกเลิก Event จากต้นทาง และตรวจการแสดงผล/refresh ข้ามอุปกรณ์จริงอย่างน้อย 2 เครื่อง
+5. **E4 — ยืนยันการใช้งานจริง (ยังเหลือ):** ทดสอบว่า Event ที่แก้ไข/ยกเลิกจาก MyCourseVille ถูกสะท้อนใน Task ภายในรอบถัดไป และตรวจการแสดงผล/refresh ข้ามอุปกรณ์จริงอย่างน้อย 2 เครื่อง (Cron invocation หลัง Deploy v7 ผ่านแล้ว)
 
 **การป้องกันกิจกรรมที่ไม่ใช่งาน**
 - การเชื่อมต่อครั้งแรกจะแสดงรายการใน Calendar ให้ผู้ใช้เลือกเองว่าจะนำรายการใดเข้า Study Planner เพื่อไม่ให้นัดประชุมถูกเพิ่มเป็นงานโดยไม่ตั้งใจ
