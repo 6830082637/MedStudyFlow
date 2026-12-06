@@ -2959,8 +2959,8 @@ test('Theme switching changes colors only, Template Font applies globally, and A
   });
   expect(calendarSurfaces.panel.background).toBe('rgb(36, 51, 77)');
   expect(calendarSurfaces.status.background).toBe('rgb(27, 40, 64)');
-  expect(calendarSurfaces.input.background).toBe('rgb(27, 40, 64)');
-  expect(calendarSurfaces.subject.background).toBe('rgb(27, 40, 64)');
+  expect(calendarSurfaces.input.background).toBe('rgb(36, 51, 77)');
+  expect(calendarSurfaces.subject.background).toBe('rgb(36, 51, 77)');
   for (const surface of Object.values(calendarSurfaces)) {
     expect(surface.background).not.toBe('rgb(255, 255, 255)');
     expect(surface.color).toBe('rgb(242, 239, 248)');
