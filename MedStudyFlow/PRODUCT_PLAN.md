@@ -1,6 +1,6 @@
-# MedStudyFlow — Product Requirements (Initial)
+# MT StudyFlow — Product Requirements (Initial)
 
-> ชื่อผลิตภัณฑ์ปัจจุบันคือ **MT StudyFlow**; คง internal identifiers ที่ใช้ `MedStudyFlow` ไว้เพื่อรองรับ compatibility ของระบบเดิมและไฟล์สำรอง
+> ชื่อผลิตภัณฑ์ปัจจุบันคือ **MT StudyFlow**; คง internal identifiers ที่ใช้ `MedStudyFlow` ไว้เพื่อรองรับ compatibility ของระบบเดิมและไฟล์สำรอง. Logo artwork and the PWA icon files will be replaced after the owner attaches the final logo image.
 
 ## 1. Product goal
 
