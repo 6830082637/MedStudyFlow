@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">MT StudyFlow</title>
+  <desc id="desc">An open book with a flowing path and connected learning nodes</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F7F4FF"/>
+      <stop offset="1" stop-color="#DFE9FF"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E8E9FF"/>
+    </linearGradient>
+    <linearGradient id="flow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9276E8"/>
+      <stop offset="0.52" stop-color="#776ED9"/>
+      <stop offset="1" stop-color="#4C91D6"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7772C8"/>
+      <stop offset="1" stop-color="#477CB9"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#4B4C8E" flood-opacity=".16"/>
+    </filter>
+  </defs>
+  <rect x="18" y="18" width="476" height="476" rx="126" fill="url(#tile)"/>
+  <circle cx="388" cy="123" r="37" fill="#FFFFFF" opacity=".78"/>
+  <path d="M388 101v44M366 123h44" stroke="#8173D8" stroke-width="10" stroke-linecap="round"/>
+  <g filter="url(#shadow)" stroke="url(#edge)" stroke-width="12" stroke-linejoin="round">
+    <path d="M87 185c55-24 112-18 169 17v212c-58-33-114-39-169-16z" fill="url(#page)"/>
+    <path d="M425 185c-55-24-112-18-169 17v212c58-33 114-39 169-16z" fill="url(#page)"/>
+    <path d="M256 202v212" fill="none" stroke="#9A98D7" stroke-width="9"/>
+  </g>
+  <path d="M122 232c39-13 74-8 106 8M122 267c36-12 68-8 98 7M390 232c-38-13-73-8-104 8M390 267c-36-12-68-8-98 7"
+        fill="none" stroke="#B5B7E5" stroke-width="9" stroke-linecap="round" opacity=".85"/>
+  <path d="M111 345c49 1 63-67 116-67 43 0 51 50 94 50 34 0 49-27 79-70"
+        fill="none" stroke="url(#flow)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M372 249l29 9-7-30" fill="none" stroke="#4F8BD1" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="111" cy="345" r="13" fill="#9478E6" stroke="#FFFFFF" stroke-width="7"/>
+  <circle cx="227" cy="278" r="13" fill="#8175DD" stroke="#FFFFFF" stroke-width="7"/>
+  <circle cx="321" cy="328" r="13" fill="#6686D6" stroke="#FFFFFF" stroke-width="7"/>
+  <circle cx="400" cy="258" r="13" fill="#4D91D6" stroke="#FFFFFF" stroke-width="7"/>
+</svg>

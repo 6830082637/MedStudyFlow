@@ -186,6 +186,29 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
   }, { localState, remoteRows });
 }
 
+
+test('App startup renders Dashboard and binds every workspace navigation item', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await preparePage(page);
+  await page.goto('/');
+
+  await expect(page.locator('#pageContent .welcome-row')).toBeVisible();
+  await expect(page.locator('.brand-caption span')).toHaveText(['FLOW EVERY CLASS,', 'PASS EVERY TEST']);
+
+  for (const route of ['analytics', 'recommendations', 'subjects', 'planner', 'labmate', 'quizgen', 'settings', 'dashboard']) {
+    const nav = page.locator(`.nav-item[data-page="${route}"]`);
+    await nav.click();
+    await expect(page.locator('#pageContent h1').first()).toBeVisible();
+    await expect(page.locator('#pageContent .app-render-error')).toHaveCount(0);
+    await expect(nav).toHaveClass(/active/);
+  }
+
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#exportData')).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
 test('Advanced Learning Analytics filters periods and combines topic, weekly, mode, and spaced review metrics', async ({ page }) => {
   const now = Date.now();
   const localState = {
@@ -1183,8 +1206,86 @@ test('QuizGen hides Flashcard prompt previews and paginates exam question number
   await expect(numberRow.locator('.exam-question-page-indicator')).toHaveText('4 / 4');
 });
 
+
+
+test('Mobile navigation closes with Escape and core workspaces fit a 360px viewport', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+
+  const menuButton = page.locator('#mobileMenu');
+  const sidebar = page.locator('#sidebar');
+  await menuButton.click();
+  await expect(sidebar).toHaveClass(/open/);
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(sidebar).not.toHaveClass(/open/);
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+
+  const destinations = ['dashboard', 'analytics', 'recommendations', 'subjects', 'planner', 'labmate', 'quizgen', 'settings'];
+  for (const destination of destinations) {
+    await menuButton.click();
+    await expect(sidebar).toHaveClass(/open/);
+    await page.locator('.nav-item[data-page="' + destination + '"]').click();
+    await expect(page.locator('#pageContent')).toBeVisible();
+    await expect(page.locator('.nav-item[data-page="' + destination + '"]')).toHaveClass(/active/);
+
+    await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => page.evaluate(() => {
+      const sidebarRect = document.querySelector('#sidebar')?.getBoundingClientRect();
+      return sidebarRect ? Math.ceil(sidebarRect.right) : 0;
+    })).toBeLessThanOrEqual(1);
+
+    const widths = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      content: document.querySelector('#pageContent')?.scrollWidth || 0,
+      contentViewport: document.querySelector('#pageContent')?.clientWidth || 0,
+      overflowElements: [...document.querySelectorAll('body *')].map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          tag: element.tagName, id: element.id, className: String(element.className || '').slice(0, 90),
+          text: String(element.innerText || '').slice(0, 70), title: element.title || '',
+          ariaLabel: element.getAttribute('aria-label') || '',
+          left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top), bottom: Math.round(rect.bottom),
+          width: Math.round(rect.width), outerHTML: element.outerHTML.slice(0, 420),
+          parentHTML: element.parentElement?.outerHTML.slice(0, 420) || ''
+        };
+      }).filter((element) => element.width && element.right > document.documentElement.clientWidth + 1).slice(0, 8)
+    }));
+    expect(widths.document, destination + ' document horizontal overflow: ' + JSON.stringify(widths.overflowElements)).toBeLessThanOrEqual(widths.viewport + 1);
+    expect(widths.content, destination + ' content horizontal overflow').toBeLessThanOrEqual(widths.contentViewport + 1);
+  }
+});
+
+test('Settings opens without runtime errors and exports a downloadable JSON backup', async ({ page }) => {
+  await preparePage(page);
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('.page-heading h1')).toHaveText('ตั้งค่าและสำรองข้อมูล');
+  await expect(page.locator('#exportData')).toBeVisible();
+  await page.locator('#appearancePreference').selectOption('dark');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('.nav-item[data-page="dashboard"]').click();
+  await expect(page.locator('#pageContent .welcome-row')).toBeVisible();
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#appearancePreference')).toHaveValue('dark');
+  await expect(page.locator('.page-heading h1')).toHaveText('ตั้งค่าและสำรองข้อมูล');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#exportData').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^medstudyflow-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  await expect(page.locator('#toast')).toContainText('Export ข้อมูลแล้ว');
+  expect(pageErrors).toEqual([]);
+});
+
 test('JSON backup import restores Bookmark and Mark for Review records', async ({ page }) => {
   await preparePage(page);
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.addInitScript(() => {
     localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
       subjects: [],
@@ -1205,6 +1306,7 @@ test('JSON backup import restores Bookmark and Mark for Review records', async (
   });
   await page.goto('/');
   await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('.page-heading h1')).toHaveText('ตั้งค่าและสำรองข้อมูล');
   await page.locator('#importFile').setInputFiles({
     name: 'medstudyflow-backup.json',
     mimeType: 'application/json',
@@ -1221,6 +1323,7 @@ test('JSON backup import restores Bookmark and Mark for Review records', async (
     }))
   });
   await expect(page.locator('#toast')).toContainText('นำเข้าข้อมูลสำเร็จ');
+  expect(pageErrors).toEqual([]);
   await page.locator('.nav-item[data-page="quizgen"]').click();
   await page.locator('[data-action="quizgen-view"][data-view="saved"]').click();
   const savedItem = page.locator('.saved-question-card').filter({ hasText: 'Which RBC has a bullseye appearance?' });
@@ -2007,6 +2110,7 @@ test('Exam dropdown menu remains above navigation and its actions are clickable'
   };
   await preparePage(page);
   await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('mt-studyflow-theme', 'light');
     localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
       subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
     }));
@@ -2021,6 +2125,16 @@ test('Exam dropdown menu remains above navigation and its actions are clickable'
   await toggle.click();
   const menu = page.locator('.exam-session-menu');
   await expect(menu).toBeVisible();
+  const themeItem = menu.locator('[data-action="exam-theme-toggle"]');
+  await expect(themeItem).toContainText('Dark Mode');
+  await themeItem.click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-action="exam-theme-toggle"]')).toContainText('Light Mode');
+  await menu.locator('[data-action="exam-theme-toggle"]').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect(menu).toBeVisible();
+
   const actionItem = menu.locator('[data-action="exam-fullscreen-toggle"]');
   const bounds = await actionItem.boundingBox();
   const topElementIsMenu = await page.evaluate(({ x, y }) => {
@@ -2032,6 +2146,39 @@ test('Exam dropdown menu remains above navigation and its actions are clickable'
   await expect(menu).toHaveCount(0);
 });
 
+
+
+test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Light and Dark themes', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const hero = page.locator('.quizgen-library-hero');
+  const createButton = page.locator('.quizgen-create-button');
+  await expect(hero).toBeVisible();
+  await expect(createButton).toBeVisible();
+  await expect(createButton).toHaveCSS('background-color', 'rgb(142, 68, 173)');
+
+  await createButton.click();
+  const createMenu = page.locator('.quizgen-create-menu');
+  await expect(createMenu).toBeVisible();
+  expect(await createMenu.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(() => page.locator('html').evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--primary').trim()
+  )).toBe('#B98AD6');
+  await expect(createMenu).toHaveCSS('background-color', 'rgb(48, 74, 99)');
+  await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect.poll(() => page.locator('html').evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--primary').trim()
+  )).toBe('#8E44AD');
+});
 
 test('Exam Result replaces standalone Back and Fullscreen buttons with one circular dropdown', async ({ page }) => {
   const question = {

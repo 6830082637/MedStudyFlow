@@ -156,11 +156,11 @@
       const names = dueTasks.slice(0, 3).map((task) => task.title);
       const body = summary + (names.length ? '\\n' + names.join(' · ') : '') +
         (dueTasks.length > names.length ? '\\nและอีก ' + (dueTasks.length - names.length) + ' งาน' : '');
-      const options = { body, tag: 'medstudyflow-due-reminders-' + today, icon: './icon-192.png', badge: './icon-192.png' };
+      const options = { body, tag: 'medstudyflow-due-reminders-' + today, icon: './mt-studyflow-logo.svg', badge: './icon-192.png' };
       if (serviceWorkerRegistration?.showNotification) {
-        await serviceWorkerRegistration.showNotification('MedStudyFlow · แจ้งเตือนงาน', options);
+        await serviceWorkerRegistration.showNotification('MT StudyFlow · แจ้งเตือนงาน', options);
       } else {
-        const notification = new Notification('MedStudyFlow · แจ้งเตือนงาน', options);
+        const notification = new Notification('MT StudyFlow · แจ้งเตือนงาน', options);
         notification.onclick = () => { window.focus(); goTo('planner'); notification.close(); };
       }
       localStorage.setItem(REMINDER_LAST_SENT_KEY, today);
@@ -433,6 +433,7 @@
     quizGenCardMenu = null; quizGenExamLaunchId = ''; quizGenCreateMenuOpen = false;
     $$('.nav-item[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === page));
     $('#sidebar').classList.remove('open');
+    $('#mobileMenu').setAttribute('aria-expanded', 'false');
     const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', recommendations: 'คำแนะนำการเรียน', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
     $('#breadcrumbCurrent').textContent = labels[page] || 'ภาพรวม';
     render();
@@ -455,29 +456,40 @@
   });
 
   function render() {
-    document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
-    document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
     const container = $('#pageContent');
-    const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
-    const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
-    examAnnotationResizeObservers.forEach((observer) => observer.disconnect());
-    examAnnotationResizeObservers = [];
-    if (typeof window.MathJax?.typesetClear === 'function') {
-      try { window.MathJax.typesetClear([container]); }
-      catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
-    }
-    container.innerHTML = (pages[currentPage] || renderDashboard)();
-    if (currentPage === 'planner') queueMyCourseVilleStatusRefresh();
-    typesetQuizGenMath(container);
-    const legacyDetails = container.querySelector('.legacy-quiz-details');
-    if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
-    if (currentPage === 'quizgen' && activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
-      initializeExamAnnotationTools();
-    } else {
-      document.body.classList.remove('exam-annotation-drawing');
+    try {
+      document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
+      document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
+      const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
+      const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
+      examAnnotationResizeObservers.forEach((observer) => observer.disconnect());
+      examAnnotationResizeObservers = [];
+      if (typeof window.MathJax?.typesetClear === 'function') {
+        try { window.MathJax.typesetClear([container]); }
+        catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
+      }
+      container.innerHTML = (pages[currentPage] || renderDashboard)();
+      if (currentPage === 'planner') queueMyCourseVilleStatusRefresh();
+      typesetQuizGenMath(container);
+      const legacyDetails = container.querySelector('.legacy-quiz-details');
+      if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
+      if (currentPage === 'quizgen' && activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+        initializeExamAnnotationTools();
+      } else {
+        document.body.classList.remove('exam-annotation-drawing');
+      }
+    } catch (error) {
+      console.error('MT StudyFlow could not render the current page:', error);
+      document.body.classList.remove('exam-focus-mode', 'exam-scratchpad-maximized', 'exam-annotation-drawing');
+      container.innerHTML = `<section class="panel app-render-error" role="alert">
+        <div class="eyebrow">PAGE RENDER ERROR</div>
+        <h1>ไม่สามารถแสดงหน้านี้ได้</h1>
+        <p>ระบบพบข้อผิดพลาดระหว่างแสดงเนื้อหา ข้อมูลที่บันทึกไว้ยังไม่ถูกลบ กรุณาลองแสดงหน้าอีกครั้ง</p>
+        <button type="button" class="btn btn-outline" data-render-retry>ลองอีกครั้ง</button>
+      </section>`;
+      container.querySelector('[data-render-retry]')?.addEventListener('click', render);
     }
   }
-
   function renderDashboard() {
     const pending = state.tasks.filter((task) => !task.done);
     const overdue = pending.filter((task) => task.due && task.due < todayISO());
@@ -1142,7 +1154,7 @@
 
   async function previewMyCourseVilleFeed(feedUrl = '') {
     const api = window.MedStudyFlowCloud;
-    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MT StudyFlow Cloud ก่อน'); return; }
     myCourseVilleConnectionPreview = null;
     myCourseVillePendingFeedUrl = '';
     try {
@@ -1170,7 +1182,7 @@
 
   async function runMyCourseVilleConnectionAction(action, payload = {}) {
     const api = window.MedStudyFlowCloud;
-    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MT StudyFlow Cloud ก่อน'); return; }
     try {
       const result = await api.invokeMyCourseVille(action, payload);
       myCourseVilleConnectionStatus = result.connection || myCourseVilleConnectionStatus;
@@ -1255,7 +1267,7 @@
       escapeHTML((subject.code ? subject.code + ' · ' : '') + subject.name) + '</option>'
     ).join('');
     const stateLabel = myCourseVilleConnectionLoading ? 'กำลังตรวจสอบสถานะ...' :
-      !signedIn ? 'กรุณาเข้าสู่ระบบ MedStudyFlow Cloud เพื่อใช้งานการซิงก์อัตโนมัติ' :
+      !signedIn ? 'กรุณาเข้าสู่ระบบ MT StudyFlow Cloud เพื่อใช้งานการซิงก์อัตโนมัติ' :
       connected ? 'เชื่อมต่อแล้ว · ซิงก์ล่าสุด ' + (status.lastSyncedAt ? new Date(status.lastSyncedAt).toLocaleString('th-TH') : 'ยังไม่มีประวัติ') :
       'ยังไม่ได้เชื่อมต่อ Calendar URL';
     const error = myCourseVilleConnectionError || status.lastError || '';
@@ -2680,10 +2692,15 @@
 
   function renderExamSessionActionMenu(session, { resultPage = false } = {}) {
     const returnLabel = resultPage ? 'กลับไปหน้าข้อสอบ' : 'ออกจากข้อสอบ';
+    const currentTheme = window.MedStudyFlowAppearance?.getResolvedTheme?.() ||
+      (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    const themeLabel = nextTheme === 'dark' ? '☾ Dark Mode' : '☀ Light Mode';
     return '<div class="exam-session-actions"><button type="button" class="exam-session-menu-toggle" data-action="exam-session-menu-toggle" aria-label="เมนูข้อสอบ" aria-expanded="' +
       Boolean(session.examMenuOpen) + '" aria-haspopup="true" title="เมนูข้อสอบ">' +
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 9.5h9.2L12 15.3z" fill="#1f3042"/></svg></button>' +
-      (session.examMenuOpen ? '<div id="examSessionMenu" class="exam-session-menu" role="menu"><button type="button" role="menuitem" data-action="exam-fullscreen-toggle">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.4 9.5h9.2L12 15.3z" fill="currentColor"/></svg></button>' +
+      (session.examMenuOpen ? '<div id="examSessionMenu" class="exam-session-menu" role="menu"><button type="button" role="menuitem" data-action="exam-theme-toggle" aria-pressed="' +
+        (currentTheme === 'dark' ? 'true' : 'false') + '">' + themeLabel + '</button><button type="button" role="menuitem" data-action="exam-fullscreen-toggle">' +
         (document.fullscreenElement ? 'ย่อหน้าจอ' : 'เต็มจอ') + '</button><button type="button" role="menuitem" data-action="exam-session-exit">' +
         returnLabel + '</button></div>' : '') + '</div>';
   }
@@ -3301,7 +3318,7 @@
     const previewText = pdfImportContext.text ? pdfImportContext.text.slice(0, 4000) : '';
     return `<section class="panel pdf-import-panel">
       <div class="panel-heading"><div><h3>สร้างข้อสอบจาก PDF</h3><p>อ่านเอกสารในเบราว์เซอร์ แล้วใช้ AI ช่วยร่างข้อสอบก่อนตรวจแก้และบันทึก</p></div><span class="panel-icon">PDF</span></div>
-      <div class="pdf-privacy-note"><b>ความเป็นส่วนตัว:</b> ไฟล์ PDF จะถูกอ่านในเบราว์เซอร์และไม่ถูกอัปโหลดไปยัง MedStudyFlow หรือ Supabase อัตโนมัติ การนำข้อความไปให้ AI ต้องกดคัดลอก Prompt แล้ววางในเครื่องมือ AI ที่คุณเลือกเอง</div>
+      <div class="pdf-privacy-note"><b>ความเป็นส่วนตัว:</b> ไฟล์ PDF จะถูกอ่านในเบราว์เซอร์และไม่ถูกอัปโหลดไปยัง MT StudyFlow หรือ Supabase อัตโนมัติ การนำข้อความไปให้ AI ต้องกดคัดลอก Prompt แล้ววางในเครื่องมือ AI ที่คุณเลือกเอง</div>
       <div class="pdf-step-grid">
         <div class="pdf-step">
           <span class="pdf-step-number">01</span><h4>เลือกเอกสารและอ่านข้อความ</h4>
@@ -3671,12 +3688,54 @@
   }
 
   function renderSettings() {
-    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัวและสำรองข้อมูลเพื่อป้องกันการสูญหาย</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>บัตร / ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div><div><b>${getResumeExamDraft() ? 1 : 0}</b><small>ร่างข้อสอบ</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section><section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ชุดการเรียน ผลสอบ และร่างข้อสอบที่ยังไม่ส่ง</b></div><div><span>PDF-to-Quiz</span><b>อ่าน PDF และตรวจแก้ก่อนนำเข้า</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section><section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section></div>`;
+    const savedAppearance = window.MedStudyFlowAppearance?.getPreference?.() || 'system';
+    const currentAppearance = window.MedStudyFlowAppearance?.getResolvedTheme?.() || 'light';
+    return `<div class="page-heading"><div><div class="eyebrow">PREFERENCES & DATA</div><h1>ตั้งค่าและสำรองข้อมูล</h1><p class="muted">จัดการข้อมูลส่วนตัว รูปแบบการแสดงผล และการสำรองข้อมูล</p></div></div><div class="settings-grid">
+      <section class="panel appearance-panel">
+        <div class="panel-heading">
+          <div><h3>Appearance</h3><p>กำหนดธีมของ MT StudyFlow ให้เหมาะกับสภาพแสง</p></div>
+          <span class="panel-icon">☼</span>
+        </div>
+        <div class="appearance-settings-row">
+          <div class="appearance-copy"><strong>รูปแบบธีม</strong><small id="appearanceCurrentMode" aria-live="polite">กำลังใช้ ${currentAppearance === 'dark' ? 'Dark Mode' : 'Light Mode'}</small></div>
+          <label class="appearance-select-label" for="appearancePreference">เลือกการแสดงผล
+            <select id="appearancePreference" name="appearancePreference" aria-describedby="appearanceHelp">
+              <option value="light" ${savedAppearance === 'light' ? 'selected' : ''}>Light Mode</option>
+              <option value="dark" ${savedAppearance === 'dark' ? 'selected' : ''}>Dark Mode</option>
+              <option value="system" ${savedAppearance === 'system' ? 'selected' : ''}>System Preference</option>
+            </select>
+          </label>
+        </div>
+        <p class="appearance-help" id="appearanceHelp">System Preference จะปรับ Light / Dark ตามการตั้งค่ารูปลักษณ์ของอุปกรณ์โดยอัตโนมัติ ส่วน Light และ Dark จะจดจำค่าที่เลือกไว้ในอุปกรณ์นี้</p>
+      </section>
+      <section class="panel"><div class="panel-heading"><div><h3>สำรองและกู้คืนข้อมูล</h3><p>ดาวน์โหลดข้อมูลทั้งหมดเป็นไฟล์ JSON</p></div><span class="panel-icon">⇧</span></div><div class="data-summary"><div><b>${state.subjects.length}</b><small>รายวิชา</small></div><div><b>${state.tasks.length}</b><small>งาน</small></div><div><b>${state.questions.length}</b><small>บัตร / ข้อสอบ</small></div><div><b>${state.attempts.length}</b><small>ผล Quiz</small></div><div><b>${getResumeExamDraft() ? 1 : 0}</b><small>ร่างข้อสอบ</small></div></div><button class="btn btn-primary" id="exportData">↓ Export ข้อมูลทั้งหมด</button><div class="setting-divider"></div><b>นำเข้าข้อมูลจากไฟล์สำรอง</b><p class="muted small-text">การนำเข้าจะรวมข้อมูลจากไฟล์เข้ากับข้อมูลปัจจุบัน โดยรายการที่มี ID ซ้ำจะใช้ข้อมูลจากไฟล์</p><label class="file-drop">＋ เลือกไฟล์สำรอง JSON<input type="file" id="importFile" accept="application/json,.json" hidden></label></section>
+      <section class="panel"><div class="panel-heading"><div><h3>การจัดเก็บข้อมูล</h3><p>สถานะพื้นที่ทำงานส่วนตัวนี้</p></div><span class="status-pill"><i></i> Local</span></div><div class="info-list"><div><span>ตำแหน่งจัดเก็บ</span><b>อุปกรณ์นี้ + Cloud เมื่อเข้าสู่ระบบ</b></div><div><span>บัญชีผู้ใช้</span><b>ดูบัญชีที่ปุ่ม Cloud Sync</b></div><div><span>Cloud Sync</span><b>ซิงก์รายวิชา งาน ชุดการเรียน ผลสอบ และร่างข้อสอบที่ยังไม่ส่ง</b></div><div><span>PDF-to-Quiz</span><b>อ่าน PDF และตรวจแก้ก่อนนำเข้า</b></div></div><div class="warning-box">ควร Export ข้อมูลเป็นระยะ ข้อมูลที่เก็บในเบราว์เซอร์อาจสูญหายได้เมื่อมีการล้างข้อมูลเว็บไซต์หรือเปลี่ยนอุปกรณ์</div></section>
+      <section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section>
+    </div>`;
   }
 
   // Global navigation and event delegation.
   $$('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
-  $('#mobileMenu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  const mobileMenuButton = $('#mobileMenu');
+  const sidebar = $('#sidebar');
+  mobileMenuButton.setAttribute('aria-controls', 'sidebar');
+  mobileMenuButton.setAttribute('aria-expanded', 'false');
+  mobileMenuButton.addEventListener('click', () => {
+    const isOpen = sidebar.classList.toggle('open');
+    mobileMenuButton.setAttribute('aria-expanded', String(isOpen));
+  });
+  document.addEventListener('click', (event) => {
+    if (!sidebar.classList.contains('open')) return;
+    if (event.target.closest('#sidebar, #mobileMenu')) return;
+    sidebar.classList.remove('open');
+    mobileMenuButton.setAttribute('aria-expanded', 'false');
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !sidebar.classList.contains('open')) return;
+    sidebar.classList.remove('open');
+    mobileMenuButton.setAttribute('aria-expanded', 'false');
+    mobileMenuButton.focus();
+  });
   document.addEventListener('fullscreenchange', refreshFullscreenButtons);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
@@ -3866,6 +3925,17 @@
       toggleExamFullscreen();
       if (activeExamSession) {
         activeExamSession.examMenuOpen = false;
+        render();
+      }
+    } else if (action === 'exam-theme-toggle') {
+      const appearance = window.MedStudyFlowAppearance;
+      const currentTheme = appearance?.getResolvedTheme?.() ||
+        (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+      const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      if (appearance?.setPreference) appearance.setPreference(nextTheme);
+      else document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+      if (activeExamSession) {
+        activeExamSession.examMenuOpen = true;
         render();
       }
     } else if (action === 'quizgen-card-menu') {
@@ -4489,7 +4559,7 @@
     if (form.id === 'mcvCalendarConnectForm') {
       event.preventDefault();
       const feedUrl = String($('#mcvCalendarUrl')?.value || '').trim();
-      if (!window.MedStudyFlowCloud?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+      if (!window.MedStudyFlowCloud?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MT StudyFlow Cloud ก่อน'); return; }
       if (!feedUrl && !myCourseVilleConnectionStatus?.connected) { toast('กรุณากรอก Calendar URL'); return; }
       previewMyCourseVilleFeed(feedUrl);
       return;
@@ -4724,5 +4794,5 @@
     });
   }
   scanDueReminders();
-  dueReminderInterval = window.setInterval(scanDueReminders, 60000);
+  window.setInterval(scanDueReminders, 60000);
 })();

@@ -1,6 +1,6 @@
-# MedStudyFlow — Personal Edition
+# MT StudyFlow — Personal Edition
 
-ชื่อผลิตภัณฑ์นี้เป็นชื่อชั่วคราวของต้นแบบ สามารถปรับเปลี่ยนได้
+ชื่อผลิตภัณฑ์ปัจจุบันคือ **MT StudyFlow** โดยคง internal identifiers ที่มีชื่อ `MedStudyFlow` ไว้เพื่อรองรับ compatibility ของระบบเดิมและไฟล์สำรอง
 
 เว็บแอปจัดการการเรียนสำหรับนักศึกษาเทคนิคการแพทย์ รวม StudyFlow, LabMate และ QuizGen ไว้ในที่เดียว
 
@@ -276,9 +276,10 @@ A real Calendar Feed is connected and has been fetched successfully. The latest 
 
 Latest CI run #133 passed 77 unit tests and 32 browser E2E tests. The scheduled Cron invocation after Edge Function v7 deployment also succeeded (checked 1 connection, succeeded 1) on its five-minute schedule, with two selected events recorded and no sync error. The Vercel Preview contains the current UI. PR #52 has not been merged to develop, and the Production frontend has not been deployed. The remaining acceptance tests are a real source-event update/cancellation and a refresh check on a second physical device. Do not send a private Calendar URL in chat or commit it to the repository. See PRODUCT_PLAN.md for the current status and acceptance criteria.
 
-## Level F — UI/UX Redesign Across the Entire App (Planned)
+## Level F — UI/UX Redesign Across the Entire App (In Progress)
 
-Level F will redesign every MedStudyFlow screen so the app feels modern, layered, calm and easier to scan, with less visual clutter while retaining all existing functions and data.
+Level F implementation is underway on the feature branch feat/level-f-ui-foundation, stacked on the Level E branch. The branch contains first implementation passes for F0–F4: Lavender Twilight Light/Dark tokens, IBM Plex Sans Thai / Inter typography, the approved logo, Settings theme preference, shared app-shell styling, core workspace pages, LabMate, major QuizGen states, the exam dropdown appearance switch, responsive layouts and accessible mobile navigation. The unused FC Vision Rounded font was removed; MathJax retains its specialist fonts. A Settings / Backup startup freeze was traced to an undeclared reminder timer identifier and fixed. E2E coverage includes Settings open/export/import, theme switching and 360px layout/navigation checks. Rendered visual review and the latest CI run still need to pass before Level F can be accepted as complete.
+Level F will redesign every MT StudyFlow screen so the app feels modern, layered, calm and easier to scan, with less visual clutter while retaining all existing functions and data.
 
 ### Coverage
 - App Shell: sidebar, mobile navigation, topbar, footer, page headings, global dialogs, toasts, menus and Cloud/account dialogs.
@@ -299,12 +300,12 @@ Level F will redesign every MedStudyFlow screen so the app feels modern, layered
 - Visual changes must not alter auth, database schema/RLS, Cloud Sync, task/calendar logic, QuizGen scoring or existing user data.
 
 ### Delivery phases
-- F0 — UI audit, screen/component inventory, baseline screenshots and design direction.
-- F1 — Shared design tokens and reusable UI components.
-- F2 — App Shell and core workspace pages: Dashboard, Analytics, Recommendations, Subjects and Study Planner.
-- F3 — LabMate and all QuizGen flows, including exam and review states.
-- F4 — Responsive layouts, interaction states, accessibility and motion polish.
-- F5 — Screenshot review, visual QA, overflow/text checks, Thai/math rendering checks and full Unit/E2E regression.
+- F0 — Source audit and Lavender Twilight design direction implemented; rendered baseline screenshots pending.
+- F1 — Shared Light/Dark tokens, app-shell foundation, typography and Appearance preference implemented; visual acceptance pending.
+- F2 — First visual implementation pass complete for Dashboard, Analytics, Recommendations, Subjects, Study Planner and LabMate; rendered QA pending.
+- F3 — First visual implementation pass complete for QuizGen Library, Flashcards, builders, exam workflow, review/history and Draft Center; workflow review pending.
+- F4 — First responsive/accessibility interaction pass implemented, including mobile drawer behavior and 360px regression checks; acceptance pending.
+- F5 — Still to complete: rendered screenshot review, accessibility audit and fully passing Unit/Browser E2E regression.
 
 ### Acceptance criteria
 - All eight main navigation sections and their related secondary workflows share one design system.
@@ -315,3 +316,8 @@ Level F will redesign every MedStudyFlow screen so the app feels modern, layered
 - Work proceeds in feature branches and Preview batches, beginning with F0/F1; no direct Production changes.
 
 Level F runs in parallel while Level E's real-source-change and second-device acceptance checks are paused. The pause does not stop the existing MyCourseVille polling service. See PRODUCT_PLAN.md for the detailed roadmap.
+
+
+## MT StudyFlow visual identity update
+
+The application uses the Lavender Twilight — Modern Minimal Blue Gray tokens from the approved Master Prompt: neutral Blue Gray surfaces, Lavender Purple primary (#8E44AD), Steel Blue secondary (#6483C8), Teal success accent (#42A99B), and the prescribed dark palette. A persistent Light/Dark topbar toggle and Light/Dark/System preference in Settings are supported. The supplied MT logo appears in the sidebar/PWA icon. Standard UI typography uses IBM Plex Sans Thai and Inter. Existing page logic, IDs, Cloud Sync, calendar import, LabMate calculations, QuizGen and exam flows are retained. MathJax continues to use its specialist math fonts.

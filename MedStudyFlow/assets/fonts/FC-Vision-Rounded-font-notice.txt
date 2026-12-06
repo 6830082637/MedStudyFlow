@@ -1,0 +1,1 @@
+FC Vision Rounded was supplied as an optional reference font in an earlier design discussion. It is NOT loaded or bundled in the current Lavender Twilight UI implementation. The approved Master Prompt specifies IBM Plex Sans Thai and Inter for the application UI.
