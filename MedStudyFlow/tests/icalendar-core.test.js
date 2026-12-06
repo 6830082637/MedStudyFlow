@@ -64,3 +64,36 @@ test('rejects empty, invalid, oversized and empty calendar data', () => {
   assert.throws(() => core.parseICalendar('x'.repeat(core.MAX_FILE_LENGTH + 1)), /2 MB/);
   assert.throws(() => core.parseICalendar(calendar([])), /ไม่พบกิจกรรม/);
 });
+
+
+test('upcoming filter hides old tasks but keeps future and undated events', () => {
+  const events = [
+    { summary: 'old assignment', dueDate: '2025-12-01' },
+    { summary: 'today', dueDate: '2026-12-06' },
+    { summary: 'future', dueDate: '2026-12-20' },
+    { summary: 'undated', dueDate: '' }
+  ];
+  const visible = core.filterEvents(events, 'upcoming', '2026-12-06');
+  assert.deepEqual(visible.map(({ event }) => event.summary), ['today', 'future', 'undated']);
+  assert.deepEqual(visible.map(({ index }) => index), [1, 2, 3]);
+});
+
+test('past filter shows only dated events before today', () => {
+  const events = [
+    { summary: 'old', dueDate: '2026-12-05' },
+    { summary: 'today', dueDate: '2026-12-06' },
+    { summary: 'no due date', dueDate: '' }
+  ];
+  assert.deepEqual(core.filterEvents(events, 'past', '2026-12-06').map(({ event }) => event.summary), ['old']);
+});
+
+test('all filter and text search preserve original indexes', () => {
+  const events = [
+    { summary: 'CBC report', description: 'Hematology assignment', dueDate: '2025-12-01' },
+    { summary: 'Microbiology quiz', description: 'Bacteria', dueDate: '2026-12-10' }
+  ];
+  assert.equal(core.filterEvents(events, 'all', '2026-12-06').length, 2);
+  const filtered = core.filterEvents(events, 'all', '2026-12-06', 'hematology');
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].index, 0);
+});

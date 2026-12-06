@@ -165,6 +165,22 @@
     };
   }
 
+  function filterEvents(events, mode = 'upcoming', today = '', query = '') {
+    const cutoff = String(today || '');
+    const search = String(query || '').trim().toLocaleLowerCase();
+    return (Array.isArray(events) ? events : []).map((event, index) => ({ event, index }))
+      .filter(({ event }) => {
+        const dueDate = String(event?.dueDate || '');
+        if (mode === 'past' && (!dueDate || !cutoff || dueDate >= cutoff)) return false;
+        if (mode === 'upcoming' && dueDate && cutoff && dueDate < cutoff) return false;
+        if (search) {
+          const haystack = [event?.summary, event?.description].join(' ').toLocaleLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
+        return true;
+      });
+  }
+
   function parseICalendar(input) {
     const text = String(input ?? '');
     if (!text.trim()) throw new Error('ไฟล์ปฏิทินไม่มีข้อมูล');
@@ -202,5 +218,5 @@
     return { calendarName, events: [...unique.values()], eventCount: events.length };
   }
 
-  return Object.freeze({ MAX_FILE_LENGTH, MAX_EVENTS, unfoldLines, decodeText, parseDateProperty, parseICalendar, stableTaskId });
+  return Object.freeze({ MAX_FILE_LENGTH, MAX_EVENTS, unfoldLines, decodeText, parseDateProperty, parseICalendar, filterEvents, stableTaskId });
 });

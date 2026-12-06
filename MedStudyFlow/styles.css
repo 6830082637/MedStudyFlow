@@ -2140,3 +2140,16 @@ body.exam-scratchpad-maximized .exam-scratchpad-paper {
   .mcv-import-footer { align-items: stretch; flex-direction: column; }
   .mcv-import-footer .btn { width: 100%; }
 }
+
+
+/* Level E — focused event filtering and bulk import controls */
+.mcv-filter-bar { display: grid; grid-template-columns: minmax(220px, 1.5fr) minmax(190px, .8fr); gap: 12px; margin: 14px 0 10px; }
+.mcv-filter-bar label { display: grid; gap: 5px; color: var(--muted, #64748b); font-size: .84rem; }
+.mcv-filter-bar input, .mcv-filter-bar select { width: 100%; min-width: 0; }
+.mcv-bulk-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.mcv-no-events { padding: 22px 12px; }
+@media (max-width: 680px) {
+  .mcv-filter-bar { grid-template-columns: 1fr; }
+  .mcv-bulk-actions { align-items: stretch; flex-direction: column; gap: 8px; }
+  .mcv-bulk-actions .btn { width: 100%; }
+}
