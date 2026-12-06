@@ -276,7 +276,9 @@ export function toTaskRow(event, calendarName, userId, existing, defaultSubjectI
   const previous = existing?.source_metadata && typeof existing.source_metadata === "object"
     ? existing.source_metadata : {};
   const previousAppliedTitle = previous.appliedTitle || previous.importedTitle || '';
-  const titleWasEdited = Boolean(existing && previousAppliedTitle && existing.title !== previousAppliedTitle);
+  const previousWasAutoTruncated = Boolean(existing && !previous.appliedTitle && previous.importedTitle &&
+    existing.title === fitTaskTitle(previous.importedTitle));
+  const titleWasEdited = Boolean(existing && previousAppliedTitle && existing.title !== previousAppliedTitle && !previousWasAutoTruncated);
   const dueWasEdited = Boolean(existing && Object.prototype.hasOwnProperty.call(previous, "importedDue")
     && String(existing.due || "") !== String(previous.importedDue || ""));
   const importedNotes = Object.prototype.hasOwnProperty.call(previous, "importedNotes")

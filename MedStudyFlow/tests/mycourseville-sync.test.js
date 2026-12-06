@@ -55,7 +55,7 @@ test("decodes Thai calendar text from UTF-8 and legacy Windows-874/TIS-620 bytes
 });
 
 test("fits overlong Thai task titles without losing the source title or breaking later updates", () => {
-  const longTitle = "งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์ ".repeat(2);
+  const longTitle = "งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์ ".repeat(2).trim();
   const event = parseICalendar(calendar([
     "BEGIN:VEVENT", "UID:long-thai-title", "SUMMARY:" + longTitle, "END:VEVENT"
   ])).events[0];
@@ -79,7 +79,7 @@ test("fits overlong Thai task titles without losing the source title or breaking
 });
 
 test("repairs legacy mojibake auto-truncation but preserves an actual user title edit", () => {
-  const correctTitle = "งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์ ".repeat(2);
+  const correctTitle = "งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์ ".repeat(2).trim();
   const corruptedTitle = new TextDecoder("windows-874").decode(new TextEncoder().encode(correctTitle));
   const event = parseICalendar(calendar([
     "BEGIN:VEVENT", "UID:repair-old-title", "SUMMARY:" + correctTitle, "END:VEVENT"
