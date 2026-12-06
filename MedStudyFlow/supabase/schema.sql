@@ -22,7 +22,8 @@ create table if not exists public.tasks (
   due date,
   kind text not null default 'อื่น ๆ',
   notes text not null default '',
-  done boolean not null default false
+  done boolean not null default false,
+  source_metadata jsonb not null default '{}'::jsonb check (jsonb_typeof(source_metadata) = 'object')
 );
 
 create table if not exists public.questions (

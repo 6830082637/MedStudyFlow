@@ -2262,3 +2262,105 @@ test('QuizGen preserves special characters, Unicode, and multiline LaTeX formula
 
   await expect.poll(() => page.evaluate(() => window.__MSF_MATHJAX_CALLS || 0)).toBeGreaterThan(0);
 });
+
+
+test('Study Planner imports selected iCalendar events and preserves user edits on re-import', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="planner"]').click();
+  await expect(page.locator('.mcv-import-panel')).toBeVisible();
+
+  const firstTitle = 'งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุลสำหรับห้องปฏิบัติการเทคนิคการแพทย์';
+  const calendar = (events, name = 'MyCourseVille E2E') => [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MedStudyFlow//MCV E2E//TH',
+    'X-WR-CALNAME:' + name, ...events, 'END:VCALENDAR'
+  ].join('\r\n');
+  const firstFeed = calendar([
+    'BEGIN:VEVENT', 'UID:e2e-thai-assignment', 'SUMMARY:' + firstTitle,
+    'DESCRIPTION:รายละเอียดงานฉบับต้นทาง', 'DTSTART;VALUE=DATE:20271210', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:e2e-cancelled', 'SUMMARY:กิจกรรมที่ถูกยกเลิก',
+    'STATUS:CANCELLED', 'DTSTART;VALUE=DATE:20271211', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:e2e-meeting', 'SUMMARY:ประชุมที่ไม่เลือกนำเข้า',
+    'DTSTART;VALUE=DATE:20271212', 'END:VEVENT'
+  ]);
+
+  const fileInput = page.locator('#myCourseVilleIcsFile');
+  await fileInput.setInputFiles({
+    name: 'mycourseville-first.ics',
+    mimeType: 'text/calendar',
+    buffer: Buffer.from(firstFeed, 'utf8')
+  });
+  await expect(page.locator('.mcv-event-card')).toHaveCount(3);
+
+  const cancelledCard = page.locator('.mcv-event-card').filter({ hasText: 'กิจกรรมที่ถูกยกเลิก' });
+  await expect(cancelledCard.locator('[data-mcv-event-select]')).toBeDisabled();
+  await expect(cancelledCard).toContainText('ยกเลิกในต้นทาง');
+
+  const assignmentCard = page.locator('.mcv-event-card').filter({ hasText: firstTitle });
+  await assignmentCard.locator('[data-mcv-event-select]').check();
+  await page.locator('[data-action="mcv-import-selected"]').click();
+
+  let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}'));
+  expect(saved.tasks).toHaveLength(1);
+  expect(saved.tasks[0].title).toBe(firstTitle);
+  expect(saved.tasks[0].notes).toBe('รายละเอียดงานฉบับต้นทาง');
+  expect(saved.tasks[0].due).toBe('2027-12-10');
+  expect(saved.tasks[0].sourceMetadata.uid).toBe('e2e-thai-assignment');
+  expect(saved.tasks[0].sourceMetadata.importedTitle).toBe(firstTitle);
+  expect(saved.tasks[0].sourceMetadata.source).toBe('mycourseville');
+
+  // Simulate a learner editing the task after import. These values must win over a later feed update.
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}');
+    state.tasks[0].title = 'ชื่อที่ผู้ใช้แก้ไขเอง';
+    state.tasks[0].notes = 'หมายเหตุส่วนตัวของผู้ใช้';
+    state.tasks[0].due = '2027-12-22';
+    state.tasks[0].done = true;
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify(state));
+  });
+  await page.reload();
+  await page.locator('.nav-item[data-page="planner"]').click();
+
+  const revisedTitle = 'งานบูรณาการการออกแบบชุดตรวจทางชีวโมเลกุล (ฉบับแก้ไข)';
+  const secondFeed = calendar([
+    'BEGIN:VEVENT', 'UID:e2e-thai-assignment', 'SUMMARY:' + revisedTitle,
+    'DESCRIPTION:รายละเอียดที่อัปเดตจาก Feed', 'DTSTART;VALUE=DATE:20271215', 'END:VEVENT'
+  ]);
+  await page.locator('#myCourseVilleIcsFile').setInputFiles({
+    name: 'mycourseville-revised.ics',
+    mimeType: 'text/calendar',
+    buffer: Buffer.from(secondFeed, 'utf8')
+  });
+  const revisedCard = page.locator('.mcv-event-card').filter({ hasText: revisedTitle });
+  await expect(revisedCard).toContainText('มีอยู่แล้ว · นำเข้าซ้ำจะอัปเดต');
+  await revisedCard.locator('[data-mcv-event-select]').check();
+  await page.locator('[data-action="mcv-import-selected"]').click();
+
+  saved = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}'));
+  expect(saved.tasks).toHaveLength(1);
+  expect(saved.tasks[0].title).toBe('ชื่อที่ผู้ใช้แก้ไขเอง');
+  expect(saved.tasks[0].notes).toBe('หมายเหตุส่วนตัวของผู้ใช้');
+  expect(saved.tasks[0].due).toBe('2027-12-22');
+  expect(saved.tasks[0].done).toBe(true);
+  expect(saved.tasks[0].sourceMetadata.importedTitle).toBe(revisedTitle);
+  expect(saved.tasks[0].sourceMetadata.appliedTitle).toBe('ชื่อที่ผู้ใช้แก้ไขเอง');
+
+  // A later feed snapshot that omits an existing UID must not delete the task already imported.
+  await page.locator('[data-action="mcv-clear-preview"]').click();
+  const nextAssignment = calendar([
+    'BEGIN:VEVENT', 'UID:e2e-another-assignment', 'SUMMARY:งานใหม่จากปฏิทิน',
+    'DTSTART;VALUE=DATE:20271220', 'END:VEVENT'
+  ]);
+  await page.locator('#myCourseVilleIcsFile').setInputFiles({
+    name: 'mycourseville-next.ics',
+    mimeType: 'text/calendar',
+    buffer: Buffer.from(nextAssignment, 'utf8')
+  });
+  await page.locator('.mcv-event-card').filter({ hasText: 'งานใหม่จากปฏิทิน' })
+    .locator('[data-mcv-event-select]').check();
+  await page.locator('[data-action="mcv-import-selected"]').click();
+  saved = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}'));
+  expect(saved.tasks).toHaveLength(2);
+  expect(saved.tasks.some((task) => task.title === 'ชื่อที่ผู้ใช้แก้ไขเอง')).toBe(true);
+  expect(saved.tasks.some((task) => task.sourceMetadata?.uid === 'e2e-another-assignment')).toBe(true);
+});

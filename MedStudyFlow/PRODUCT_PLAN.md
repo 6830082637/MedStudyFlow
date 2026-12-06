@@ -239,58 +239,100 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 
 **สถานะ:** ปิด Level D อย่างเป็นทางการเมื่อ 2 ธันวาคม 2026 หลังผู้ใช้ยืนยันว่า Final Verification ผ่านครบทุกข้อ
 
-### Level E — MyCourseVille Personal Course Sync (Planned)
+### Level E — MyCourseVille Personal Course Sync (Acceptance Paused)
 
-**เป้าหมาย:** นำงานและกำหนดส่งจากบัญชี myCourseVille ของผู้ใช้เองมาแสดงร่วมกับ Dashboard, Study Planner และ Task Manager โดยไม่ต้องขอ source code, ฐานข้อมูลภายใน หรือสิทธิ์ผู้ดูแลจากผู้พัฒนา myCourseVille
+**เป้าหมาย:** นำงานและกำหนดส่งจากบัญชี MyCourseVille ของผู้ใช้เองมาแสดงร่วมกับ Dashboard และ Study Planner โดยไม่ต้องใช้ OAuth2, รหัสผ่าน MyCourseVille, source code หรือสิทธิ์ผู้ดูแลระบบ
 
-**ขอบเขตความเป็นไปได้**
+**แนวทางและข้อจำกัด**
+- ใช้เฉพาะ Calendar URL / iCalendar Feed ที่ผู้ใช้มีสิทธิ์เปิดจาก Account → My Calendar
+- ผู้ดูแล MyCourseVille ไม่อนุญาต OAuth2 ในขณะนี้ จึงยกเลิกเส้นทาง OAuth2 และไม่พยายามเลียนแบบการล็อกอินหรือ scrape หน้าเว็บ
+- Calendar URL เป็น bearer-like secret ที่ให้สิทธิ์อ่านข้อมูลปฏิทิน ต้องไม่ใส่ใน Git, source code, client storage, task metadata, log หรือ response
+- Near-real-time หมายถึงการตรวจ Feed อัตโนมัติเป็นรอบเวลา ไม่ใช่ Push แบบทันที และความเร็วที่เห็นจริงยังขึ้นกับเวลาที่ MyCourseVille อัปเดต Feed
+- ใช้เฉพาะ HTTPS บนโดเมน MyCourseVille และไม่ติดตาม redirect ไปโดเมนอื่น
 
-- มีคู่มือการใช้งาน myCourseVille ที่เผยแพร่โดยหน่วยงานในจุฬาฯ ระบุเมนู Account → My Calendar และ Calendar URL สำหรับปฏิทินรูปแบบ iCalendar ซึ่งแสดง online meetings และ assignment deadlines ได้ อย่างไรก็ตาม ต้องทดสอบ Calendar URL ของบัญชีผู้ใช้จริงก่อนว่า Assignment มีข้อมูลครบเพียงใด
-- ใช้ข้อมูลจาก Calendar/iCalendar ที่ผู้ใช้มีสิทธิ์เข้าถึงเท่านั้น ไม่เก็บรหัสผ่าน myCourseVille, ไม่เลียนแบบการล็อกอิน, ไม่ scrape หน้าเว็บที่ต้องยืนยันตัวตน และไม่พึ่ง undocumented/private API
-- Calendar URL อาจเป็นลิงก์เฉพาะบุคคลที่ใช้เข้าถึงข้อมูลได้ จึงต้องถือเป็นข้อมูลลับ ไม่ใส่ใน Git, source code, log หรือ URL สาธารณะ
-- การซิงก์อัตโนมัติทุก 15–30 นาที ยังไม่ถือว่ารับประกันได้ จนกว่าจะตรวจสอบว่า Calendar URL ดึงจาก server ได้อย่างเสถียรและแนวทางนั้นได้รับอนุญาต หากติดข้อจำกัด CORS, URL หมดอายุ หรือเงื่อนไขการให้บริการ จะคงทางเลือกนำเข้าไฟล์ iCalendar แบบผู้ใช้สั่งเองแทน
+**สถานะ ณ 6 ธันวาคม 2026 — อัปเดตหลังทดสอบ Feed จริง**
+- PR #52 บน branch feat/level-e-icalendar-import ประกอบด้วยการนำเข้าไฟล์ .ics แบบ local-first และ Auto Sync ผ่าน Calendar URL พร้อม Preview, กรอง/ค้นหา, เลือกรายการ, จับคู่รายวิชา และป้องกันรายการซ้ำด้วย UID
+- Supabase migrations รวมทั้งการให้สิทธิ์ SELECT/INSERT/UPDATE เฉพาะ service_role บน public.tasks ถูก Apply แล้ว; anon ไม่ได้รับสิทธิ์เพิ่มและ RLS ยังคงเปิด
+- Supabase Edge Function mycourseville-calendar-sync เป็น ACTIVE เวอร์ชัน 7; URL ส่วนตัวอยู่ใน Vault เท่านั้น ส่วน Cron mcv-calendar-poll active ทุก 5 นาที
+- ทดสอบ Feed ของบัญชีจริงสำเร็จ: poll ตรวจ 1 connection และ succeeded 1 รายการ โดยมี 2 Event ที่ผู้ใช้เลือก, last_error เป็น null; ข้อมูล Assignment ภาษาไทยถูกเก็บครบและชื่อที่ใช้ใน Task ตรงกับชื่อเต็มใน metadata
+- Feed จริงปัจจุบันส่ง Last-Modified แต่ไม่มี ETag; การส่ง If-None-Match / If-Modified-Since และ HTTP 304 ถูกทดสอบแยกด้วย mock HTTP regression tests
+- Browser E2E สำหรับการนำเข้าไฟล์ .ics ผ่าน: เลือกเฉพาะรายการ, ปิดการเลือก Event ที่ถูกยกเลิก, ป้องกันรายการซ้ำ, รักษาชื่อ/กำหนดส่ง/หมายเหตุ/สถานะที่ผู้ใช้แก้เอง และไม่ลบ Task เมื่อ Snapshot ถัดไปไม่มี UID เดิม
+- CI ล่าสุด run #133 ผ่าน 77/77 Unit tests และ 32/32 Browser E2E tests
+- Cron invocation ตามตารางจริงหลัง Deploy Edge Function v7 สำเร็จเมื่อ 6 ธันวาคม 2026 เวลา 11:55 UTC: checked 1, succeeded 1 และ last_success_at ตรงกับรอบดังกล่าว
+- Vercel Preview ของ commit ล่าสุด READY; PR #52 ยังเปิดและ target develop, ยังไม่ได้ merge หรือ deploy Frontend Production
 
-**ลำดับการพัฒนา (เริ่มหลัง Level D Definition of Done ผ่านทั้งหมดเท่านั้น)**
+**ลำดับการพัฒนา**
+1. **E0 — ยืนยัน Calendar Feed (เสร็จ):** ตรวจ Feed จริงและยืนยันว่ามี Assignment, รายละเอียด, UID และกำหนดส่งที่ใช้สร้าง Task ได้
+2. **E1 — iCalendar Import MVP (เสร็จ):** นำเข้า .ics พร้อม Preview, ค้นหา/กรอง, เลือกกิจกรรม, จับคู่วิชา, UID duplicate protection และ non-destructive re-import
+3. **E2 — Near-real-time Calendar Sync (ติดตั้งและทดสอบ Feed จริงแล้ว):** URL ใน Vault, polling ทุก 5 นาที, Last-Modified/ETag conditional request, selected event updates และ Cloud Sync path
+4. **E3 — Reliability & Privacy (automated coverage ผ่าน):** ทดสอบ charset, malformed/oversized feed, URL/redirect restriction, HTTP 304, cancellation, preservation of user edits, duplicate prevention, missing UID/non-deletion และ privacy error handling
+5. **E4 — ยืนยันการใช้งานจริง (พักชั่วคราว):** ทดสอบว่า Event ที่แก้ไข/ยกเลิกจาก MyCourseVille ถูกสะท้อนใน Task ภายในรอบถัดไป และตรวจการแสดงผล/refresh ข้ามอุปกรณ์จริงอย่างน้อย 2 เครื่อง โดยรอช่วงที่มีการเปลี่ยนแปลงในปฏิทินจริง
 
-1. **E0 — ตรวจสอบ Calendar Feed กับบัญชีจริง**
-   - ผู้ใช้เปิด Account → My Calendar ใน myCourseVille และตรวจสอบ Calendar URL ของตนเอง
-   - ทดลองเปิด/สมัคร feed ในแอปปฏิทินที่รองรับ iCalendar และตรวจว่ามีชื่อวิชา ชื่องาน รายละเอียด และวัน/เวลาครบกำหนดจริง
-   - ตรวจรูปแบบ event, timezone, UID และข้อมูลอัปเดต โดยไม่ส่ง Calendar URL ส่วนตัวมาในแชตหรือ commit ลง repository
-   - หากไม่มีรายการ Assignment หรือวันครบกำหนดไม่ครบ ให้หยุดการเชื่อมต่ออัตโนมัติและใช้การเพิ่ม/นำเข้าข้อมูลที่ผู้ใช้ตรวจสอบเอง
+**สถานะการพักตรวจสอบ (6 ธันวาคม 2026)**
+- พักเฉพาะการตรวจการเปลี่ยนแปลง Event จากต้นทางและการยืนยันข้ามอุปกรณ์ เนื่องจากเป็นช่วงปิดเทอมและอาจไม่มี Event เปลี่ยนแปลงให้ทดสอบ
+- ไม่ได้ปิดการเชื่อมต่อหรือหยุดระบบ Auto Sync; Edge Function v7 และ Cron ทุก 5 นาทีคงทำงานต่อไปตามเดิม
+- การตรวจ E4 จะกลับมาดำเนินการเมื่อมี Event จริงเปลี่ยนแปลงหรือเมื่อผู้ใช้พร้อมทดสอบข้ามอุปกรณ์
 
-2. **E1 — iCalendar Import (MVP ที่พึ่งพาระบบภายนอกน้อยที่สุด)**
-   - รองรับนำเข้าไฟล์ .ics หรือเนื้อหา iCalendar ที่ผู้ใช้ได้มาจากบัญชีตนเอง
-   - แสดงตัวอย่างก่อนบันทึก: ชื่อรายวิชา ชื่องาน รายละเอียด วัน/เวลาที่เกี่ยวข้อง และแหล่งที่มา
-   - ให้ผู้ใช้ยืนยันการจับคู่ชื่อวิชาจาก myCourseVille กับรายวิชาใน MedStudyFlow; ห้ามเดาชื่อวิชาอัตโนมัติเมื่อจับคู่ไม่ชัดเจน
-   - รองรับ timezone, all-day event และข้อมูลที่ไม่มีวันครบกำหนดอย่างปลอดภัย โดยไม่แปลงเวลาหรือกำหนดส่งแบบคาดเดา
-
-3. **E2 — Assignment-to-Task Mapping & Duplicate Protection**
-   - เก็บรหัส UID และ source metadata เพื่อป้องกันการนำเข้างานเดิมซ้ำ
-   - แยกงานที่นำเข้าจาก myCourseVille ออกจากงานที่ผู้ใช้สร้างเอง พร้อมแสดงต้นทางและลิงก์ต้นฉบับเมื่อมี
-   - อัปเดตชื่อ/รายละเอียด/วันครบกำหนดจากรายการต้นทางได้ โดยไม่เขียนทับสถานะเสร็จแล้วหรือหมายเหตุส่วนตัวโดยไม่แจ้งผู้ใช้
-   - หากรายการหายไปจาก feed ให้ทำเครื่องหมายตรวจสอบ/ไม่พบ แทนการลบ Task หรือประวัติของผู้ใช้อัตโนมัติ
-
-4. **E3 — Dashboard, Planner & Reminder Integration**
-   - แสดงงานที่นำเข้าบน Dashboard และ Task Manager พร้อมตัวกรองงานจาก myCourseVille
-   - ส่งงานที่ยังไม่เสร็จและมีวันครบกำหนดเข้าสู่ Intelligent Study Planner โดยคงวันครบกำหนดต้นฉบับ
-   - ใช้ระบบแจ้งเตือนของ MedStudyFlow ที่มีอยู่สำหรับงานใหม่และกำหนดส่ง โดยแยกการแจ้งเตือนในแอปออกจาก push notification ที่ทำงานแม้ปิดแอป
-
-5. **E4 — Optional Calendar URL Auto Sync (Conditional)**
-   - เริ่มทำเฉพาะเมื่อ E0 ยืนยันว่า feed ใช้งานได้ต่อเนื่องและเงื่อนไขการใช้งานอนุญาต
-   - ใช้ backend ที่ยืนยันตัวตนกับ MedStudyFlow และจัดเก็บ Calendar URL อย่างปลอดภัย ไม่เปิดเผย token ใน browser logs หรือ response
-   - ตั้งค่าเริ่มต้นตรวจสอบทุก 30 นาที พร้อมรองรับ ETag/Last-Modified, retry/backoff, rate limiting และสถานะการซิงก์ล่าสุด
-   - หากไม่สามารถปกป้อง Calendar URL หรือ feed ไม่รองรับการดึงข้อมูลอย่างปลอดภัย ให้ตัด E4 ออกได้โดยไม่กระทบ E1–E3
+**การป้องกันกิจกรรมที่ไม่ใช่งาน**
+- การเชื่อมต่อครั้งแรกจะแสดงรายการใน Calendar ให้ผู้ใช้เลือกเองว่าจะนำรายการใดเข้า Study Planner เพื่อไม่ให้นัดประชุมถูกเพิ่มเป็นงานโดยไม่ตั้งใจ
+- รายการที่เลือกไว้จะได้รับการอัปเดตอัตโนมัติทุก 5 นาที; รายการใหม่จะต้อง Preview และเลือกก่อน เว้นแต่ผู้ใช้จะเปิด “เพิ่มกิจกรรมใหม่ในอนาคตอัตโนมัติ” ซึ่งจะนำเข้า event ที่มีกำหนดวันตั้งแต่วันนี้ รวมถึงกิจกรรม/ประชุมที่มีวันด้วย
+- การยกเลิกการเลือกหรือรายการหายไปจาก Feed จะไม่ลบ Task ที่มีอยู่เดิม; ระบบเพียงหยุดอัปเดตรายการนั้น
 
 **เกณฑ์ปิดงาน Level E**
+- เชื่อมต่อ Calendar URL ได้โดยไม่ใช้ OAuth2/รหัสผ่าน และอัปเดตข้อมูลแบบ Near-real-time ตามรอบ 5 นาที
+- Calendar URL ไม่ปรากฏใน client storage, task metadata, Git, logs หรือ response
+- งานไม่ซ้ำ ไม่ลบข้อมูลผู้ใช้โดยอัตโนมัติ และทำงานข้ามอุปกรณ์
+- แสดงเวลาซิงก์ล่าสุดและข้อผิดพลาดอย่างโปร่งใส โดยไม่อ้างว่าเป็นการอัปเดตทันที
+### Level F — UI/UX Redesign Across the Entire App (Planned)
 
-- นำเข้า Assignment จากข้อมูล iCalendar ของบัญชีผู้ใช้ได้จริง และตรวจสอบรายการก่อนบันทึกได้
-- ไม่สร้างงานซ้ำเมื่อ import feed เดิมซ้ำ และการอัปเดตไม่ทำให้สถานะ/หมายเหตุของผู้ใช้สูญหาย
-- งานจากแหล่งภายนอกแสดงต้นทางชัดเจนและถูกนำไปใช้ใน Dashboard/Planner ได้
-- ไม่มีการเก็บรหัสผ่าน myCourseVille หรือเปิดเผย Calendar URL/secret ใน client bundle, repository หรือ logs
-- ทดสอบ timezone, all-day events, รายการแก้ไข/ยกเลิก, feed ว่าง/ผิดรูปแบบ และกรณี network failure
-- E4 เป็นงานเสริมแบบมีเงื่อนไข; Level E ยังถือว่ามี MVP ที่ใช้งานได้เมื่อ E1–E3 สำเร็จ แม้ต้องตัด auto polling ออก
+**เป้าหมาย:** ปรับหน้าตา MedStudyFlow ทุกหน้าให้ทันสมัย มีมิติ สบายตา อ่านง่าย และลดความรู้สึกว่าหน้าจอมีตัวอักษรหรือองค์ประกอบหนาแน่นเกินไป โดยคงความสามารถเดิม ข้อมูลเดิม และเส้นทางการใช้งานที่ผู้ใช้คุ้นเคย
 
-**เงื่อนไขเริ่มต้น:** Level E จะเริ่มได้ต่อเมื่อ Level D ผ่าน Unit Tests, Browser E2E, Cloud Sync/Recovery, การทดสอบข้ามอุปกรณ์จริง และเกณฑ์ความปลอดภัย/การกู้คืนข้อมูลครบทั้งหมดแล้วเท่านั้น
+**ขอบเขตหน้าจอ**
+- **App Shell:** Sidebar, mobile navigation, topbar, footer, page heading, global dialogs, toast, menus และ Cloud Sync / account dialogs
+- **Dashboard:** ภาพรวมการเรียน, สถิติ, งานใกล้ครบกำหนด และทางลัด
+- **Learning Analytics:** ตัวกรอง, summary metrics, charts, comparison, topic mastery และ exam analytics
+- **Study Recommendations:** คำแนะนำ, เหตุผล, priority, card actions และ empty states
+- **Subjects:** รายการวิชา, ฟอร์มเพิ่ม/แก้ไข, รายละเอียดและสถานะเมื่อไม่มีข้อมูล
+- **Study Planner:** list/calendar view, task form, task cards, reminders, Intelligent Study Planner และ MyCourseVille connection/import/preview panels
+- **LabMate:** calculator categories, input forms, result panels, equations, unit labels และ calculation history/validation states
+- **QuizGen ทุกสถานะ:** Library, search/filter, flashcards, flashcard review, spaced repetition, exam-set builder, exam preview, exam session, question navigator, bookmarks, annotations, scratchpad, exam result, answer review, exam history, draft center และ legacy views ที่ยังต้องเก็บเพื่อรองรับข้อมูลเดิม
+- **Settings:** account, cloud status/sync, backup/export/import, preferences และ destructive-action confirmations
+- **ทุกหน้ารอง:** loading, error, empty, success, disabled, confirmation, dropdown, popup, tooltip และ responsive layout
+
+**หลักการออกแบบ**
+1. **Visual hierarchy:** ให้ชื่อหน้า งานหลัก และปุ่มสำคัญเด่นก่อน รายละเอียดประกอบเป็นรอง ลดการแสดงข้อมูลซ้ำ และจัดกลุ่มข้อมูลที่เกี่ยวข้องให้ชัดเจน
+2. **Calm modern surfaces:** ใช้พื้นหลังและ surface หลายระดับอย่างพอดี เพิ่มมิติด้วย border, soft shadow, radius และ gradient แบบจำกัดจุด ไม่ใช้เงาหนักหรือสีสดทุกองค์ประกอบ
+3. **Comfortable typography:** กำหนด scale ของหัวข้อ/เนื้อหา/metadata ให้เป็นระบบ อ่านภาษาไทยได้สบายตา ใช้ line-height และความกว้างบรรทัดที่เหมาะสม
+4. **Less clutter, not less capability:** ใช้ progressive disclosure, collapsible details, tabs หรือ summary rows กับรายละเอียดที่ไม่จำเป็นต้องเห็นตลอดเวลา แต่ห้ามตัดข้อมูลสำคัญหรือซ่อน action ที่ผู้ใช้ต้องใช้เป็นประจำ
+5. **Consistent components:** ปุ่ม, input, select, checkbox, tabs, cards, badges, status, charts, dialogs และ empty states ต้องใช้ภาษาการออกแบบเดียวกันทั้งระบบ
+6. **Responsive by design:** ออกแบบ Desktop, Tablet และ Mobile ให้เหมาะกับพื้นที่จริง ไม่ใช่เพียงย่อหน้าจอ Desktop ลงมา
+7. **Accessible interaction:** มี focus state ที่เห็นได้, keyboard navigation, contrast ที่อ่านได้, touch target ที่เหมาะสม และเคารพ prefers-reduced-motion
+8. **Preserve product behavior:** ไม่เปลี่ยน logic, database schema, Supabase RLS, Cloud Sync, QuizGen scoring, exam behavior หรือข้อมูลผู้ใช้เพียงเพราะการปรับ UI
+
+**ลำดับการพัฒนา**
+
+- **F0 — UI Audit & Design Direction:** สำรวจหน้าหลัก/หน้ารอง, เก็บ baseline screenshots ที่ขนาดจอหลัก, ทำ inventory ของ component ที่ซ้ำกัน, ระบุหน้าที่รกหรือมี visual hierarchy ไม่ชัด และกำหนด moodboard/design direction ก่อนเริ่มแก้ UI
+- **F1 — Foundation Design System:** สร้าง design tokens สำหรับสี, surface, typography, spacing, radius, shadow, border, focus และ motion; ปรับ shared components ให้เป็นมาตรฐานเดียวกัน โดยรักษา CSS class/API hooks ที่ E2E tests และ app logic ใช้อยู่
+- **F2 — Core Workspace Redesign:** ปรับ App Shell, Dashboard, Analytics, Recommendations, Subjects และ Study Planner ทั้ง list/calendar/notifications/MyCourseVille
+- **F3 — Lab & QuizGen Redesign:** ปรับ LabMate และทุก workflow ของ QuizGen รวมถึง Flashcards, exam builder/session/result/review, history, spaced repetition, draft center, bookmarks, annotations และ scratchpad
+- **F4 — Responsive & Interaction Polish:** เก็บรายละเอียด Desktop/Tablet/Mobile, navigation, dialogs, dropdowns, focus, hover/pressed/disabled/loading states, motion และ reduced-motion behavior
+- **F5 — Visual QA & Regression:** ตรวจ screenshots เทียบก่อน/หลังทุกหน้า, ตรวจ overflow และ text clipping, ทดสอบภาษาไทย/สัญลักษณ์/สูตร, accessibility checks และรัน Unit + Browser E2E ทั้งชุด พร้อมตรวจว่า Cloud Sync และข้อมูลเดิมไม่เปลี่ยน
+
+**เกณฑ์ตรวจรับ Level F**
+- หน้าหลักทั้ง 8 ส่วนและ workflow/หน้ารองที่เกี่ยวข้องใช้ Design System เดียวกัน
+- เนื้อหาสำคัญไม่ถูกตัดทิ้ง แต่ข้อมูลรองถูกจัดลำดับหรือพับเก็บอย่างเหมาะสม ทำให้หน้าไม่แน่นเกินไป
+- ทุกหน้าทำงานได้ที่ความกว้างมือถือ 360 px ขึ้นไป, Tablet และ Desktop โดยไม่มี horizontal overflow หรือ control ซ้อนทับ
+- ตัวอักษรภาษาไทย อ่านง่าย ไม่มี clipping, overlap หรือความต่างของขนาด/น้ำหนักที่ไม่สม่ำเสมอ
+- ปุ่มและ input มีสถานะ hover/focus/active/disabled ชัดเจน และใช้งานด้วย keyboard ได้
+- Animation ไม่รบกวนการอ่าน และเคารพ prefers-reduced-motion
+- Unit tests และ Browser E2E ผ่าน; เส้นทาง Login, Cloud Sync, Calendar import, QuizGen, exam scoring/history และ backup ยังทำงานเหมือนเดิม
+- ไม่มีการ migration schema หรือเปลี่ยนข้อมูล Cloud เพียงเพื่อปรับหน้าตา
+
+**ขอบเขตการปล่อยงาน**
+- แยกงาน UI Redesign เป็น feature branch และ Preview batches; เริ่มจาก F0/F1 ก่อน ไม่เปลี่ยน Production โดยตรง
+- ใช้ screenshot review และผู้ใช้ยืนยันภาพรวม Design Direction ก่อนขยายรูปแบบไปยังทุกหน้า
+- ทยอยปรับเป็นกลุ่มหน้าและตรวจ regression ทุก batch เพื่อไม่ให้การเปลี่ยน CSS ครั้งใหญ่ทำให้หน้ารองหรือ Exam UI เสีย
+- Level F เป็นงานพัฒนาคู่ขนานระหว่างรอ E4; การพัก E4 ไม่ได้หมายถึงปิดหรือหยุดระบบ MyCourseVille
 
 ## 9. Acceptance checklist for the first prototype
 

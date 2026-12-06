@@ -9,6 +9,8 @@
   if (!StudyPlanner) throw new Error('Intelligent Study Planner module is not loaded.');
   const QuizGenText = window.MedStudyFlowQuizGenText;
   if (!QuizGenText) throw new Error('QuizGen text parser module is not loaded.');
+  const ICalendar = window.MedStudyFlowICalendar;
+  if (!ICalendar) throw new Error('iCalendar import module is not loaded.');
   const PLAN_TASK_KIND = StudyPlanner.PLAN_TASK_KIND;
   const STUDY_PLANNER_SETTINGS_KEY = 'medstudyflow-study-planner-settings-v1';
   const STORAGE_KEY = 'medstudyflow-personal-v1';
@@ -59,6 +61,14 @@
   let pdfDraftQuestions = [];
   let pdfPromptText = '';
   let pdfExtracting = false;
+  let myCourseVilleImport = null;
+  let myCourseVilleFilter = 'upcoming';
+  let myCourseVilleSearch = '';
+  let myCourseVilleConnectionStatus = null;
+  let myCourseVilleConnectionLoading = false;
+  let myCourseVilleConnectionError = '';
+  let myCourseVilleConnectionPreview = null;
+  let myCourseVillePendingFeedUrl = '';
 
 
   function loadState() {
@@ -457,6 +467,7 @@
       catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
     }
     container.innerHTML = (pages[currentPage] || renderDashboard)();
+    if (currentPage === 'planner') queueMyCourseVilleStatusRefresh();
     typesetQuizGenMath(container);
     const legacyDetails = container.querySelector('.legacy-quiz-details');
     if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
@@ -1047,13 +1058,409 @@
           '" data-action="toggle-task" data-id="' + escapeHTML(task.id) + '">' + (task.done ? '✓' : '') +
           '</button><div class="planner-task-content"><b>' + escapeHTML(task.title) + '</b><div class="task-meta"><span>' +
           escapeHTML(subjectName(task.subjectId)) + '</span><span>·</span><span>' + escapeHTML(task.kind || 'งาน') +
-          '</span></div>' + (task.notes ? '<p>' + escapeHTML(task.notes) + '</p>' : '') +
+          '</span>' + (task.sourceMetadata?.source === 'mycourseville' ? '<span class="mcv-source-badge">MyCourseVille</span>' : '') + '</div>' + (task.notes ? '<p>' + escapeHTML(task.notes) + '</p>' : '') +
           '<small class="' + (!task.done && task.due && task.due < todayISO() ? 'overdue' : '') + '">กำหนด: ' + formatDate(task.due) +
           '</small></div><button class="icon-button danger-hover" data-action="delete-task" data-id="' + escapeHTML(task.id) + '" title="ลบงาน">×</button></article>'
         ).join('') + '</div>' : '<div class="inline-empty">ไม่พบรายการในหมวดนี้ เพิ่มงานจากแบบฟอร์มด้านซ้ายได้เลย</div>') + '</section></div>';
     return '<div class="page-heading"><div><div class="eyebrow">PLAN & TRACK</div><h1>Study Planner</h1><p class="muted">วางแผนงาน วันสอบ และสิ่งที่ต้องอ่าน พร้อมติดตามสถานะได้ในที่เดียว</p></div><div class="heading-stat"><strong>' +
       state.tasks.filter((task) => task.done).length + '/' + state.tasks.length + '</strong><span>งานที่เสร็จแล้ว</span></div></div>' +
-      renderIntelligentStudyPlanner() + '<div class="planner-toolbar">' + viewSwitch + reminderBanner + '</div>' + plannerContent;
+      renderIntelligentStudyPlanner() + '<div class="planner-toolbar">' + viewSwitch + reminderBanner + '</div>' + renderMyCourseVilleImportPanel() + plannerContent;
+  }
+
+
+  function myCourseVilleSubjectOptions(selectedId) {
+    return '<option value="">ไม่ผูกกับวิชา</option>' + state.subjects.map((subject) =>
+      '<option value="' + escapeHTML(subject.id) + '"' + (String(subject.id) === String(selectedId || '') ? ' selected' : '') + '>' +
+      escapeHTML((subject.code ? subject.code + ' · ' : '') + subject.name) + '</option>'
+    ).join('');
+  }
+
+  function findMyCourseVilleTask(event, calendarName) {
+    return state.tasks.find((task) =>
+      task.sourceMetadata?.source === 'mycourseville' &&
+      String(task.sourceMetadata.uidKey || '') === String(event.uidKey) &&
+      String(task.sourceMetadata.calendarName || '') === String(calendarName || '')
+    ) || state.tasks.find((task) => task.id === ICalendar.stableTaskId(calendarName, event.uidKey));
+  }
+
+  function formatMyCourseVilleEventDate(event) {
+    if (!event.dueDate) return 'ไม่ระบุวันครบกำหนด';
+    if (event.allDay) return formatDate(event.dueDate) + ' · ทั้งวัน';
+    if (event.dueAt) {
+      const time = new Date(event.dueAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+      return formatDate(event.dueDate) + ' · ' + time + (event.timeZone ? ' (' + event.timeZone + ')' : '');
+    }
+    return formatDate(event.dueDate);
+  }
+
+  function getVisibleMyCourseVilleEvents() {
+    if (!myCourseVilleImport) return [];
+    return ICalendar.filterEvents(myCourseVilleImport.events, myCourseVilleFilter, todayISO(), myCourseVilleSearch);
+  }
+
+  function renderMyCourseVilleEventCards() {
+    if (!myCourseVilleImport) return '';
+    const visible = getVisibleMyCourseVilleEvents();
+    if (!visible.length) {
+      return '<div class="inline-empty mcv-no-events">ไม่พบรายการในตัวกรองนี้ ลองเปลี่ยนช่วงเวลาหรือคำค้นหา</div>';
+    }
+    return visible.map(({ event: item, index }) => {
+      const selected = myCourseVilleImport.selectedKeys.has(item.uidKey);
+      const imported = Boolean(findMyCourseVilleTask(item, myCourseVilleImport.calendarName));
+      const hasSubject = Object.prototype.hasOwnProperty.call(myCourseVilleImport.subjectByKey, item.uidKey);
+      const subjectValue = hasSubject ? myCourseVilleImport.subjectByKey[item.uidKey] : '';
+      const isCancelled = item.status === 'CANCELLED';
+      const statusLabel = isCancelled
+        ? '<span class="mcv-cancelled-label">ยกเลิกในต้นทาง · เลือกนำเข้าไม่ได้</span>'
+        : imported ? '<span class="mcv-imported-label">มีอยู่แล้ว · นำเข้าซ้ำจะอัปเดต</span>' : '';
+      const description = item.description
+        ? '<p class="mcv-event-description">' + escapeHTML(item.description.slice(0, 240)) + (item.description.length > 240 ? '…' : '') + '</p>' : '';
+      return '<article class="mcv-event-card">' +
+        '<label class="mcv-event-check"><input type="checkbox" data-mcv-event-select="' + index + '"' + (selected ? ' checked' : '') + (isCancelled ? ' disabled' : '') + '><span class="sr-only">เลือกกิจกรรมนี้</span></label>' +
+        '<div class="mcv-event-copy"><div class="mcv-event-title"><b>' + escapeHTML(item.summary) + '</b>' + statusLabel + '</div>' +
+        '<small>' + escapeHTML(formatMyCourseVilleEventDate(item)) + '</small>' + description + '</div>' +
+        '<label class="mcv-event-subject">รายวิชา<select data-mcv-event-subject="' + index + '"' + (isCancelled ? ' disabled' : '') + '>' + myCourseVilleSubjectOptions(subjectValue) + '</select></label>' +
+        '</article>';
+    }).join('');
+  }
+
+  function queueMyCourseVilleStatusRefresh() {
+    const api = window.MedStudyFlowCloud;
+    if (myCourseVilleConnectionStatus !== null || myCourseVilleConnectionLoading || !api?.isSignedIn?.()) return;
+    myCourseVilleConnectionLoading = true;
+    myCourseVilleConnectionError = '';
+    api.invokeMyCourseVille('status').then((result) => {
+      myCourseVilleConnectionStatus = result.connection || { connected: false };
+    }).catch((error) => {
+      myCourseVilleConnectionError = String(error?.message || 'ตรวจสอบสถานะปฏิทินไม่สำเร็จ');
+      myCourseVilleConnectionStatus = { connected: false };
+    }).finally(() => {
+      myCourseVilleConnectionLoading = false;
+      if (currentPage === 'planner') render();
+    });
+  }
+
+  async function previewMyCourseVilleFeed(feedUrl = '') {
+    const api = window.MedStudyFlowCloud;
+    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+    myCourseVilleConnectionPreview = null;
+    myCourseVillePendingFeedUrl = '';
+    try {
+      myCourseVilleConnectionError = '';
+      const result = await api.invokeMyCourseVille('preview', feedUrl ? { feedUrl } : {});
+      myCourseVilleConnectionPreview = {
+        calendarName: result.calendarName || 'MyCourseVille',
+        events: Array.isArray(result.events) ? result.events : [],
+        selectedKeys: new Set(Array.isArray(result.selectedEventKeys) ? result.selectedEventKeys : []),
+        autoIncludeNewEvents: Boolean(result.autoIncludeNewEvents),
+        totalCount: Number(result.eventCount || 0)
+      };
+      if (feedUrl) myCourseVillePendingFeedUrl = feedUrl;
+      myCourseVilleFilter = 'upcoming';
+      myCourseVilleSearch = '';
+      render();
+      toast('ปฏิทินพร้อมตรวจสอบแล้ว · เลือกเฉพาะรายการที่ต้องการซิงก์');
+    } catch (error) {
+      myCourseVillePendingFeedUrl = '';
+      myCourseVilleConnectionError = String(error?.message || 'อ่าน Calendar Feed ไม่สำเร็จ');
+      render();
+      toast('อ่าน Calendar Feed ไม่สำเร็จ: ' + myCourseVilleConnectionError);
+    }
+  }
+
+  async function runMyCourseVilleConnectionAction(action, payload = {}) {
+    const api = window.MedStudyFlowCloud;
+    if (!api?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+    try {
+      const result = await api.invokeMyCourseVille(action, payload);
+      myCourseVilleConnectionStatus = result.connection || myCourseVilleConnectionStatus;
+      myCourseVilleConnectionError = '';
+      if (action === 'connect' || action === 'set-selection' || action === 'sync') {
+        await api.syncNow(true);
+      }
+      if (action === 'connect' || action === 'set-selection' || action === 'disconnect') {
+        myCourseVilleConnectionPreview = null;
+        myCourseVillePendingFeedUrl = '';
+      }
+      render();
+      if (action === 'disconnect') toast('ยกเลิกการเชื่อมต่อแล้ว · งานที่นำเข้าไว้เดิมยังคงอยู่');
+      else if (action === 'set-selection') toast('บันทึกรายการที่จะซิงก์แล้ว · งานเดิมที่ยกเลิกการเลือกจะไม่ถูกลบ');
+      else if (action === 'status') toast(myCourseVilleConnectionStatus?.connected ? 'ตรวจสอบการเชื่อมต่อแล้ว' : 'ยังไม่มีการเชื่อมต่อปฏิทิน');
+      else {
+        const sync = result.sync || {};
+        toast(sync.notModified ? 'ปฏิทินยังไม่มีการเปลี่ยนแปลง' :
+          'ซิงก์ปฏิทินแล้ว · ตรวจสอบ ' + (sync.selectedEvents || 0) + ' รายการที่เลือก');
+      }
+    } catch (error) {
+      myCourseVilleConnectionError = String(error?.message || 'เชื่อมต่อปฏิทินไม่สำเร็จ');
+      render();
+      toast('ดำเนินการไม่สำเร็จ: ' + myCourseVilleConnectionError);
+    }
+  }
+
+  function saveMyCourseVilleAutoSelection() {
+    const preview = myCourseVilleConnectionPreview;
+    if (!preview || !preview.selectedKeys.size) {
+      toast('กรุณาเลือก Assignment หรือรายการที่ต้องการเพิ่มใน Study Planner อย่างน้อย 1 รายการ');
+      return;
+    }
+    const payload = {
+      selectedEventKeys: [...preview.selectedKeys],
+      autoIncludeNewEvents: Boolean(preview.autoIncludeNewEvents),
+      defaultSubjectId: $('#mcvDefaultSubject')?.value || ''
+    };
+    if (myCourseVillePendingFeedUrl) {
+      runMyCourseVilleConnectionAction('connect', { feedUrl: myCourseVillePendingFeedUrl, ...payload });
+    } else {
+      runMyCourseVilleConnectionAction('set-selection', payload);
+    }
+  }
+
+  function renderMyCourseVilleAutoEventCards() {
+    const preview = myCourseVilleConnectionPreview;
+    if (!preview) return '';
+    const visible = ICalendar.filterEvents(preview.events, myCourseVilleFilter, todayISO(), myCourseVilleSearch);
+    if (!visible.length) return '<div class="inline-empty">ไม่พบรายการในตัวกรองนี้</div>';
+    return visible.map(({ event: item, index }) => {
+      const cancelled = item.status === 'CANCELLED';
+      const checked = preview.selectedKeys.has(item.uidKey);
+      const description = item.description
+        ? '<small class="mcv-auto-event-description">' + escapeHTML(item.description.slice(0, 180)) + (item.description.length > 180 ? '…' : '') + '</small>' : '';
+      return '<label class="mcv-auto-event' + (cancelled ? ' is-cancelled' : '') + '">' +
+        '<input type="checkbox" data-mcv-auto-event="' + index + '"' + (checked ? ' checked' : '') + (cancelled ? ' disabled' : '') + '>' +
+        '<span><b>' + escapeHTML(item.summary) + '</b><small>' + escapeHTML(formatMyCourseVilleEventDate(item)) +
+        (cancelled ? ' · ยกเลิกในต้นทาง' : '') + '</small>' + description + '</span></label>';
+    }).join('');
+  }
+
+  function refreshMyCourseVilleAutoEventPreview() {
+    const list = $('#mcvAutoEventList');
+    if (list) list.innerHTML = renderMyCourseVilleAutoEventCards();
+    const count = myCourseVilleConnectionPreview?.selectedKeys.size || 0;
+    const label = $('#mcvAutoSelectedCount');
+    if (label) label.textContent = 'เลือก ' + count + ' / ' + (myCourseVilleConnectionPreview?.events.length || 0) + ' รายการ';
+    const save = $('[data-action="mcv-calendar-save-selection"]');
+    if (save) save.disabled = count === 0;
+  }
+
+  function renderMyCourseVilleAutoSyncPanel() {
+    const status = myCourseVilleConnectionStatus || {};
+    const api = window.MedStudyFlowCloud;
+    const signedIn = Boolean(api?.isSignedIn?.());
+    const connected = signedIn && Boolean(status.connected);
+    const preview = myCourseVilleConnectionPreview;
+    const subjectOptions = '<option value="">ไม่กำหนดวิชาเริ่มต้น</option>' + state.subjects.map((subject) =>
+      '<option value="' + escapeHTML(subject.id) + '"' +
+      (String(subject.id) === String(status.defaultSubjectId || '') ? ' selected' : '') + '>' +
+      escapeHTML((subject.code ? subject.code + ' · ' : '') + subject.name) + '</option>'
+    ).join('');
+    const stateLabel = myCourseVilleConnectionLoading ? 'กำลังตรวจสอบสถานะ...' :
+      !signedIn ? 'กรุณาเข้าสู่ระบบ MedStudyFlow Cloud เพื่อใช้งานการซิงก์อัตโนมัติ' :
+      connected ? 'เชื่อมต่อแล้ว · ซิงก์ล่าสุด ' + (status.lastSyncedAt ? new Date(status.lastSyncedAt).toLocaleString('th-TH') : 'ยังไม่มีประวัติ') :
+      'ยังไม่ได้เชื่อมต่อ Calendar URL';
+    const error = myCourseVilleConnectionError || status.lastError || '';
+    const filterOptions = [
+      ['upcoming', 'ยังไม่ถึงกำหนด + ไม่ระบุวัน'],
+      ['past', 'ผ่านมาแล้ว'],
+      ['all', 'ทั้งหมด']
+    ].map(([value, label]) => '<option value="' + value + '"' + (myCourseVilleFilter === value ? ' selected' : '') + '>' + label + '</option>').join('');
+    const previewHtml = preview
+      ? '<div class="mcv-auto-preview"><div class="mcv-auto-preview-head"><div><b>' + escapeHTML(preview.calendarName) +
+        '</b><small>พบ ' + preview.events.length + ' กิจกรรม · เลือกรายการ Assignment ที่ต้องการซิงก์</small></div>' +
+        '<button type="button" class="text-button" data-action="mcv-calendar-clear-preview">ยกเลิกตัวอย่าง</button></div>' +
+        '<div class="mcv-filter-bar"><label>ค้นหารายการ<input type="search" id="mcvAutoEventSearch" value="' + escapeHTML(myCourseVilleSearch) + '" placeholder="ค้นหาชื่องานหรือรายละเอียด"></label>' +
+        '<label>ช่วงเวลา<select id="mcvAutoEventFilter">' + filterOptions + '</select></label></div>' +
+        '<div class="mcv-auto-event-list" id="mcvAutoEventList">' + renderMyCourseVilleAutoEventCards() + '</div>' +
+        '<div class="mcv-auto-selection-footer"><span id="mcvAutoSelectedCount">เลือก ' + preview.selectedKeys.size + ' / ' + preview.events.length + ' รายการ</span>' +
+        '<button type="button" class="btn btn-primary btn-small" data-action="mcv-calendar-save-selection"' + (preview.selectedKeys.size ? '' : ' disabled') + '>บันทึกและเริ่มซิงก์รายการที่เลือก</button></div>' +
+        '<label class="mcv-auto-new-events"><input type="checkbox" id="mcvAutoIncludeNewEvents"' + (preview.autoIncludeNewEvents ? ' checked' : '') + '> <span><b>เพิ่มกิจกรรมใหม่ในอนาคตโดยอัตโนมัติ</b><small>ใช้เฉพาะเมื่อ Calendar Feed นี้มีเฉพาะ Assignment ที่ต้องการเท่านั้น กิจกรรม/ประชุมใหม่ที่มีกำหนดวันอาจถูกเพิ่มเป็นงานด้วย</small></span></label></div>'
+      : '';
+    return '<section class="mcv-auto-panel">' +
+      '<div class="mcv-auto-head"><div><b>Automatic Calendar Sync</b><span>Near-real-time · ตรวจสอบข้อมูลทุก 5 นาที</span></div>' +
+      '<span class="mcv-auto-state ' + (connected ? 'is-connected' : '') + '">' + (connected ? 'CONNECTED' : 'NOT CONNECTED') + '</span></div>' +
+      '<p class="mcv-auto-description">เพิ่ม Calendar URL จาก Account → My Calendar ใน MyCourseVille ระบบจะตรวจสอบ Feed อัตโนมัติทุก 5 นาที โดยไม่ต้องใช้ OAuth2 หรือรหัสผ่าน MyCourseVille ก่อนเริ่มซิงก์จะให้เลือกเฉพาะรายการที่ต้องการ เพื่อไม่ให้นัดประชุมถูกเพิ่มเป็นงานโดยไม่ตั้งใจ</p>' +
+      '<form id="mcvCalendarConnectForm" class="mcv-auto-form">' +
+      '<label>Calendar URL<input type="url" id="mcvCalendarUrl" name="feedUrl" maxlength="4096" autocomplete="off" spellcheck="false"' + (connected ? '' : ' required') + ' placeholder="' + (connected ? 'เว้นว่างเพื่อใช้ Feed ที่เชื่อมต่อไว้ หรือใส่ URL ใหม่' : 'วาง Calendar URL ส่วนตัวจาก MyCourseVille') + '"></label>' +
+      '<label>วิชาเริ่มต้นสำหรับงานใหม่<select id="mcvDefaultSubject">' + subjectOptions + '</select></label>' +
+      '<button type="submit" class="btn btn-primary"' + (!signedIn ? ' disabled' : '') + '>' + (connected ? 'ตรวจสอบ Calendar Feed' : 'ตรวจสอบ Calendar URL') + '</button>' +
+      '</form>' +
+      '<div class="mcv-auto-status" role="status"><span>' + escapeHTML(stateLabel) + '</span>' +
+      (error ? '<small class="mcv-auto-error">' + escapeHTML(error) + '</small>' : '') +
+      (connected ? '<small>ติดตาม ' + Number(status.selectedEventCount || 0) + ' รายการที่เลือก · ' +
+        (status.autoIncludeNewEvents ? 'เปิดเพิ่มรายการใหม่ที่มีกำหนดวัน' : 'รายการใหม่ต้องเลือกก่อน') + '</small>' : '') +
+      '</div>' +
+      '<div class="mcv-auto-actions">' +
+      '<button type="button" class="btn btn-outline btn-small" data-action="mcv-calendar-status"' + (!signedIn || myCourseVilleConnectionLoading ? ' disabled' : '') + '>ตรวจสอบสถานะ</button>' +
+      (connected ? '<button type="button" class="btn btn-outline btn-small" data-action="mcv-calendar-preview-saved">โหลดรายการจาก Feed ที่เชื่อมต่อ</button>' +
+        '<button type="button" class="btn btn-outline btn-small" data-action="mcv-calendar-sync-now">ซิงก์ตอนนี้</button>' +
+        '<button type="button" class="text-button mcv-disconnect" data-action="mcv-calendar-disconnect">ยกเลิกการเชื่อมต่อ</button>' : '') +
+      '</div>' + previewHtml +
+      '<small class="mcv-auto-security">Calendar URL เป็นลิงก์ส่วนตัว ระบบจะส่งตรงไปยัง Supabase ฝั่งเซิร์ฟเวอร์และเก็บใน Vault เท่านั้น ไม่เก็บใน Local Storage, Cloud task metadata หรือ log อย่าส่ง URL นี้ในแชตหรือให้ผู้อื่น</small>' +
+      '</section>';
+  }
+
+  function renderMyCourseVilleImportPanel() {
+    const preview = myCourseVilleImport;
+    const fileInput = '<label class="file-drop mcv-file-drop">＋ เลือกไฟล์ปฏิทิน (.ics)<input type="file" id="myCourseVilleIcsFile" accept=".ics,text/calendar" hidden></label>';
+    const heading = '<div class="panel-heading"><div><h3>MyCourseVille Personal Course Sync</h3><p>ซิงก์ปฏิทินอัตโนมัติแบบ Near-real-time หรือเลือกนำเข้าไฟล์ด้วยตนเอง</p></div><span class="panel-icon">↻</span></div>';
+    if (!preview) {
+      return '<section class="panel mcv-import-panel">' + heading + renderMyCourseVilleAutoSyncPanel() +
+        '<div class="mcv-import-intro"><p>หรือเลือกนำเข้าไฟล์ iCalendar (.ics) ด้วยตนเอง แล้วตรวจสอบและเลือกเฉพาะ Assignment หรือกำหนดส่งที่ต้องการเพิ่มใน Study Planner</p>' +
+        fileInput + '<small>ไฟล์ .ics จะถูกอ่านภายในเบราว์เซอร์นี้เท่านั้น</small></div></section>';
+    }
+    const selectedCount = preview.selectedKeys.size;
+    const visibleCount = getVisibleMyCourseVilleEvents().length;
+    const filterOptions = [
+      ['upcoming', 'ยังไม่ถึงกำหนด + ไม่ระบุวัน'],
+      ['past', 'ผ่านมาแล้ว'],
+      ['all', 'ทั้งหมด']
+    ].map(([value, label]) => '<option value="' + value + '"' + (myCourseVilleFilter === value ? ' selected' : '') + '>' + label + '</option>').join('');
+    return '<section class="panel mcv-import-panel">' + heading + renderMyCourseVilleAutoSyncPanel() +
+      '<div class="mcv-import-toolbar"><div><b>' + escapeHTML(preview.calendarName || 'ปฏิทิน MyCourseVille') + '</b><small>' +
+      escapeHTML(preview.fileName) + ' · พบทั้งหมด ' + preview.events.length + ' กิจกรรม</small></div><div class="mcv-import-file-actions">' +
+      fileInput + '<button type="button" class="text-button" data-action="mcv-clear-preview">ล้างตัวอย่าง</button></div></div>' +
+      '<p class="mcv-import-guidance">ค่าเริ่มต้นซ่อนรายการที่เลยวันกำหนดแล้ว เพื่อลดงานเก่าจำนวนมาก โดยไม่ลบข้อมูลต้นทาง คุณยังเปิดดูย้อนหลังได้จากตัวกรอง และเลือกทั้งหมดเฉพาะรายการที่กำลังแสดงได้</p>' +
+      '<div class="mcv-filter-bar"><label>ค้นหากิจกรรม<input type="search" id="myCourseVilleEventSearch" value="' + escapeHTML(myCourseVilleSearch) + '" placeholder="ค้นหาชื่องานหรือรายละเอียด"></label>' +
+      '<label>ช่วงเวลา<select id="myCourseVilleEventFilter">' + filterOptions + '</select></label></div>' +
+      '<div class="mcv-bulk-actions"><button type="button" class="btn btn-outline btn-small" data-action="mcv-select-visible">เลือกทั้งหมดที่แสดง</button>' +
+      '<button type="button" class="text-button" data-action="mcv-deselect-visible">ยกเลิกการเลือกที่แสดง</button></div>' +
+      '<div class="mcv-event-list" id="myCourseVilleEventList">' + renderMyCourseVilleEventCards() + '</div>' +
+      '<div class="mcv-import-footer"><span id="mcvSelectedCount">เลือก ' + selectedCount + ' รายการ · แสดง ' + visibleCount + ' / ' + preview.events.length + ' รายการ</span>' +
+      '<button type="button" class="btn btn-primary" data-action="mcv-import-selected"' + (selectedCount ? '' : ' disabled') + '>นำเข้ารายการที่เลือก</button></div></section>';
+  }
+
+  function updateMyCourseVilleImportSummary() {
+    const count = myCourseVilleImport?.selectedKeys.size || 0;
+    const visibleCount = getVisibleMyCourseVilleEvents().length;
+    const totalCount = myCourseVilleImport?.events.length || 0;
+    const label = $('#mcvSelectedCount');
+    if (label && myCourseVilleImport) {
+      label.textContent = 'เลือก ' + count + ' รายการ · แสดง ' + visibleCount + ' / ' + totalCount + ' รายการ';
+    }
+    const button = $('[data-action="mcv-import-selected"]');
+    if (button) button.disabled = count === 0;
+  }
+
+  function refreshMyCourseVilleSearchResults() {
+    const list = $('#myCourseVilleEventList');
+    if (list) list.innerHTML = renderMyCourseVilleEventCards();
+    updateMyCourseVilleImportSummary();
+  }
+
+  function selectVisibleMyCourseVilleEvents(shouldSelect) {
+    if (!myCourseVilleImport) return;
+    getVisibleMyCourseVilleEvents().forEach(({ event }) => {
+      if (event.status === 'CANCELLED') return;
+      if (shouldSelect) myCourseVilleImport.selectedKeys.add(event.uidKey);
+      else myCourseVilleImport.selectedKeys.delete(event.uidKey);
+    });
+    render();
+  }
+
+  function readMyCourseVilleCalendarFile(file) {
+    if (!file) return;
+    if (!/\.ics$/i.test(file.name || '') && file.type !== 'text/calendar') {
+      toast('กรุณาเลือกไฟล์ปฏิทินนามสกุล .ics');
+      return;
+    }
+    if (file.size > ICalendar.MAX_FILE_LENGTH) {
+      toast('ไฟล์ .ics มีขนาดเกิน 2 MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const decodedCalendar = ICalendar.decodeCalendarBytes(reader.result, file.type || '');
+        const parsed = ICalendar.parseICalendar(decodedCalendar);
+        myCourseVilleFilter = 'upcoming';
+        myCourseVilleSearch = '';
+        myCourseVilleImport = {
+          fileName: file.name || 'calendar.ics',
+          calendarName: parsed.calendarName,
+          events: parsed.events,
+          selectedKeys: new Set(),
+          subjectByKey: {}
+        };
+        render();
+        toast('อ่านปฏิทินแล้ว · กรุณาเลือกเฉพาะงานที่ต้องการนำเข้า');
+      } catch (error) {
+        toast('อ่านไฟล์ปฏิทินไม่สำเร็จ: ' + String(error.message || error));
+      }
+    };
+    reader.onerror = () => toast('ไม่สามารถอ่านไฟล์ .ics ได้');
+    reader.readAsArrayBuffer(file);
+  }
+
+  function importSelectedMyCourseVilleEvents() {
+    if (!myCourseVilleImport) return;
+    const chosen = myCourseVilleImport.events.filter((item) => myCourseVilleImport.selectedKeys.has(item.uidKey));
+    if (!chosen.length) { toast('กรุณาเลือกอย่างน้อย 1 รายการ'); return; }
+    const now = Date.now();
+    let created = 0;
+    let updated = 0;
+    chosen.forEach((event) => {
+      const existing = findMyCourseVilleTask(event, myCourseVilleImport.calendarName);
+      const previous = existing?.sourceMetadata || {};
+      const subjectWasSelected = Object.prototype.hasOwnProperty.call(myCourseVilleImport.subjectByKey, event.uidKey);
+      const subjectId = subjectWasSelected ? myCourseVilleImport.subjectByKey[event.uidKey] : (existing?.subjectId || '');
+      const previousAppliedTitle = previous.appliedTitle || previous.importedTitle || '';
+      const previousWasAutoTruncated = Boolean(existing && !previous.appliedTitle && previous.importedTitle &&
+        existing.title === ICalendar.fitTaskTitle(previous.importedTitle));
+      const titleWasEdited = Boolean(existing && previousAppliedTitle && existing.title !== previousAppliedTitle && !previousWasAutoTruncated);
+      const dueWasEdited = Boolean(existing && Object.prototype.hasOwnProperty.call(previous, 'importedDue') &&
+        String(existing.due || '') !== String(previous.importedDue || ''));
+      const title = titleWasEdited ? existing.title : ICalendar.fitTaskTitle(event.summary);
+      const due = dueWasEdited ? existing.due : (event.dueDate || '');
+      const sourceMetadata = {
+        ...previous,
+        source: 'mycourseville',
+        type: 'icalendar',
+        uid: event.uid,
+        uidKey: event.uidKey,
+        uidSynthetic: Boolean(event.uidSynthetic),
+        calendarName: myCourseVilleImport.calendarName || '',
+        importedTitle: event.summary,
+        appliedTitle: title,
+        importedDue: event.dueDate || '',
+        dueAt: event.dueAt || '',
+        allDay: Boolean(event.allDay),
+        timeZone: event.timeZone || '',
+        startAt: event.startAt || '',
+        endAt: event.endAt || '',
+        description: event.description || '',
+        sourceUrl: event.url || '',
+        lastModified: event.lastModified || '',
+        status: event.status || 'CONFIRMED',
+        importedAt: previous.importedAt || new Date(now).toISOString(),
+        lastSyncedAt: new Date(now).toISOString()
+      };
+      if (existing) {
+        existing.title = title;
+        existing.due = due;
+        existing.subjectId = subjectId;
+        existing.kind = 'งานที่ได้รับมอบหมาย';
+        // Preserve the user's completion state and personal notes on every re-import.
+        existing.sourceMetadata = sourceMetadata;
+        updated++;
+      } else {
+        state.tasks.push({
+          id: ICalendar.stableTaskId(myCourseVilleImport.calendarName, event.uidKey),
+          title: ICalendar.fitTaskTitle(event.summary),
+          subjectId,
+          due: event.dueDate || '',
+          kind: 'งานที่ได้รับมอบหมาย',
+          notes: event.description || '',
+          done: false,
+          createdAt: now,
+          sourceMetadata
+        });
+        created++;
+      }
+    });
+    myCourseVilleImport.selectedKeys.clear();
+    saveState();
+    render();
+    toast('นำเข้าปฏิทินแล้ว · เพิ่ม ' + created + ' งาน · อัปเดต ' + updated + ' งาน');
   }
 
   function NotificationSupportedAndGranted() {
@@ -3750,6 +4157,31 @@
       if (task) { task.done = !task.done; saveState(); render(); }
     } else if (action === 'delete-task') {
       if (confirm('ต้องการลบรายการนี้หรือไม่?')) { state.tasks = state.tasks.filter((item) => item.id !== id); saveState(); render(); toast('ลบรายการแล้ว'); }
+    } else if (action === 'mcv-import-selected') {
+      importSelectedMyCourseVilleEvents();
+    } else if (action === 'mcv-select-visible') {
+      selectVisibleMyCourseVilleEvents(true);
+    } else if (action === 'mcv-deselect-visible') {
+      selectVisibleMyCourseVilleEvents(false);
+    } else if (action === 'mcv-clear-preview') {
+      myCourseVilleImport = null;
+      render();
+    } else if (action === 'mcv-calendar-status') {
+      runMyCourseVilleConnectionAction('status');
+    } else if (action === 'mcv-calendar-sync-now') {
+      runMyCourseVilleConnectionAction('sync');
+    } else if (action === 'mcv-calendar-preview-saved') {
+      previewMyCourseVilleFeed();
+    } else if (action === 'mcv-calendar-save-selection') {
+      saveMyCourseVilleAutoSelection();
+    } else if (action === 'mcv-calendar-clear-preview') {
+      myCourseVilleConnectionPreview = null;
+      myCourseVillePendingFeedUrl = '';
+      render();
+    } else if (action === 'mcv-calendar-disconnect') {
+      if (confirm('ยกเลิกการเชื่อมต่อ MyCourseVille หรือไม่? งานที่เคยนำเข้าไว้เดิมจะไม่ถูกลบ')) {
+        runMyCourseVilleConnectionAction('disconnect');
+      }
     } else if (action === 'delete-subject') {
       if (confirm('ต้องการลบรายวิชานี้หรือไม่? งานและข้อสอบเดิมจะยังอยู่ แต่จะไม่ผูกกับรายวิชา')) {
         state.subjects = state.subjects.filter((item) => item.id !== id);
@@ -3910,6 +4342,22 @@
   });
 
   $('#pageContent').addEventListener('input', (event) => {
+    if (event.target.id === 'myCourseVilleEventSearch') {
+      myCourseVilleSearch = event.target.value;
+      const cursor = event.target.selectionStart;
+      refreshMyCourseVilleSearchResults();
+      const searchInput = $('#myCourseVilleEventSearch');
+      if (searchInput) { searchInput.focus(); searchInput.setSelectionRange(cursor, cursor); }
+      return;
+    }
+    if (event.target.id === 'mcvAutoEventSearch') {
+      myCourseVilleSearch = event.target.value;
+      const cursor = event.target.selectionStart;
+      refreshMyCourseVilleAutoEventPreview();
+      const searchInput = $('#mcvAutoEventSearch');
+      if (searchInput) { searchInput.focus(); searchInput.setSelectionRange(cursor, cursor); }
+      return;
+    }
     captureExamQuestionDraft(event.target);
     if (studySetDraft && event.target.id === 'studySetTitle') studySetDraft.title = event.target.value;
     if (event.target.id === 'quizgenExamDuration') {
@@ -3951,6 +4399,47 @@
 
   $('#pageContent').addEventListener('change', (event) => {
     captureExamQuestionDraft(event.target);
+    if (event.target.id === 'myCourseVilleIcsFile') {
+      readMyCourseVilleCalendarFile(event.target.files?.[0]);
+      return;
+    }
+    if (event.target.id === 'myCourseVilleEventFilter') {
+      myCourseVilleFilter = ['upcoming', 'past', 'all'].includes(event.target.value) ? event.target.value : 'upcoming';
+      render();
+      return;
+    }
+    if (event.target.matches('[data-mcv-event-select]')) {
+      const item = myCourseVilleImport?.events[Number(event.target.dataset.mcvEventSelect)];
+      if (item) {
+        if (event.target.checked) myCourseVilleImport.selectedKeys.add(item.uidKey);
+        else myCourseVilleImport.selectedKeys.delete(item.uidKey);
+        updateMyCourseVilleImportSummary();
+      }
+      return;
+    }
+    if (event.target.matches('[data-mcv-auto-event]')) {
+      const item = myCourseVilleConnectionPreview?.events[Number(event.target.dataset.mcvAutoEvent)];
+      if (item && item.status !== 'CANCELLED') {
+        if (event.target.checked) myCourseVilleConnectionPreview.selectedKeys.add(item.uidKey);
+        else myCourseVilleConnectionPreview.selectedKeys.delete(item.uidKey);
+        refreshMyCourseVilleAutoEventPreview();
+      }
+      return;
+    }
+    if (event.target.id === 'mcvAutoEventFilter') {
+      myCourseVilleFilter = ['upcoming', 'past', 'all'].includes(event.target.value) ? event.target.value : 'upcoming';
+      refreshMyCourseVilleAutoEventPreview();
+      return;
+    }
+    if (event.target.id === 'mcvAutoIncludeNewEvents') {
+      if (myCourseVilleConnectionPreview) myCourseVilleConnectionPreview.autoIncludeNewEvents = event.target.checked;
+      return;
+    }
+    if (event.target.matches('[data-mcv-event-subject]')) {
+      const item = myCourseVilleImport?.events[Number(event.target.dataset.mcvEventSubject)];
+      if (item) myCourseVilleImport.subjectByKey[item.uidKey] = event.target.value;
+      return;
+    }
     if (studySetDraft && event.target.id === 'studySetSubject') studySetDraft.subjectId = event.target.value;
     if (examSetDraft && event.target.closest('#examSetImportForm') && event.target.name === 'subjectId') examSetDraft.subjectId = event.target.value;
     const field = event.target.dataset.pdfField;
@@ -3997,6 +4486,14 @@
   // Calculator submissions are delegated separately so results stay in the current view.
   $('#pageContent').addEventListener('submit', (event) => {
     const form = event.target;
+    if (form.id === 'mcvCalendarConnectForm') {
+      event.preventDefault();
+      const feedUrl = String($('#mcvCalendarUrl')?.value || '').trim();
+      if (!window.MedStudyFlowCloud?.isSignedIn?.()) { toast('กรุณาเข้าสู่ระบบ MedStudyFlow Cloud ก่อน'); return; }
+      if (!feedUrl && !myCourseVilleConnectionStatus?.connected) { toast('กรุณากรอก Calendar URL'); return; }
+      previewMyCourseVilleFeed(feedUrl);
+      return;
+    }
     const data = new FormData(form);
     let html = '';
     if (form.id === 'calcDilution') {
