@@ -336,3 +336,6 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Added E2E coverage for opening Settings, changing appearance, navigating away, reopening Settings, and exporting a JSON backup.
 - Bumped the Service Worker cache to v47 so existing clients fetch the fixed appearance module.
 - Status: hotfix implementation committed to Preview; CI and live-browser verification pending. Production remains unchanged.
+
+
+- Follow-up mobile QA: fixed QuizGen's four section tabs at widths ≤600px. The previous nowrap row let the last tab extend past a 360px viewport; tabs now use four equal minmax columns and compact stacked labels/counts. Browser regression added geometry diagnostics for mobile overflow.

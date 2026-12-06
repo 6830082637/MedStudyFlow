@@ -100,3 +100,8 @@ Brand identity updates replace the sidebar icon and PWA icons and change the tag
 The uploaded browser screenshot showed Chrome's native “Page Unresponsive” dialog rather than a normal application error. The cause was a self-triggering `MutationObserver` in `appearance.js`: its callback ran whenever Settings appeared and rewrote `#appearanceCurrentMode.textContent`; that child-list mutation triggered the same observer again without an exit condition. This could continuously occupy the main thread after opening Settings and prevent all clicks from being handled.
 
 The observer now checks the identity of the dynamically rendered `#appearancePreference` select and calls the theme-control sync only when a new selector element appears. The description is updated only if its text actually changes. E2E coverage now opens Settings, changes theme, navigates away, reopens Settings, and exports a backup. Service Worker cache bumped to v47. CI and Preview verification remain pending.
+
+
+## Mobile QuizGen tabs overflow — 7 December 2026
+
+A 360px browser regression isolated the remaining 18px overflow to the fourth QuizGen section tab (`บันทึกไว้`), not to a floating control. The tab row used nowrap labels and intrinsic button minimum widths, so its children exceeded the viewport despite a 100% container width. A narrow-screen-only grid override now gives all four tabs equal flexible columns and stacks each label/count while retaining every destination.
