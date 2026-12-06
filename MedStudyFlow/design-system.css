@@ -875,3 +875,13 @@ body,body :not(mjx-container):not(mjx-container *) {
 
 .brand-mark{padding:0;overflow:hidden;border-radius:14px;background:#08050D}
 .brand-mark img{display:block;width:100%;height:100%;object-fit:cover}
+
+/* Load the owner-supplied static FC Vision Rounded face across standard UI text.
+   MathJax is excluded to preserve equation glyph metrics. */
+body,
+body :not(mjx-container):not(mjx-container *) {
+  font-family: "FC Vision Rounded", "IBM Plex Sans Thai", sans-serif !important;
+  font-kerning: normal;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "ccmp" 1, "mark" 1, "mkmk" 1;
+  font-synthesis: none;
+}
