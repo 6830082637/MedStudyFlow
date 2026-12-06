@@ -156,7 +156,7 @@
       const names = dueTasks.slice(0, 3).map((task) => task.title);
       const body = summary + (names.length ? '\\n' + names.join(' · ') : '') +
         (dueTasks.length > names.length ? '\\nและอีก ' + (dueTasks.length - names.length) + ' งาน' : '');
-      const options = { body, tag: 'medstudyflow-due-reminders-' + today, icon: './icon-192.png', badge: './icon-192.png' };
+      const options = { body, tag: 'medstudyflow-due-reminders-' + today, icon: './mt-studyflow-logo.svg', badge: './icon-192.png' };
       if (serviceWorkerRegistration?.showNotification) {
         await serviceWorkerRegistration.showNotification('MT StudyFlow · แจ้งเตือนงาน', options);
       } else {

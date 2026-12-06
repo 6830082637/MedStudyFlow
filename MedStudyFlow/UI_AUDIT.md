@@ -84,3 +84,12 @@ Confirm Sidebar/Drawer, Topbar, Settings controls, cards, forms, dialogs and ful
 - Preserve current page IDs, DOM IDs, event delegation, `data-action` hooks and app logic.
 - Run Unit and Browser E2E after shared-style or render-template changes.
 - Work through feature branches and Preview. No Production deployment or merge is part of F0/F1.
+
+
+## Critical usability finding — application initialization (6 December 2026)
+
+The first Level F browser regression run (workflow #161) failed across 35 end-to-end cases. Inspection found a shared startup error: `$('.nav-item[data-page]').forEach(...)` used the single-element selector helper where a NodeList was required. This stopped the application before it could render the Dashboard or install sidebar navigation handlers, matching the reported blank workspace and inactive menu.
+
+The navigation binding now uses `$$()`. The shared render function also catches page-level rendering errors and displays a recoverable in-app message rather than leaving the content region blank. A new Playwright smoke test checks initial Dashboard rendering, each primary navigation destination, the Settings backup control, the new brand tagline, and browser page errors.
+
+Brand identity updates replace the sidebar icon and PWA icons and change the tagline to **FLOW EVERY CLASS, PASS EVERY TEST**. The service-worker cache moves to v46 so the browser fetches the updated app assets. CI re-run and visual acceptance are still required before marking Level F complete.

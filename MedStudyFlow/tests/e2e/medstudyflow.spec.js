@@ -186,6 +186,28 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
   }, { localState, remoteRows });
 }
 
+
+test('App startup renders Dashboard and binds every workspace navigation item', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await preparePage(page);
+  await page.goto('/');
+
+  await expect(page.locator('#pageContent .welcome-row')).toBeVisible();
+  await expect(page.locator('.brand-caption')).toHaveText('FLOW EVERY CLASS, PASS EVERY TEST');
+
+  for (const route of ['analytics', 'recommendations', 'subjects', 'planner', 'labmate', 'quizgen', 'settings', 'dashboard']) {
+    const nav = page.locator(`.nav-item[data-page="${route}"]`);
+    await nav.click();
+    await expect(page.locator('#pageContent h1').first()).toBeVisible();
+    await expect(page.locator('#pageContent .app-render-error')).toHaveCount(0);
+    await expect(nav).toHaveClass(/active/);
+  }
+
+  await expect(page.locator('#exportData')).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
 test('Advanced Learning Analytics filters periods and combines topic, weekly, mode, and spaced review metrics', async ({ page }) => {
   const now = Date.now();
   const localState = {

@@ -317,3 +317,13 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - อนุญาต Hotfix ไป `main` ได้ทันทีสำหรับเหตุขัดข้องร้ายแรง ความปลอดภัย หรือความเสี่ยงข้อมูลสูญหาย โดยไม่ต้องรอครบ 5 รายการ
 - ให้ลบ feature branch หลัง Merge เมื่อยืนยันว่า Merge สำเร็จและไม่มีงานค้าง; ห้ามลบ branch ที่ยังมี PR เปิดหรือยังมี commit ที่ไม่ถูกรวม
 - Draft ของ Practice Exam ใช้ Local Storage เป็น working copy และซิงก์สำเนาผ่าน `exam_drafts` เมื่อเปิด Cloud Sync; สถานะการกู้คืนข้ามอุปกรณ์และ Conflict resolution ผ่าน Level D Final Verification แล้ว
+
+
+## Emergency app recovery and brand identity — 6 December 2026
+
+- Identified the app-startup blocker in the Level F preview: the navigation setup called `forEach()` on the single element returned by `$()`, aborting initialization before the first page render and event binding.
+- Corrected navigation setup to use the all-elements helper `$$()` and added a render fallback so an individual screen error does not leave the main workspace empty.
+- Updated the app logo assets for the sidebar and PWA and replaced the former tagline with **FLOW EVERY CLASS, PASS EVERY TEST**.
+- Bumped the service-worker cache to v46 to ensure clients refresh the fixed scripts and branding.
+- Added a browser smoke test for first render, all primary navigation destinations, the Settings backup control, and uncaught page errors.
+- Status: implementation committed to the Level F preview branch; CI and visual acceptance remain pending. Production has not been changed.

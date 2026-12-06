@@ -1,23 +1,17 @@
 {
-  "name": "MT StudyFlow - Personal Study Companion",
+  "name": "MT StudyFlow — FLOW EVERY CLASS, PASS EVERY TEST",
   "short_name": "MT StudyFlow",
-  "description": "พื้นที่จัดการการเรียนสำหรับนักศึกษาเทคนิคการแพทย์",
+  "description": "FLOW EVERY CLASS, PASS EVERY TEST · พื้นที่จัดการการเรียนสำหรับนักศึกษาเทคนิคการแพทย์",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#F5F7FB",
   "theme_color": "#F5F7FB",
   "icons": [
     {
-      "src": "mt-studyflow-icon-192.webp",
-      "sizes": "192x192",
-      "type": "image/webp",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "src": "mt-studyflow-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }

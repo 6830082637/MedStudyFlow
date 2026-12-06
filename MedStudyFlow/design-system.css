@@ -2134,3 +2134,63 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .exam-progress-head { flex-wrap:wrap; }
   .exam-question-controls > .btn { flex:1; }
 }
+
+
+/* Brand identity and recoverable page-render errors — Dec 2026 */
+.brand {
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  padding: 3px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 14px;
+  background: linear-gradient(145deg, #f1edff, #e1e9ff);
+  box-shadow: 0 5px 15px rgba(5, 29, 38, .24);
+}
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.brand-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.brand-name {
+  font-size: 15px;
+  line-height: 1.25;
+}
+.brand-caption {
+  display: grid;
+  gap: 1px;
+  color: #c4c8f1;
+  font: 700 7px/1.3 'Inter', sans-serif;
+  letter-spacing: .55px;
+}
+.brand-caption span {
+  white-space: nowrap;
+}
+.app-render-error {
+  max-width: 620px;
+  margin: 18px auto;
+  border-color: #e6d8ef;
+  background: var(--ds-surface);
+}
+.app-render-error h1 {
+  margin: 7px 0 9px;
+  color: var(--ds-ink);
+  font-size: 22px;
+}
+.app-render-error p {
+  margin: 0 0 16px;
+  color: var(--ds-muted);
+  line-height: 1.7;
+}
