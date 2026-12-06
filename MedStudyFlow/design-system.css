@@ -3486,3 +3486,31 @@ html.dark .main-area {
 html.dark .page-content {
   padding: 30px clamp(28px, 5vw, 76px) 48px;
 }
+
+
+/* Restore mobile/tablet overrides after the final desktop geometry layer. */
+@media (max-width: 1120px) {
+  html.dark .sidebar { width: 236px; }
+  html.dark .main-area { margin-left: 236px; width: calc(100% - 236px); }
+  html.dark .page-content { padding: 26px; }
+}
+@media (max-width: 760px) {
+  html.dark .sidebar { width: min(86vw, 310px); z-index: 40; }
+  html.dark .main-area { margin-left: 0; width: 100%; }
+  html.dark .topbar { height: 62px; min-height: 62px; padding: 0 15px; }
+  html.dark .page-content { padding: 24px 18px 34px; }
+  html.dark .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.dark .dashboard-grid,
+  html.dark .section-grid { grid-template-columns: minmax(0, 1fr); }
+  html.dark .hero-panel { min-height: 220px; padding: 25px 23px; }
+  html.dark .hero-graphic { display: none; }
+}
+@media (max-width: 430px) {
+  html.dark .page-content { padding: 21px 15px 30px; }
+  html.dark .welcome-row h1,
+  html.dark .page-heading h1 { font-size: 26px; }
+  html.dark .hero-panel { padding: 22px 19px; min-height: 205px; }
+  html.dark .panel { padding: 17px; }
+  html.dark .stat-card { padding: 13px 11px; gap: 9px; }
+  html.dark .stat-icon { width: 35px; height: 35px; }
+}
