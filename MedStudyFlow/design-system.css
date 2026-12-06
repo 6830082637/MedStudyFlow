@@ -1360,10 +1360,6 @@ body,
 body :not(mjx-container):not(mjx-container *) {
   font-family: var(--font-ui);
 }
-mjx-container,
-mjx-container * {
-  font-family: inherit;
-}
 
 /* Exam focus menu: theme-aware and consistent with Settings / Topbar. */
 .exam-session-menu-toggle {
