@@ -2844,16 +2844,34 @@ test('Theme switching changes colors only, Template Font applies globally, and A
     };
   });
 
+  // Wait for the selected web font to finish loading before measuring line boxes.
+  // Theme switching must not race the font-display swap and create a false 1px delta.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   const lightDesktop = await captureGeometry();
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   const darkDesktop = await captureGeometry();
   expect(darkDesktop).toEqual(lightDesktop);
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   const darkMobile = await captureGeometry();
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   const lightMobile = await captureGeometry();
   expect(lightMobile).toEqual(darkMobile);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
