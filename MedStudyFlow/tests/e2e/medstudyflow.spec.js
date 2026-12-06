@@ -2816,6 +2816,8 @@ test('Theme switching changes colors only, Template Font applies globally, and A
         fontSize: style.fontSize,
         lineHeight: style.lineHeight,
         fontFamily: style.fontFamily,
+        fontWeight: style.fontWeight,
+        letterSpacing: style.letterSpacing,
         padding: style.padding,
         margin: style.margin,
         gap: style.gap,
