@@ -2511,3 +2511,207 @@ test('Study Planner imports selected iCalendar events and preserves user edits o
   expect(saved.tasks.some((task) => task.title === 'ชื่อที่ผู้ใช้แก้ไขเอง')).toBe(true);
   expect(saved.tasks.some((task) => task.sourceMetadata?.uid === 'e2e-another-assignment')).toBe(true);
 });
+
+
+test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and preserves theme preference', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'dark'));
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+
+  const palette = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const body = getComputedStyle(document.body);
+    const sidebar = getComputedStyle(document.querySelector('.sidebar'));
+    const topbar = getComputedStyle(document.querySelector('.topbar'));
+    const rgb = (value) => {
+      const match = String(value).match(/#([0-9a-f]{6})/i);
+      if (!match) throw new Error('Expected a six-digit hex color: ' + value);
+      const number = parseInt(match[1], 16);
+      return [(number >> 16) & 255, (number >> 8) & 255, number & 255];
+    };
+    const luminance = (hex) => {
+      const channels = rgb(hex).map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    };
+    const ratio = (foreground, background) => {
+      const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+      return (values[0] + 0.05) / (values[1] + 0.05);
+    };
+    const token = (name) => root.getPropertyValue(name).trim();
+    const pairs = {
+      primaryOnCard: ratio(token('--text-primary'), token('--surface')),
+      secondaryOnNested: ratio(token('--text-secondary'), token('--surface-secondary')),
+      mutedOnCanvas: ratio(token('--text-muted'), token('--background')),
+      primaryButton: ratio(token('--button-text'), token('--button-primary')),
+      successStatus: ratio(token('--success'), token('--bg-success')),
+      warningStatus: ratio(token('--warning'), token('--bg-warning')),
+      dangerStatus: ratio(token('--danger'), token('--bg-danger')),
+      infoStatus: ratio(token('--info'), token('--bg-info')),
+      controlBoundary: ratio(token('--control-border'), token('--surface-secondary'))
+    };
+    return {
+      background: token('--background'),
+      sidebarToken: token('--surface-sidebar'),
+      card: token('--surface'),
+      nested: token('--surface-secondary'),
+      elevated: token('--surface-elevated'),
+      body: body.backgroundColor,
+      sidebar: sidebar.backgroundColor,
+      topbar: topbar.backgroundColor,
+      themeColor: document.querySelector('meta[name="theme-color"]')?.content,
+      pairs
+    };
+  });
+
+  expect(palette.background).toBe('#101827');
+  expect(palette.sidebarToken).toBe('#151F33');
+  expect(palette.card).toBe('#1B2840');
+  expect(palette.nested).toBe('#24334D');
+  expect(palette.elevated).toBe('#2D3D58');
+  expect(palette.body).toBe('rgb(16, 24, 39)');
+  expect(palette.sidebar).toBe('rgb(21, 31, 51)');
+  expect(palette.topbar).toBe('rgb(21, 31, 51)');
+  expect(palette.themeColor).toBe('#101827');
+
+  for (const [pair, value] of Object.entries(palette.pairs)) {
+    // WCAG text pairs require 4.5:1; non-text control boundaries require 3:1.
+    const minimum = pair === 'controlBoundary' ? 3 : 4.5;
+    expect(value, pair + ' WCAG contrast').toBeGreaterThanOrEqual(minimum);
+  }
+
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#appearancePreference')).toHaveValue('dark');
+  const inputBorder = await page.locator('#appearancePreference').evaluate((element) => getComputedStyle(element).borderTopColor);
+  expect(inputBorder).toBe('rgb(113, 132, 163)');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await page.locator('#appearancePreference').selectOption('light');
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.locator('#appearancePreference').selectOption('system');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#101827');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
+});
+
+
+test('QuizGen matches page width, retains Dashboard block spacing, and uses readable Blue Hour Lavender tabs and answers', async ({ page }) => {
+  const question = {
+    id: 'e2e-blue-hour-quizgen-contrast',
+    subjectId: '',
+    topic: '__MSF_EXAM__|dark-mode-contrast|Dark Mode Contrast Exam|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000009999
+  };
+
+  await preparePage(page);
+  await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('mt-studyflow-theme', 'dark');
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
+    }));
+  }, question);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await openQuizGen(page);
+
+  // QuizGen must use the same available content width as the other pages.
+  const width = await page.locator('.quizgen-library').evaluate((element) => {
+    const parent = element.parentElement;
+    const parentStyle = getComputedStyle(parent);
+    return {
+      actual: element.getBoundingClientRect().width,
+      available: parent.clientWidth -
+        parseFloat(parentStyle.paddingLeft) -
+        parseFloat(parentStyle.paddingRight),
+      maxWidth: getComputedStyle(element).maxWidth
+    };
+  });
+  expect(width.maxWidth).toBe('none');
+  expect(Math.abs(width.actual - width.available)).toBeLessThanOrEqual(2);
+
+  // Every QuizGen section tab must follow the selected dark theme.
+  const tabs = page.locator('.quizgen-section-tabs');
+  const tabColors = await tabs.evaluate((element) => {
+    const buttons = element.querySelectorAll('button');
+    const badge = buttons[1]?.querySelector('span');
+    return {
+      background: getComputedStyle(element).backgroundColor,
+      border: getComputedStyle(element).borderTopColor,
+      inactiveText: getComputedStyle(buttons[1]).color,
+      activeBackground: getComputedStyle(buttons[0]).backgroundColor,
+      activeText: getComputedStyle(buttons[0]).color,
+      badgeBackground: badge ? getComputedStyle(badge).backgroundColor : null,
+      badgeText: badge ? getComputedStyle(badge).color : null
+    };
+  });
+  expect(tabColors.background).toBe('rgb(36, 51, 77)');
+  expect(tabColors.border).toBe('rgb(52, 68, 95)');
+  expect(tabColors.inactiveText).toBe('rgb(186, 196, 213)');
+  expect(tabColors.activeBackground).toBe('rgb(53, 39, 68)');
+  expect(tabColors.activeText).toBe('rgb(198, 160, 232)');
+  expect(tabColors.badgeBackground).toBe('rgb(45, 61, 88)');
+  expect(tabColors.badgeText).toBe('rgb(186, 196, 213)');
+
+  // Use a real Exam question so this checks the same option markup used in production.
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Dark Mode Contrast Exam' });
+  await expect(examCard).toBeVisible();
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  const firstOption = page.locator('.exam-question-combined .study-answer-option').first();
+  await expect(firstOption).toBeVisible();
+  const optionColors = await firstOption.evaluate((element) => ({
+    label: getComputedStyle(element).color,
+    text: getComputedStyle(element.querySelector('span')).color,
+    background: getComputedStyle(element).backgroundColor,
+    border: getComputedStyle(element).borderTopColor
+  }));
+  expect(optionColors.label).toBe('rgb(242, 239, 248)');
+  expect(optionColors.text).toBe('rgb(242, 239, 248)');
+  expect(optionColors.background).toBe('rgb(36, 51, 77)');
+  expect(optionColors.border).toBe('rgb(113, 132, 163)');
+
+  await firstOption.hover();
+  await expect(firstOption).toHaveCSS('background-color', 'rgb(45, 61, 88)');
+  await expect(firstOption).toHaveCSS('border-top-color', 'rgb(198, 160, 232)');
+  await expect(firstOption).toHaveCSS('color', 'rgb(242, 239, 248)');
+
+  await firstOption.locator('input').check();
+  await expect(firstOption).toHaveCSS('background-color', 'rgb(53, 39, 68)');
+  await expect(firstOption).toHaveCSS('border-top-color', 'rgb(198, 160, 232)');
+  await expect(firstOption).toHaveCSS('color', 'rgb(242, 239, 248)');
+  await expect(firstOption.locator('span')).toHaveCSS('color', 'rgb(242, 239, 248)');
+
+  // Navigating away saves the active exam, allowing the Dashboard spacing to be checked in context.
+  await page.locator('.nav-item[data-page="dashboard"]').evaluate((element) => element.click());
+  await expect(page.locator('.hero-panel')).toBeVisible();
+  const resumePanel = page.locator('.exam-resume-panel');
+  await expect(resumePanel).toBeVisible();
+  await expect(resumePanel).toContainText('EXAM IN PROGRESS');
+  const dashboardGap = await page.evaluate(() => {
+    const hero = document.querySelector('.hero-panel').getBoundingClientRect();
+    const resume = document.querySelector('.exam-resume-panel');
+    const rect = resume.getBoundingClientRect();
+    return {
+      marginTop: getComputedStyle(resume).marginTop,
+      actualGap: rect.top - hero.bottom
+    };
+  });
+  expect(dashboardGap.marginTop).toBe('20px');
+  expect(dashboardGap.actualGap).toBeGreaterThanOrEqual(18);
+});

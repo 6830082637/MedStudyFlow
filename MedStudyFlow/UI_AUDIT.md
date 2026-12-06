@@ -105,3 +105,59 @@ The observer now checks the identity of the dynamically rendered `#appearancePre
 ## Mobile QuizGen tabs overflow — 7 December 2026
 
 A 360px browser regression isolated the remaining 18px overflow to the fourth QuizGen section tab (`บันทึกไว้`), not to a floating control. The tab row used nowrap labels and intrinsic button minimum widths, so its children exceeded the viewport despite a 100% container width. A narrow-screen-only grid override now gives all four tabs equal flexible columns and stacks each label/count while retaining every destination.
+
+
+## Blue Hour Lavender Edition — Dark Mode source audit and changes (7 December 2026)
+
+### Source snapshot and constraints
+- Audited remote branch: `feat/level-f-ui-foundation`
+- Audited commit: `4bfbc9900ec699c9e9823b4b7014db847ecc8a78` (7 December 2026 UTC branch snapshot)
+- Work branch: `feat/blue-hour-lavender-dark-mode`
+- Application architecture: Vanilla HTML/CSS/JavaScript single-page app; `index.html` loads `styles.css`, then `design-system.css`; `appearance.js` applies the theme class and Settings preference after the app scripts load.
+- Theme state: `mt-studyflow-theme` localStorage key with `light`, `dark`, and `system`; legacy compatibility key `mt-studyflow-theme-mode`. The schema is retained.
+- Repository Git status / local uncommitted working-tree changes cannot be read through the available GitHub remote API. The implementation is therefore based on the exact committed remote snapshot and uses a separate branch; it does not overwrite the existing Level F branch.
+
+### Existing theme architecture
+- Light palette is defined in the canonical `:root` token block in `design-system.css`; it remains unchanged.
+- Dark mode is activated by `html.dark` / `.dark` and remaps `--background`, surface, text, border, brand and semantic variables.
+- Components across the app consume these shared variables, with compatibility aliases for older names such as `--bg`, `--white`, `--ink`, `--navy`, `--blue`, `--green`, and `--purple`.
+- The first Level F version had duplicate palette declarations and Dark Mode used the previous Blue Gray levels (`#263B52`, `#304A63`, `#3B5871`, `#45647D`). Those duplicate tokens were removed and the canonical Dark block replaced.
+- `appearance.js` owns theme switching, local persistence and System preference changes. The initial inline bootstrap in `index.html` prevents the wrong theme flashing before CSS load.
+
+### Components requiring updates
+- App shell: Sidebar, Topbar, active navigation, profile and footer.
+- Surfaces: panels, statistic cards, nested cards, dialogs, menus/popovers and toast.
+- Inputs: text/select/textarea fields, placeholders, borders, keyboard focus and disabled states.
+- Dashboard/Analytics: hero, statistic cards, chart bars and progress tracks.
+- Study Planner: category-tinted calendar events and selected/current day.
+- LabMate: calculator result and formula foreground only; formulas and calculations are untouched.
+- QuizGen: flashcards, answer options, matching tiles, score ring, review/wrong-topic states, exam countdown, question navigator, result/history, draft center and annotation tools.
+- The app currently contains a timed-exam countdown, but no separate Pomodoro/Focus Timer feature was found in the audited `app.js` / current UI. No new timer behavior was introduced.
+
+### Contrast and regression risks
+- Standard/strong border tokens in the prompt are decorative dividers, not strong enough for all form-control boundaries; a separate `--control-border` token (`#7184A3`) is used only for interactive form outlines.
+- Text-on-card, text-on-nested-surface, muted-on-canvas, primary-button text, semantic status text, and control-outline pairs are covered by the new E2E contrast calculation. This is not a claim that every text node in every rendered page has passed WCAG 2.1 AA; visual and page-by-page contrast review remains required.
+- Main regression risks are legacy hard-coded QuizGen colors, specific selectors with high specificity, dark form controls in nested modals, status colors, MathJax, and mobile overflow. The implementation is CSS/theme-only apart from theme bootstrap/meta color and Service Worker cache version; it does not alter auth, Supabase, database schema, sync, calculation, scoring, or exam data.
+- Current E2E workflow is Playwright and the project scripts are `npm run test:unit` and `npm run test:e2e`. Run and record the new branch CI before acceptance.
+
+
+## QuizGen layout and Dark Mode contrast follow-up — 7 December 2026
+
+### Findings
+- `styles.css` constrained `.quizgen-library` to `max-width:1180px`, while the shared `.page-content` layout provides a wider content area.
+- The canonical Dashboard refinement in `design-system.css` overrode the earlier `.exam-resume-panel` margin with `margin:0 0 20px`, removing the intended separation above the resume panel.
+- The original `.quizgen-section-tabs` rules in `styles.css` contain literal Light Mode colors for the tab rail, inactive/active text, and count badges; before this follow-up, no complete Dark Mode mapping existed.
+- `.study-answer-option` in `styles.css` sets its foreground using `!important`, so the earlier non-important Dark Mode token mapping could not override the Light Mode foreground. The option markup wraps visible choice text in a child `span`.
+
+### Changes
+- `.quizgen-library` is now full width within the existing page-content container; the page-content max-width, padding and responsive layout are retained.
+- `.exam-resume-panel` receives a 20px top margin to separate it from the Dashboard hero.
+- All QuizGen section-tab states and count badges now use Blue Hour Lavender Dark Mode tokens.
+- Dark Mode foreground for the MCQ choice label and child text span is explicitly important to override the legacy Light Mode declaration.
+- E2E coverage exercises the actual rendered exam-choice markup and Dashboard resume-panel spacing. The Service Worker cache is v50.
+
+
+### MCQ option interaction-state verification
+- Added Dark Mode styling for default nested option cards, hover/elevated state, and selected/checked Lavender state. The option label and nested text span explicitly use the accessible primary foreground to override the original Light Mode `!important` declaration.
+- Added E2E checks for visible option label/span color plus Default, Hover and Selected background/border states.
+- Final Service Worker cache version: `mt-studyflow-v50`.

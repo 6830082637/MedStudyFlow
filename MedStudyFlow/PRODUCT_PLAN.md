@@ -339,3 +339,25 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 
 
 - Follow-up mobile QA: fixed QuizGen's four section tabs at widths ≤600px. The previous nowrap row let the last tab extend past a 360px viewport; tabs now use four equal minmax columns and compact stacked labels/counts. Browser regression added geometry diagnostics for mobile overflow.
+
+
+## Blue Hour Lavender Edition — Dark Mode refinement (7 December 2026)
+
+- Source audit was performed against the remote Level F head commit `4bfbc9900ec699c9e9823b4b7014db847ecc8a78` on `feat/level-f-ui-foundation`; a separate work branch `feat/blue-hour-lavender-dark-mode` was created from that exact commit.
+- The canonical Dark Mode tokens now use Deep Midnight Navy surfaces, Lavender identity, Steel Blue secondary accents, Teal success/progress and the requested semantic status tints. A duplicate first-pass theme token block was removed; component selectors and legacy aliases continue to use the central tokens.
+- Dark-only component refinements cover App Shell, navigation, cards and nested cards, forms/focus states, dialogs/popovers/toasts, Dashboard/Analytics, Calendar, LabMate and QuizGen/exam states. Light Mode selectors and app/business logic are unchanged.
+- The early theme bootstrap now resolves Light/Dark/System (including the legacy preference key) before the main stylesheets are painted. The browser/PWA theme-color follows the resolved mode; no storage schema or Cloud Sync data is changed.
+- The Service Worker cache version is v48. Automated E2E coverage checks core palette tokens, selected WCAG text/status/control color pairs, Settings theme persistence, refresh and System mode.
+- Implementation is on a feature branch and is not a Production release. Rendered screenshot review across all pages/viewports and full CI are required before acceptance. No Pomodoro/Focus Timer was found in the audited app; the existing timed-exam countdown receives the theme refinement instead.
+
+
+## QuizGen width and Dark Mode contrast follow-up (7 December 2026)
+
+- Removed the narrower 1180px width cap from the shared `.quizgen-library` wrapper so QuizGen, history, review and saved-item views use the available `.page-content` width like other pages.
+- Restored a 20px top margin on the Dashboard `.exam-resume-panel` so `YOUR STUDY JOURNEY` and `EXAM IN PROGRESS` remain distinct blocks.
+- Added Blue Hour Lavender states for the QuizGen section navigation tabs (surface, inactive, selected and count badge).
+- Corrected the high-specificity Light Mode `!important` foreground on `.study-answer-option`; Dark Mode now applies the light foreground to the option label and text span, including checked/hover/selected states.
+- Added a Playwright E2E test that checks the actual QuizGen width, tab colors, rendered MCQ choice colors, and Dashboard resume-panel spacing.
+- Bumped the Service Worker cache to v50 so clients refetch the updated styles.
+
+- Final interaction pass: MCQ options now use the nested surface and control border in Default, raised surface on Hover, and Lavender-tinted surface/border when Selected or checked. E2E covers all three states.
