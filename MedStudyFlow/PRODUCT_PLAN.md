@@ -262,67 +262,22 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Vercel Preview ของ commit ล่าสุด READY; PR #52 ยังเปิดและ target develop, ยังไม่ได้ merge หรือ deploy Frontend Production
 
 **ลำดับการพัฒนา**
-1. **E0 — ยืนยัน Calendar Feed (เสร็จ):** ตรวจ Feed จริงและยืนยันว่ามี Assignment, รายละเอียด, UID และกำหนดส่งที่ใช้สร้าง Task ได้
-2. **E1 — iCalendar Import MVP (เสร็จ):** นำเข้า .ics พร้อม Preview, ค้นหา/กรอง, เลือกกิจกรรม, จับคู่วิชา, UID duplicate protection และ non-destructive re-import
-3. **E2 — Near-real-time Calendar Sync (ติดตั้งและทดสอบ Feed จริงแล้ว):** URL ใน Vault, polling ทุก 5 นาที, Last-Modified/ETag conditional request, selected event updates และ Cloud Sync path
-4. **E3 — Reliability & Privacy (automated coverage ผ่าน):** ทดสอบ charset, malformed/oversized feed, URL/redirect restriction, HTTP 304, cancellation, preservation of user edits, duplicate prevention, missing UID/non-deletion และ privacy error handling
-5. **E4 — ยืนยันการใช้งานจริง (พักชั่วคราว):** ทดสอบว่า Event ที่แก้ไข/ยกเลิกจาก MyCourseVille ถูกสะท้อนใน Task ภายในรอบถัดไป และตรวจการแสดงผล/refresh ข้ามอุปกรณ์จริงอย่างน้อย 2 เครื่อง โดยรอช่วงที่มีการเปลี่ยนแปลงในปฏิทินจริง
 
-**สถานะการพักตรวจสอบ (6 ธันวาคม 2026)**
-- พักเฉพาะการตรวจการเปลี่ยนแปลง Event จากต้นทางและการยืนยันข้ามอุปกรณ์ เนื่องจากเป็นช่วงปิดเทอมและอาจไม่มี Event เปลี่ยนแปลงให้ทดสอบ
-- ไม่ได้ปิดการเชื่อมต่อหรือหยุดระบบ Auto Sync; Edge Function v7 และ Cron ทุก 5 นาทีคงทำงานต่อไปตามเดิม
-- การตรวจ E4 จะกลับมาดำเนินการเมื่อมี Event จริงเปลี่ยนแปลงหรือเมื่อผู้ใช้พร้อมทดสอบข้ามอุปกรณ์
+- **F0 — UI Audit & Design Direction (source audit เสร็จ; rendered baseline รอตรวจ):** สำรวจ source architecture, หน้าหลัก 8 ส่วน, workflow ย่อย, stylesheet และ responsive rules; กำหนดทิศทาง Lavender Twilight – Modern Minimal Blue Gray; ใส่โลโก้จริงใน Sidebar/favicon/PWA แล้ว; ยังต้องตรวจ screenshots ที่ 1440×900, 820×1180, 390×844 และ 360px
+- **F1 — Foundation Design System (implemented; visual acceptance pending):** เพิ่ม Light/Dark semantic tokens ตาม Master Prompt, IBM Plex Sans Thai + Inter, app shell, surfaces, shared cards/buttons/forms, Topbar toggle และ Settings → Appearance: Light / Dark / System Preference; ค่า preference เก็บ local ในอุปกรณ์ ไม่ซิงก์เข้า Cloud
+- **F2 — Core Workspace Redesign (first implementation pass complete; visual QA pending):** ปรับ Dashboard hero/stat cards/quick links, Learning Analytics metrics/charts/topic mastery/exam analytics, Study Recommendations cards/priorities, Subjects list/forms, Study Planner task/reminder/calendar/Intelligent Planner และ LabMate calculator/formula/result surfaces ให้ใช้ Lavender Twilight tokens และมี tablet/mobile layouts
+- **F3 — Lab & QuizGen Redesign (first visual implementation pass complete; workflow review pending):** เพิ่ม shared visual layer สำหรับ LabMate และ QuizGen Library, Flashcards/spaced review, typed exam builder/preview/launch, exam focus workspace/navigation/bookmark/review/annotation/scratchpad, results/history, saved questions และ Exam Draft Center; เพิ่ม Dark Mode ในเมนูลูกศรหน้าสอบ; ไม่แก้สูตร คะแนน หรือ algorithm
+- **F4 — Responsive & Interaction Polish (implemented first pass; acceptance pending):** ปรับ responsive rules สำหรับ desktop/tablet/mobile, touch targets, modal sizing, focus/disabled states และ mobile Sidebar ที่ปิดได้ด้วย Escape/แตะนอกเมนู พร้อม ARIA state; เพิ่ม E2E coverage สำหรับ viewport 360px และ navigation
+- **F5 — Visual QA & Regression (remaining):** ตรวจ screenshots ที่ 1440×900, 820×1180, 390×844 และ 360px, ตรวจ overflow/clipping, contrast/keyboard/touch, Thai/Unicode/MathJax rendering และรัน Unit + Browser E2E ล่าสุดให้ผ่านก่อนรับรอง Level F
 
-**การป้องกันกิจกรรมที่ไม่ใช่งาน**
-- การเชื่อมต่อครั้งแรกจะแสดงรายการใน Calendar ให้ผู้ใช้เลือกเองว่าจะนำรายการใดเข้า Study Planner เพื่อไม่ให้นัดประชุมถูกเพิ่มเป็นงานโดยไม่ตั้งใจ
-- รายการที่เลือกไว้จะได้รับการอัปเดตอัตโนมัติทุก 5 นาที; รายการใหม่จะต้อง Preview และเลือกก่อน เว้นแต่ผู้ใช้จะเปิด “เพิ่มกิจกรรมใหม่ในอนาคตอัตโนมัติ” ซึ่งจะนำเข้า event ที่มีกำหนดวันตั้งแต่วันนี้ รวมถึงกิจกรรม/ประชุมที่มีวันด้วย
-- การยกเลิกการเลือกหรือรายการหายไปจาก Feed จะไม่ลบ Task ที่มีอยู่เดิม; ระบบเพียงหยุดอัปเดตรายการนั้น
-
-**เกณฑ์ปิดงาน Level E**
-- เชื่อมต่อ Calendar URL ได้โดยไม่ใช้ OAuth2/รหัสผ่าน และอัปเดตข้อมูลแบบ Near-real-time ตามรอบ 5 นาที
-- Calendar URL ไม่ปรากฏใน client storage, task metadata, Git, logs หรือ response
-- งานไม่ซ้ำ ไม่ลบข้อมูลผู้ใช้โดยอัตโนมัติ และทำงานข้ามอุปกรณ์
-- แสดงเวลาซิงก์ล่าสุดและข้อผิดพลาดอย่างโปร่งใส โดยไม่อ้างว่าเป็นการอัปเดตทันที
-### Level F — MT StudyFlow UI/UX Redesign Across the Entire App (In Progress)
-
-**เป้าหมาย:** ปรับหน้าตา MedStudyFlow ทุกหน้าให้ทันสมัย มีมิติ สบายตา อ่านง่าย และลดความรู้สึกว่าหน้าจอมีตัวอักษรหรือองค์ประกอบหนาแน่นเกินไป โดยคงความสามารถเดิม ข้อมูลเดิม และเส้นทางการใช้งานที่ผู้ใช้คุ้นเคย
-
-**ขอบเขตหน้าจอ**
-- **App Shell:** Sidebar, mobile navigation, topbar, footer, page heading, global dialogs, toast, menus และ Cloud Sync / account dialogs
-- **Dashboard:** ภาพรวมการเรียน, สถิติ, งานใกล้ครบกำหนด และทางลัด
-- **Learning Analytics:** ตัวกรอง, summary metrics, charts, comparison, topic mastery และ exam analytics
-- **Study Recommendations:** คำแนะนำ, เหตุผล, priority, card actions และ empty states
-- **Subjects:** รายการวิชา, ฟอร์มเพิ่ม/แก้ไข, รายละเอียดและสถานะเมื่อไม่มีข้อมูล
-- **Study Planner:** list/calendar view, task form, task cards, reminders, Intelligent Study Planner และ MyCourseVille connection/import/preview panels
-- **LabMate:** calculator categories, input forms, result panels, equations, unit labels และ calculation history/validation states
-- **QuizGen ทุกสถานะ:** Library, search/filter, flashcards, flashcard review, spaced repetition, exam-set builder, exam preview, exam session, question navigator, bookmarks, annotations, scratchpad, exam result, answer review, exam history, draft center และ legacy views ที่ยังต้องเก็บเพื่อรองรับข้อมูลเดิม
-- **Settings:** account, cloud status/sync, backup/export/import, preferences และ destructive-action confirmations
-- **ทุกหน้ารอง:** loading, error, empty, success, disabled, confirmation, dropdown, popup, tooltip และ responsive layout
-
-**หลักการออกแบบ**
-1. **Visual hierarchy:** ให้ชื่อหน้า งานหลัก และปุ่มสำคัญเด่นก่อน รายละเอียดประกอบเป็นรอง ลดการแสดงข้อมูลซ้ำ และจัดกลุ่มข้อมูลที่เกี่ยวข้องให้ชัดเจน
-2. **Calm modern surfaces:** ใช้พื้นหลังและ surface หลายระดับอย่างพอดี เพิ่มมิติด้วย border, soft shadow, radius และ gradient แบบจำกัดจุด ไม่ใช้เงาหนักหรือสีสดทุกองค์ประกอบ
-3. **Comfortable typography:** กำหนด scale ของหัวข้อ/เนื้อหา/metadata ให้เป็นระบบ อ่านภาษาไทยได้สบายตา ใช้ line-height และความกว้างบรรทัดที่เหมาะสม
-4. **Less clutter, not less capability:** ใช้ progressive disclosure, collapsible details, tabs หรือ summary rows กับรายละเอียดที่ไม่จำเป็นต้องเห็นตลอดเวลา แต่ห้ามตัดข้อมูลสำคัญหรือซ่อน action ที่ผู้ใช้ต้องใช้เป็นประจำ
-5. **Consistent components:** ปุ่ม, input, select, checkbox, tabs, cards, badges, status, charts, dialogs และ empty states ต้องใช้ภาษาการออกแบบเดียวกันทั้งระบบ
-6. **Responsive by design:** ออกแบบ Desktop, Tablet และ Mobile ให้เหมาะกับพื้นที่จริง ไม่ใช่เพียงย่อหน้าจอ Desktop ลงมา
-7. **Accessible interaction:** มี focus state ที่เห็นได้, keyboard navigation, contrast ที่อ่านได้, touch target ที่เหมาะสม และเคารพ prefers-reduced-motion
-8. **Preserve product behavior:** ไม่เปลี่ยน logic, database schema, Supabase RLS, Cloud Sync, QuizGen scoring, exam behavior หรือข้อมูลผู้ใช้เพียงเพราะการปรับ UI
-
-**ลำดับการพัฒนา**
-
-- **F0 — UI Audit & Design Direction (source audit เสร็จ; visual baseline รอตรวจ):** สำรวจ source architecture, หน้าหลัก 8 ส่วน, workflow ย่อย, stylesheet และ responsive rules แล้ว; ยืนยันทิศทางตาม Master Prompt เป็น Lavender Twilight – Modern Minimal Blue Gray; รับไฟล์โลโก้จริงและเปลี่ยน Sidebar/favicon/PWA icon แล้ว; ยังต้องตรวจ screenshots ที่ 1440×900, 820×1180, 390×844 และ 360px
-- **F1 — Foundation Design System (ปรับตาม Master Prompt รอบแรกแล้ว; ยังรอ visual acceptance):** เพิ่ม semantic tokens ตามชุดสี Lavender Twilight Light/Dark; ใช้ IBM Plex Sans Thai และ Inter ตามข้อกำหนด; ปรับ app shell, Sidebar/Topbar, surfaces, cards, buttons, forms และ responsive baseline; เพิ่ม Topbar Light/Dark toggle และ Settings > Appearance: Light / Dark / System Preference พร้อมบันทึกค่าใน localStorage เฉพาะอุปกรณ์; ใส่โลโก้จริงใน Sidebar/favicon/PWA; รักษา CSS hooks และ product logic เดิม; ยังต้องตรวจ screenshot และ CI/Browser E2E สำหรับ commit ล่าสุด
-- **F2 — Core Workspace Redesign:** ปรับ App Shell, Dashboard, Analytics, Recommendations, Subjects และ Study Planner ทั้ง list/calendar/notifications/MyCourseVille
-- **F3 — Lab & QuizGen Redesign:** ปรับ LabMate และทุก workflow ของ QuizGen รวมถึง Flashcards, exam builder/session/result/review, history, spaced repetition, draft center, bookmarks, annotations และ scratchpad
-- **F4 — Responsive & Interaction Polish:** เก็บรายละเอียด Desktop/Tablet/Mobile, navigation, dialogs, dropdowns, focus, hover/pressed/disabled/loading states, motion และ reduced-motion behavior
-- **F5 — Visual QA & Regression:** ตรวจ screenshots เทียบก่อน/หลังทุกหน้า, ตรวจ overflow และ text clipping, ทดสอบภาษาไทย/สัญลักษณ์/สูตร, accessibility checks และรัน Unit + Browser E2E ทั้งชุด พร้อมตรวจว่า Cloud Sync และข้อมูลเดิมไม่เปลี่ยน
-
-**บันทึกการพัฒนาเพิ่มเติม — 6 ธันวาคม 2026**
-- เพิ่มตัวเลือกสลับ Light / Dark Mode ในเมนูลูกศรของหน้าทำข้อสอบ โดยใช้ Appearance API เดียวกับ Topbar และ Settings และคงการบันทึกค่าธีมไว้ใน localStorage ของอุปกรณ์
-- ปรับบล็อก **YOUR PERSONAL STUDY SPACE** ใน QuizGen รวมถึงปุ่ม “สร้าง” และเมนูสร้าง Flashcards / ชุดข้อสอบ ให้ใช้ Lavender Twilight tokens และเปลี่ยนสีตาม Light / Dark
-- จัดแนว legacy CSS aliases (`--ds-*`) และฟอนต์ขององค์ประกอบ UI ให้ตรงกับ IBM Plex Sans Thai / Inter ตาม Master Prompt; นำ embedded FC Vision Rounded ออกจาก stylesheet และไม่แตะฟอนต์เฉพาะของ MathJax
-- เพิ่ม Unit/Browser E2E coverage สำหรับ exam dropdown theme switch และสีของ QuizGen creation block; ยังต้องรอ CI และ visual review ก่อนรับรองผลขั้นสุดท้าย
+**บันทึกการแก้ไขปัญหาและงานรอบล่าสุด — 6 ธันวาคม 2026**
+- แก้ปัญหาหน้า Settings / Backup ค้าง: สาเหตุคือ startup script กำหนดค่าให้ตัวแปร dueReminderInterval ที่ไม่มี declaration ทำให้เกิด ReferenceError ระหว่างเริ่มแอป; เปลี่ยนเป็น timer handle ที่ไม่อ้างตัวแปรที่ไม่ได้ประกาศ
+- เพิ่ม E2E สำหรับเปิด Settings, Export ไฟล์ JSON, Import ไฟล์ JSON และตรวจ browser page errors
+- เพิ่มตัวเลือก Light/Dark ในเมนูลูกศรหน้าสอบ; ปรับ Personal Study Space/Create menu ใน QuizGen ให้ใช้สีตามธีม
+- ลบ embedded FC Vision Rounded ที่ไม่ใช้ และคง MathJax specialist fonts ไว้; ปรับฟอนต์ UI เป็น IBM Plex Sans Thai + Inter
+- เพิ่ม responsive/interaction pass สำหรับ mobile navigation, Escape/outside click, touch target, modal sizing และ 360px overflow checks
+- Service Worker cache ของ batch ปัจจุบันเป็น mt-studyflow-v45
+- F2–F4 เป็น implementation pass ยังไม่ใช่การรับรองภาพจริง; F5 และ CI regression ยังต้องผ่านก่อนปิด Level F
 
 **เกณฑ์ตรวจรับ Level F**
 - หน้าหลักทั้ง 8 ส่วนและ workflow/หน้ารองที่เกี่ยวข้องใช้ Design System เดียวกัน
