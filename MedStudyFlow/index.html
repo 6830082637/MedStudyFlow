@@ -8,7 +8,15 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/webp" href="mt-studyflow-icon-192.webp" />
   <link rel="apple-touch-icon" href="mt-studyflow-icon-192.webp" />
-  <script>try{if(localStorage.getItem("mt-studyflow-theme")==="dark")document.documentElement.classList.add("dark");}catch(_){}</script>
+  <script>
+    try {
+      const savedTheme = localStorage.getItem("mt-studyflow-theme");
+      const useDarkTheme = savedTheme === "dark" ||
+        (savedTheme !== "light" && window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches);
+      if (useDarkTheme) document.documentElement.classList.add("dark");
+    } catch (_) {}
+  </script>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="design-system.css" />
   <script>
