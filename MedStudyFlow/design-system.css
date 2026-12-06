@@ -3855,3 +3855,12 @@ html:not(.dark) .page-heading,
 html.dark .page-heading {
   margin-bottom: 23px;
 }
+
+
+/* Automatic Calendar Sync inputs use the nested control surface in Dark Mode. */
+html.dark .page-content .mcv-auto-form input,
+html.dark .page-content .mcv-auto-form select {
+  border-color: var(--control-border);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
