@@ -1,6 +1,6 @@
-# Level F — UI Audit & Design Direction
+# MT StudyFlow — Level F UI Audit & Design Direction
 
-**Project:** MedStudyFlow  
+**Project:** MT StudyFlow (internal project identifiers remain `MedStudyFlow` for compatibility)  
 **Branch:** feat/level-f-ui-foundation  
 **Audit date:** 6 December 2026  
 **Scope:** Static source audit of the current application shell, navigation, page renderers and stylesheet. This first pass does not change product logic or stored data.
@@ -13,7 +13,7 @@
 - The main visual stylesheet is styles.css (about 136 KB / 2,204 lines in this audit). It contains the original shell and many later component styles and media queries.
 - The current stylesheet defines a small set of root variables, but many component colors, font sizes, spacing and radii are hard-coded in local rules.
 - Responsive rules are distributed across several breakpoints from compact phones through large desktop sizes; future work should consolidate patterns only when each component has been checked.
-- The app already uses IBM Plex Sans Thai and Inter. These are retained to avoid changing Thai text metrics and numeric styling all at once.
+- The app uses IBM Plex Sans Thai and Inter as its readable base. The owner supplied FC Vision Rounded Bold only; that face is used selectively for brand/display emphasis, while long-form Thai body text retains IBM Plex Sans Thai.
 - The app and E2E tests rely on stable selectors such as #pageContent, .nav-item, .panel, .btn and data-action attributes. The design layer must not rename or repurpose them.
 
 ## 2. Main design issues found in source
@@ -33,7 +33,7 @@ The chosen initial direction is a calm, modern clinical-study workspace rather t
 - **Navigation:** deep blue-green sidebar to retain a strong anchor and clear navigation contrast.
 - **Primary action:** muted teal-blue for important actions and selected states; semantic green, amber, red and indigo remain reserved for status meaning.
 - **Depth:** use thin borders, layered surface tints and subtle shadows. A stronger elevation is reserved for the hero or modal layers.
-- **Typography:** keep IBM Plex Sans Thai for Thai UI text and Inter for numbers/compact Latin labels; establish a consistent scale and generous line height.
+- **Typography:** use FC Vision Rounded Bold selectively for the wordmark, major headings, panel headings and primary buttons. Keep IBM Plex Sans Thai for paragraph/body text and Inter for numeric/compact Latin labels. The supplied archive contains Bold only, so the whole body is not forced into a heavy face.
 - **Density:** show title, primary task and essential status first. Secondary details should move into supporting text, grouped sections or progressive disclosure in later phases—not be deleted.
 - **Tone:** calm, confident and readable. Avoid bright color on every card, heavy shadows, excessive gradients or decorative UI that competes with study content.
 
@@ -42,10 +42,14 @@ The chosen initial direction is a calm, modern clinical-study workspace rather t
 The first foundation pass introduces semantic design tokens and a separate design-system.css layer loaded after styles.css. Existing legacy class names and data-action hooks remain unchanged so page groups can migrate incrementally.
 
 F1 currently standardizes:
+- MT StudyFlow brand text in the app shell and PWA manifest; the `MT` monogram is a temporary text mark until the owner supplies the actual logo artwork.
+- A larger baseline scale: body 16px, metadata generally 12–13px, navigation 15px, comfortable 44px controls and larger headings.
 - Color, surface, border, semantic status and compatibility aliases for existing CSS variables.
-- Thai/Latin typography families, text hierarchy and line-height tokens.
+- Thai/Latin typography families, text hierarchy and line-height tokens; FC Vision Rounded Bold is embedded as a selectively used display face (non-commercial project scope), while body copy stays IBM Plex Sans Thai.
 - Spacing, radius, elevation, focus ring and motion tokens.
 - App shell, page headings, primary surfaces, buttons, form controls, common status surfaces and reduced-motion behavior.
+
+The first refinement also flattens selected nested panel/card groups, topic groups, review rows, recommendation items and quick links by using separators and shared surfaces rather than repeated card-on-card borders. Content and actions are retained.
 
 This is a foundation, not the final redesign. Dense page-specific workflows will be refined in F2/F3 after visual review.
 
