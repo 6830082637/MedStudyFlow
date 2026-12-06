@@ -2840,7 +2840,21 @@ test('Theme switching changes colors only, Template Font applies globally, and A
       stats: measure('.stats-grid'),
       statCard: measure('.stat-card'),
       dashboardPanel: measure('.dashboard-grid > .panel'),
-      activeNavigation: measure('.nav-item.active')
+      activeNavigation: measure('.nav-item.active'),
+      pageContentChildren: [...document.querySelector('.page-content').children].map((element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          tag: element.tagName,
+          className: typeof element.className === 'string' ? element.className : '',
+          top: Math.round(rect.top * 100) / 100,
+          height: Math.round(rect.height * 100) / 100,
+          bottom: Math.round(rect.bottom * 100) / 100,
+          margin: style.margin,
+          padding: style.padding,
+          lineHeight: style.lineHeight
+        };
+      })
     };
   });
 
