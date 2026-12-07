@@ -4159,16 +4159,20 @@ html.dark .nav-icon-svg {
 }
 
 /* ==========================================================================
-   Sidebar full-bleed artwork + Light/Dark geometry parity
-   Keep the supplied SVG flush to every Sidebar edge and normalize the
-   brand, profile, Cloud Login, and theme-toggle control dimensions.
+   Sidebar / control geometry correction
+   The supplied SVG must occupy the exact sidebar frame. Each topbar control
+   keeps its own content-driven width; only its own geometry is shared across
+   Light and Dark themes.
    ========================================================================== */
 html:not(.dark) .sidebar,
 html.dark .sidebar {
+  position: fixed;
   top: 0;
   bottom: 0;
   height: auto;
   min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
   overflow: hidden;
 }
 
@@ -4176,24 +4180,30 @@ html:not(.dark) .sidebar > .sidebar-decoration,
 html.dark .sidebar > .sidebar-decoration {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  min-height: 100%;
+  display: block;
+  width: auto;
+  height: auto;
+  min-height: 0;
   margin: 0;
   padding: 0;
   border: 0;
   overflow: hidden;
+  background: transparent;
+  z-index: 0;
+  pointer-events: none;
 }
 
 html:not(.dark) .sidebar-decoration-art,
 html.dark .sidebar-decoration-art {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   display: block;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
-  min-width: 100%;
-  min-height: 100%;
+  min-width: 0;
+  min-height: 0;
   max-width: none;
   max-height: none;
   object-fit: fill;
@@ -4201,10 +4211,10 @@ html.dark .sidebar-decoration-art {
   margin: 0;
   padding: 0;
   border: 0;
-  transform: none;
+  pointer-events: none;
 }
 
-/* Logo frame and image use identical physical dimensions in both themes. */
+/* The logo and workspace identity panel have one shared size in both themes. */
 html:not(.dark) .brand-mark,
 html.dark .brand-mark {
   box-sizing: border-box;
@@ -4232,7 +4242,6 @@ html.dark .brand-mark img {
   object-position: center;
 }
 
-/* The profile/workspace identity card is 62px tall in both themes. */
 html:not(.dark) .profile-mini,
 html.dark .profile-mini {
   box-sizing: border-box;
@@ -4253,21 +4262,21 @@ html.dark .profile-mini .avatar {
   flex: 0 0 34px;
 }
 
-/* Fixed desktop widths prevent mode labels from changing button geometry. */
+/* Cloud Login / Cloud Sync: content determines its own width in both themes. */
 html:not(.dark) .topbar-right .cloud-account-button,
 html.dark .topbar-right .cloud-account-button {
   display: inline-flex;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  width: 132px;
-  min-width: 132px;
-  max-width: 132px;
-  height: 40px;
-  min-height: 40px;
-  max-height: 40px;
-  flex: 0 0 132px;
-  padding: 0 10px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  flex: 0 0 auto;
+  padding: 8px 13px;
   border-width: 1px;
   border-style: solid;
   border-radius: 999px;
@@ -4276,6 +4285,7 @@ html.dark .topbar-right .cloud-account-button {
   white-space: nowrap;
 }
 
+/* Dark Mode toggle has its own natural width, independent from Cloud Login. */
 html:not(.dark) #themeToggle,
 html.dark #themeToggle {
   display: inline-flex;
@@ -4283,14 +4293,14 @@ html.dark #themeToggle {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 120px;
-  min-width: 120px;
-  max-width: 120px;
-  height: 40px;
-  min-height: 40px;
-  max-height: 40px;
-  flex: 0 0 120px;
-  padding: 0 10px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  flex: 0 0 auto;
+  padding: 8px 13px;
   border-width: 1px;
   border-style: solid;
   border-radius: 999px;
@@ -4300,19 +4310,6 @@ html.dark #themeToggle {
 }
 
 @media (max-width: 760px) {
-  html:not(.dark) .topbar-right .cloud-account-button,
-  html.dark .topbar-right .cloud-account-button {
-    width: auto;
-    min-width: 0;
-    max-width: none;
-    height: 40px;
-    min-height: 40px;
-    max-height: 40px;
-    flex: 0 1 auto;
-    padding: 0 9px;
-    font-size: 11px;
-  }
-
   html:not(.dark) #themeToggle,
   html.dark #themeToggle {
     width: 40px;
