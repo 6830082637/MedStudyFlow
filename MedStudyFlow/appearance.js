@@ -1,5 +1,5 @@
 /* MT StudyFlow Appearance
- * The application uses one bundled FC Vision Rounded typeface in every theme.
+ * The application keeps its existing IBM Plex Sans Thai / Inter font stack.
  * Only the Light / Dark / System appearance preference is user-configurable.
  */
 (() => {
