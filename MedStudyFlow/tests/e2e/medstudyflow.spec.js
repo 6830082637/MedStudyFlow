@@ -2966,3 +2966,86 @@ test('Theme switching changes colors only, Template Font applies globally, and A
     expect(surface.color).toBe('rgb(242, 239, 248)');
   }
 });
+
+
+test('Sidebar uses layered flowing SVG waves and a botanical sprig behind navigation in both themes and responsive drawer', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  const sidebar = page.locator('.sidebar');
+  const decoration = page.locator('.sidebar-decoration');
+  await expect(sidebar).toBeVisible();
+  await expect(decoration).toBeAttached();
+
+  const inspectDecoration = () => page.evaluate(() => {
+    const sidebarEl = document.querySelector('.sidebar');
+    const decorationEl = sidebarEl?.querySelector('.sidebar-decoration');
+    const svg = decorationEl?.querySelector('svg.sidebar-decoration-art');
+    const sidebarRect = sidebarEl?.getBoundingClientRect();
+    const decorationRect = decorationEl?.getBoundingClientRect();
+    const style = decorationEl ? getComputedStyle(decorationEl) : null;
+    const content = sidebarEl?.querySelector('.brand');
+    const contentStyle = content ? getComputedStyle(content) : null;
+    const pseudo = getComputedStyle(sidebarEl, '::before');
+    return {
+      width: Math.round((sidebarRect?.width || 0) * 100) / 100,
+      height: Math.round((sidebarRect?.height || 0) * 100) / 100,
+      decorationWidth: Math.round((decorationRect?.width || 0) * 100) / 100,
+      decorationHeight: Math.round((decorationRect?.height || 0) * 100) / 100,
+      position: style?.position,
+      zIndex: style?.zIndex,
+      pointerEvents: style?.pointerEvents,
+      userSelect: style?.userSelect,
+      contentZIndex: contentStyle?.zIndex,
+      waveCount: svg?.querySelectorAll('.sidebar-wave').length || 0,
+      ribbonCount: svg?.querySelectorAll('.sidebar-wave-one, .sidebar-wave-two, .sidebar-wave-three').length || 0,
+      leafCount: svg?.querySelectorAll('.botanical-leaf').length || 0,
+      stemCount: svg?.querySelectorAll('.botanical-stem').length || 0,
+      pseudoContent: pseudo.content,
+      overflowX: getComputedStyle(sidebarEl).overflowX,
+      gradient: getComputedStyle(sidebarEl).backgroundImage
+    };
+  });
+
+  const light = await inspectDecoration();
+  expect(light.width).toBe(264);
+  expect(light.decorationWidth).toBe(light.width);
+  expect(light.decorationHeight).toBe(light.height);
+  expect(light.position).toBe('absolute');
+  expect(light.zIndex).toBe('0');
+  expect(light.pointerEvents).toBe('none');
+  expect(light.userSelect).toBe('none');
+  expect(light.contentZIndex).toBe('1');
+  expect(light.waveCount).toBe(4);
+  expect(light.ribbonCount).toBe(3);
+  expect(light.leafCount).toBe(6);
+  expect(light.stemCount).toBe(1);
+  expect(light.pseudoContent).toBe('none');
+  expect(light.overflowX).toBe('hidden');
+  expect(light.gradient).toContain('23, 38, 77');
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const dark = await inspectDecoration();
+  expect(dark.width).toBe(light.width);
+  expect(dark.height).toBe(light.height);
+  expect(dark.decorationWidth).toBe(light.decorationWidth);
+  expect(dark.decorationHeight).toBe(light.decorationHeight);
+  expect(dark.waveCount).toBe(light.waveCount);
+  expect(dark.leafCount).toBe(light.leafCount);
+  expect(dark.pointerEvents).toBe('none');
+  expect(dark.contentZIndex).toBe('1');
+  expect(dark.gradient).toContain('16, 24, 39');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#mobileMenu').click();
+  await expect(sidebar).toHaveClass(/open/);
+  const mobile = await inspectDecoration();
+  expect(mobile.decorationWidth).toBe(mobile.width);
+  expect(mobile.decorationHeight).toBe(mobile.height);
+  expect(mobile.width).toBeLessThanOrEqual(310);
+  expect(mobile.width).toBeGreaterThan(0);
+  await page.locator('.nav-item[data-page="planner"]').click();
+  await expect(page.locator('.mcv-import-panel')).toBeVisible();
+  await expect(sidebar).not.toHaveClass(/open/);
+});
