@@ -1,14 +1,12 @@
 /* MT StudyFlow Appearance
- * Theme and typography preferences are presentation-only, stored locally,
- * and never written to Supabase or shared through Cloud Sync.
+ * The application uses one bundled FC Vision Rounded typeface in every theme.
+ * Only the Light / Dark / System appearance preference is user-configurable.
  */
 (() => {
   "use strict";
 
   const STORAGE_KEY = "mt-studyflow-theme";
-  const FONT_STORAGE_KEY = "mt-studyflow-font";
   const VALID_THEMES = new Set(["light", "dark", "system"]);
-  const VALID_FONTS = new Set(["ibm", "prompt", "sarabun"]);
   const root = document.documentElement;
   const meta = document.querySelector('meta[name="theme-color"]');
   const media = typeof window.matchMedia === "function"
@@ -16,7 +14,6 @@
     : null;
 
   let preference = "system";
-  let fontPreference = "ibm";
   let resolvedTheme = "light";
 
   try {
@@ -26,8 +23,8 @@
       const legacy = localStorage.getItem("mt-studyflow-theme-mode");
       if (VALID_THEMES.has(legacy)) preference = legacy;
     }
-    const savedFont = localStorage.getItem(FONT_STORAGE_KEY);
-    if (VALID_FONTS.has(savedFont)) fontPreference = savedFont;
+    // Remove the retired font-picker preference; FC Vision Rounded is fixed.
+    localStorage.removeItem("mt-studyflow-font");
   } catch (error) {
     console.warn("Appearance preferences are unavailable in this browser:", error);
   }
@@ -35,10 +32,6 @@
   function resolveTheme(value = preference) {
     if (value === "system") return media?.matches ? "dark" : "light";
     return value === "dark" ? "dark" : "light";
-  }
-
-  function applyFontPreference() {
-    root.dataset.fontPreset = fontPreference;
   }
 
   function updateAppearanceControls() {
@@ -56,8 +49,6 @@
 
     const selector = document.getElementById("appearancePreference");
     if (selector && selector.value !== preference) selector.value = preference;
-    const fontSelector = document.getElementById("fontPreference");
-    if (fontSelector && fontSelector.value !== fontPreference) fontSelector.value = fontPreference;
 
     const description = document.getElementById("appearanceCurrentMode");
     if (description) {
@@ -74,7 +65,6 @@
     root.classList.toggle("light", resolvedTheme === "light");
     root.dataset.theme = resolvedTheme;
     if (meta) meta.content = resolvedTheme === "dark" ? "#101827" : "#F5F6FC";
-    applyFontPreference();
     updateAppearanceControls();
   }
 
@@ -90,25 +80,10 @@
     return true;
   }
 
-  function setFontPreference(value) {
-    if (!VALID_FONTS.has(value)) return false;
-    fontPreference = value;
-    try {
-      localStorage.setItem(FONT_STORAGE_KEY, fontPreference);
-    } catch (error) {
-      console.warn("Could not save template font preference:", error);
-    }
-    applyFontPreference();
-    updateAppearanceControls();
-    return true;
-  }
-
   window.MedStudyFlowAppearance = Object.freeze({
     getPreference: () => preference,
     getResolvedTheme: () => resolvedTheme,
-    setPreference,
-    getFontPreference: () => fontPreference,
-    setFontPreference
+    setPreference
   });
 
   applyResolvedTheme();
@@ -118,12 +93,9 @@
     setPreference(resolvedTheme === "dark" ? "light" : "dark");
   });
 
-  // Settings is rendered dynamically; keep theme and font controls delegated.
   document.addEventListener("change", (event) => {
     if (event.target?.id === "appearancePreference") {
       setPreference(event.target.value);
-    } else if (event.target?.id === "fontPreference") {
-      setFontPreference(event.target.value);
     }
   });
 
@@ -133,7 +105,7 @@
   if (media?.addEventListener) media.addEventListener("change", handleSystemChange);
   else if (media?.addListener) media.addListener(handleSystemChange);
 
-  // The selector is mounted dynamically when Settings is opened.
+  // Settings is rendered dynamically; synchronize only its theme selector.
   const page = document.getElementById("pageContent");
   if (page && typeof MutationObserver !== "undefined") {
     let lastAppearanceSelector = null;
