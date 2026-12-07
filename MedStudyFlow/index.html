@@ -25,9 +25,6 @@
           ? "dark"
           : "light";
         const root = document.documentElement;
-        const validFonts = new Set(["ibm", "prompt", "sarabun"]);
-        const savedFont = localStorage.getItem("mt-studyflow-font");
-        root.dataset.fontPreset = validFonts.has(savedFont) ? savedFont : "ibm";
         root.classList.toggle("dark", resolvedTheme === "dark");
         root.classList.toggle("light", resolvedTheme === "light");
         root.dataset.theme = resolvedTheme;
