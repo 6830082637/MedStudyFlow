@@ -2802,7 +2802,7 @@ test('Theme switching changes colors only, Template Font applies globally, and A
   await page.addInitScript(() => {
     // Seed defaults once only; do not overwrite preferences on page.reload().
     if (!localStorage.getItem('mt-studyflow-theme')) localStorage.setItem('mt-studyflow-theme', 'light');
-    if (!localStorage.getItem('mt-studyflow-font')) localStorage.setItem('mt-studyflow-font', 'ibm');
+    localStorage.setItem('mt-studyflow-font', 'prompt');
   });
   await page.goto('/');
   await expect(page.locator('.hero-panel')).toBeVisible();
@@ -2913,31 +2913,44 @@ test('Theme switching changes colors only, Template Font applies globally, and A
   // the mobile drawer is intentionally off-canvas until the menu toggle is opened.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('.nav-item[data-page="settings"]').click();
-  await expect(page.locator('#fontPreference')).toHaveValue('ibm');
-  await page.locator('#fontPreference').selectOption('prompt');
-  await expect.poll(() => page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
-    .toContain('Prompt');
+  await expect(page.locator('#fontPreference')).toHaveCount(0);
 
-  const promptFonts = await page.evaluate(() => [
-    getComputedStyle(document.querySelector('.page-heading h1')).fontFamily,
-    getComputedStyle(document.querySelector('.appearance-select-label')).fontFamily,
-    getComputedStyle(document.querySelector('.btn-primary')).fontFamily,
-    getComputedStyle(document.querySelector('#fontPreference')).fontFamily
-  ]);
-  for (const family of promptFonts) expect(family).toContain('Prompt');
-  console.log('[template-font] Prompt applied to body, headings, labels, buttons and controls');
+  const fontCheck = await page.evaluate(async () => {
+    await document.fonts.load('700 16px "FC Vision Rounded"');
+    await document.fonts.ready;
+    const selectors = [
+      'body',
+      '.page-heading h1',
+      '.nav-item',
+      '.btn-primary',
+      '.page-content input',
+      '.stat-card strong'
+    ];
+    return {
+      loaded: document.fonts.check('700 16px "FC Vision Rounded"'),
+      families: selectors.map((selector) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element).fontFamily : null;
+      }),
+      legacyPreference: localStorage.getItem('mt-studyflow-font'),
+      preset: document.documentElement.dataset.fontPreset || null
+    };
+  });
+  expect(fontCheck.loaded).toBe(true);
+  for (const family of fontCheck.families) expect(family).toContain('FC Vision Rounded');
+  expect(fontCheck.legacyPreference).toBe(null);
+  expect(fontCheck.preset).toBe(null);
 
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Prompt');
+  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
+    .toContain('FC Vision Rounded');
   await page.reload();
   await page.locator('.nav-item[data-page="settings"]').click();
-  await expect(page.locator('#fontPreference')).toHaveValue('prompt');
-  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Prompt');
-
-  await page.locator('#fontPreference').selectOption('sarabun');
-  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Sarabun');
-  console.log('[template-font] persistence and Sarabun selection passed');
+  await expect(page.locator('#fontPreference')).toHaveCount(0);
+  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
+    .toContain('FC Vision Rounded');
+  expect(await page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
 
   await page.locator('.nav-item[data-page="planner"]').click();
   const autoSync = page.locator('.mcv-auto-panel');
@@ -3048,4 +3061,32 @@ test('Sidebar uses layered flowing SVG waves and a botanical sprig behind naviga
   await page.locator('.nav-item[data-page="planner"]').click();
   await expect(page.locator('.mcv-import-panel')).toBeVisible();
   await expect(sidebar).not.toHaveClass(/open/);
+});
+
+
+test('FC Vision Rounded is the fixed platform typeface in Light and Dark Mode', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('mt-studyflow-theme', 'light');
+    localStorage.setItem('mt-studyflow-font', 'sarabun');
+  });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await document.fonts.load('700 16px "FC Vision Rounded"');
+    await document.fonts.ready;
+  });
+  const inspectFonts = () => page.evaluate(() => {
+    const selectors = ['body','.brand-name','.nav-item','.welcome-row h1','.hero-copy h2','.stat-card strong','.btn-primary'];
+    return selectors.map((selector) => {
+      const element = document.querySelector(selector);
+      return element ? getComputedStyle(element).fontFamily : '';
+    });
+  });
+  for (const family of await inspectFonts()) expect(family).toContain('FC Vision Rounded');
+  await expect(page.locator('#fontPreference')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  for (const family of await inspectFonts()) expect(family).toContain('FC Vision Rounded');
 });
