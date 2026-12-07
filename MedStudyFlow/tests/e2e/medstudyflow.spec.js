@@ -3292,8 +3292,8 @@ test('Sidebar uses the supplied background SVG and workspace icon sprite', async
   const svgSource = await svgResponse.text();
   expect(svgSource).toContain('width="264" height="900"');
   expect(svgSource).toContain('preserveAspectRatio="none"');
-  expect(svgSource).toContain('stop-color="#17264D"');
-  expect(svgSource).toContain('stop-color="#753BA0"');
+  expect(svgSource).toContain('stop-color="#223155"');
+  expect(svgSource).toContain('stop-color="#30305B"');
 
   const iconMap = {
     dashboard: 'overview',
