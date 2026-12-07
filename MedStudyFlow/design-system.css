@@ -3864,3 +3864,95 @@ html.dark .page-content .mcv-auto-form select {
   background: var(--surface-secondary);
   color: var(--text-primary);
 }
+
+
+/* ==========================================================================
+   Sidebar decorative refinement — flowing Lavender Twilight waves + sprig
+   Decoration only: existing gradients, dimensions, navigation and controls
+   remain owned by their original rules above.
+   ========================================================================== */
+html:not(.dark) .sidebar::before,
+html:not(.dark) .sidebar::after,
+html.dark .sidebar::before,
+html.dark .sidebar::after {
+  content: none !important;
+  display: none !important;
+}
+
+html:not(.dark) .sidebar > .sidebar-decoration,
+html.dark .sidebar > .sidebar-decoration {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html:not(.dark) .sidebar-decoration-art,
+html.dark .sidebar-decoration-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+html:not(.dark) .sidebar > :not(.sidebar-decoration),
+html.dark .sidebar > :not(.sidebar-decoration) {
+  position: relative;
+  z-index: 1;
+}
+
+html:not(.dark) .sidebar-decoration {
+  opacity: .96;
+}
+
+html.dark .sidebar-decoration {
+  opacity: .78;
+}
+
+html:not(.dark) .sidebar-decoration .sidebar-wave-one,
+html:not(.dark) .sidebar-decoration .sidebar-wave-two,
+html:not(.dark) .sidebar-decoration .sidebar-wave-three {
+  mix-blend-mode: screen;
+}
+
+html.dark .sidebar-decoration .sidebar-wave-one,
+html.dark .sidebar-decoration .sidebar-wave-two,
+html.dark .sidebar-decoration .sidebar-wave-three {
+  mix-blend-mode: screen;
+  opacity: .76;
+}
+
+html:not(.dark) .sidebar-decoration .botanical-stem {
+  opacity: .82;
+}
+
+html.dark .sidebar-decoration .botanical-stem {
+  stroke: #B98AD6;
+  stroke-opacity: .42;
+}
+
+html:not(.dark) .sidebar-decoration .botanical-leaf {
+  opacity: .78;
+}
+
+html.dark .sidebar-decoration .botanical-leaf {
+  opacity: .64;
+}
+
+@media (max-width: 760px) {
+  html:not(.dark) .sidebar-decoration,
+  html.dark .sidebar-decoration {
+    opacity: .84;
+  }
+}
