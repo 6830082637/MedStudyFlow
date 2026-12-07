@@ -204,10 +204,9 @@ A 360px browser regression isolated the remaining 18px overflow to the fourth Qu
 - Added E2E checks for layer counts, size/position, stacking, pointer-events, both theme gradients and mobile drawer navigation.
 
 
-## Fixed typeface — FC Vision Rounded (7 December 2026)
-- Identified the user's earlier uploaded archive `FC Vision Rounded [Non-commercial].zip` in the Library and inspected its included license note and font metadata.
-- Bundled a WOFF2 web-font asset derived from the supplied TTF and loaded it locally through `@font-face`. The Google Fonts import for IBM Plex Sans Thai, Inter, Prompt and Sarabun is removed; the platform's ordinary UI text and numeric readouts now use FC Vision Rounded. MathJax and code blocks retain their dedicated rendering fonts.
-- Removed the Settings font selector and all IBM/Prompt/Sarabun preference logic. A legacy `mt-studyflow-font` localStorage key is removed at startup.
-- Font file metadata reports the supplied face as Bold; the supplied archive did not contain a separate Regular/Medium weight file. The app therefore uses the supplied face consistently; weight variation remains limited to what that face supports.
-- The source archive describes free use for non-commercial work and paid terms for commercial use. This implementation is for the owner's personal, non-commercial app; a license note is retained with the source.
-- Service Worker cache advanced to v54; E2E now asserts the local font is loaded and used throughout both themes and that the old picker is absent.
+## Fixed typography and retired font selector (7 December 2026)
+- The supplied `FC Vision Rounded [Non-commercial].zip` was reviewed. Because the supplied archive contains only a Bold face and no Regular/Medium weights, the app-wide font substitution was cancelled.
+- Restored the platform's previous typography: IBM Plex Sans Thai for Thai/UI text and Inter for numeric readouts, with the existing font weights and sizing retained.
+- The Settings font selector remains removed by request. No IBM/Prompt/Sarabun choice is exposed in the UI; the legacy `mt-studyflow-font` preference is cleared on startup.
+- Removed the FC Vision Rounded WOFF2 asset, @font-face rule and license note from the application source. The original uploaded ZIP in the user's Library is untouched.
+- Service Worker cache advanced to v55; E2E checks the default typography remains fixed in both themes and the old selector is absent.
