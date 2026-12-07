@@ -382,3 +382,7 @@ No business logic, Supabase schema/RLS, Cloud Sync, local storage structure, tas
 - New browser coverage confirms reference Light Mode tokens, navy-purple Sidebar gradient, pale Topbar, active navigation treatment, Dashboard hero gradient, paired Blue Hour Lavender Dark Mode, responsive Dark Mode geometry and no horizontal overflow at 390px.
 - The latest Vercel Preview deployment is READY: https://medstudyflow-ncgi5mwxq-supernova-73af.vercel.app
 - PR #55 remains Draft and Preview-only pending visual review on the owner's devices. Do not merge to Production until that review is complete.
+
+
+### Fixed app typeface — FC Vision Rounded (7 December 2026)
+The optional Template Font selector is removed. MT StudyFlow now uses the user's supplied **FC Vision Rounded** face as one fixed platform-wide typeface in Light and Dark Mode. The supplied non-commercial archive contained only a Bold face, so the rendered weights are constrained by that supplied face. The font is bundled locally (WOFF2), cached by the PWA, and does not require an external Google Fonts request. MathJax and code rendering preserve their dedicated font handling. The old local font-picker preference key is retired and cleaned up on startup.
