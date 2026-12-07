@@ -835,8 +835,7 @@ body,body :not(mjx-container):not(mjx-container *) {
   --bg-info: #EAF2FC;
 
   --font-ui: "IBM Plex Sans Thai", "Inter", sans-serif;
-  --font-ui: "FC Vision Rounded", sans-serif;
-  --font-number: "FC Vision Rounded", sans-serif;
+  --font-number: "Inter", "IBM Plex Sans Thai", sans-serif;
 
   /* Existing class compatibility */
   --ds-canvas: var(--background);
@@ -3548,7 +3547,7 @@ html.dark {
   --font-number: "Inter", "IBM Plex Sans Thai", sans-serif;
 }
 
-/* Use the bundled FC Vision Rounded typeface across the complete UI.
+/* Use the existing IBM Plex Sans Thai / Inter platform typography.
    MathJax and code samples preserve their dedicated typesetting fonts. */
 body {
   font-family: var(--font-ui) !important;
@@ -3939,32 +3938,4 @@ html.dark .sidebar-decoration .botanical-leaf {
   html.dark .sidebar-decoration {
     opacity: .84;
   }
-}
-
-
-/* The user's supplied FC Vision Rounded non-commercial typeface.
-   The uploaded archive contains the Bold face only (no separate Regular file). */
-@font-face {
-  font-family: "FC Vision Rounded";
-  src: url("./assets/fonts/fc-vision-rounded-noncommercial.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-}
-
-/* Fixed app-wide typeface; theme switching only changes color surfaces. */
-:root,
-html.dark {
-  --font-ui: "FC Vision Rounded", sans-serif;
-  --font-number: "FC Vision Rounded", sans-serif;
-}
-body,
-body :not(mjx-container):not(mjx-container *) {
-  font-family: "FC Vision Rounded", sans-serif !important;
-}
-body pre,
-body code,
-body kbd,
-body samp {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
 }
