@@ -4142,3 +4142,18 @@ html.dark .float-note.note-c {
 html:not(.dark) .hero-panel {
   background: linear-gradient(116deg, #FFFFFF 0%, #F7F6FF 45%, #DFE5FD 72%, #E0CFFB 100%);
 }
+/* Uploaded Sidebar SVG artwork and workspace icon sprite. */
+html:not(.dark) .sidebar-decoration-art,
+html.dark .sidebar-decoration-art {
+  object-fit: fill;
+}
+
+html:not(.dark) .nav-icon-svg,
+html.dark .nav-icon-svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  overflow: visible;
+  pointer-events: none;
+}
