@@ -3939,3 +3939,185 @@ html.dark .sidebar-decoration .botanical-leaf {
     opacity: .84;
   }
 }
+
+/* ==========================================================================
+   Sidebar theme parity — Light Mode is the geometry reference.
+   Dark Mode changes color and surface treatment only; typography, spacing,
+   logo dimensions and navigation alignment remain exactly the same.
+   ========================================================================== */
+html:not(.dark) .brand,
+html.dark .brand {
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0 3px 25px;
+}
+
+html:not(.dark) .brand-mark,
+html.dark .brand-mark {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  padding: 3px;
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+
+html:not(.dark) .brand-mark img,
+html.dark .brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+html:not(.dark) .brand-copy,
+html.dark .brand-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+html:not(.dark) .brand-name,
+html.dark .brand-name {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+html:not(.dark) .brand-caption,
+html.dark .brand-caption {
+  display: grid;
+  gap: 1px;
+  font-family: 'Inter', sans-serif;
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: .55px;
+}
+
+html:not(.dark) .brand-caption span,
+html.dark .brand-caption span {
+  white-space: nowrap;
+}
+
+html:not(.dark) .profile-mini,
+html.dark .profile-mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+  padding: 13px 11px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 15px;
+}
+
+html:not(.dark) .profile-mini .avatar,
+html.dark .profile-mini .avatar {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+}
+
+html:not(.dark) .profile-name,
+html.dark .profile-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+html:not(.dark) .profile-sub,
+html.dark .profile-sub {
+  margin-top: 2px;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+html:not(.dark) .nav-label,
+html.dark .nav-label {
+  padding: 0 11px 10px;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 1.45px;
+}
+
+html:not(.dark) .main-nav,
+html.dark .main-nav {
+  display: grid;
+  gap: 6px;
+}
+
+html:not(.dark) .nav-item,
+html.dark .nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+html:not(.dark) .nav-item:not(.active),
+html.dark .nav-item:not(.active) {
+  border: 1px solid transparent;
+}
+
+html:not(.dark) .nav-item.active,
+html.dark .nav-item.active {
+  border-width: 1px;
+  border-style: solid;
+  border-left-width: 3px;
+  padding-left: 11px;
+}
+
+html:not(.dark) .nav-icon,
+html.dark .nav-icon {
+  width: 18px;
+  flex: 0 0 18px;
+  text-align: center;
+  font-size: 18px;
+  line-height: 1;
+}
+
+html:not(.dark) .sidebar-bottom,
+html.dark .sidebar-bottom {
+  margin-top: auto;
+}
+
+html:not(.dark) .offline-card,
+html.dark .offline-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 15px 8px;
+  border-top-width: 1px;
+  border-bottom-width: 1px;
+}
+
+html:not(.dark) .online-dot,
+html.dark .online-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+}
+
+html:not(.dark) .offline-card strong,
+html.dark .offline-card strong {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+html:not(.dark) .offline-card small,
+html.dark .offline-card small {
+  display: block;
+  margin-top: 3px;
+  font-size: 9px;
+  line-height: 1.35;
+}
