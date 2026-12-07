@@ -3104,10 +3104,15 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await expect(page.locator('#sidebar')).toBeVisible();
+  await expect(page.locator('.sidebar-decoration-art')).toBeVisible();
+  await expect(page.locator('#cloudAccountButton')).toBeVisible();
+  await expect(page.locator('#themeToggle')).toBeVisible();
 
   const readSidebarGeometry = () => page.evaluate(() => {
     const selectors = [
       '#sidebar',
+      '#sidebar .sidebar-decoration',
+      '#sidebar .sidebar-decoration-art',
       '#sidebar .brand',
       '#sidebar .brand-mark',
       '#sidebar .brand-mark img',
@@ -3127,7 +3132,9 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
       '#sidebar .online-dot',
       '#sidebar .offline-card strong',
       '#sidebar .offline-card small',
-      '#sidebar .sidebar-bottom .nav-item'
+      '#sidebar .sidebar-bottom .nav-item',
+      '#cloudAccountButton',
+      '#themeToggle'
     ];
 
     return Object.fromEntries(selectors.map((selector) => {
@@ -3161,6 +3168,18 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
   });
 
   const lightGeometry = await readSidebarGeometry();
+
+  expect(lightGeometry['#sidebar .sidebar-decoration-art'].x).toBe(0);
+  expect(lightGeometry['#sidebar .sidebar-decoration-art'].y).toBe(0);
+  expect(lightGeometry['#sidebar .sidebar-decoration-art'].width).toBe(264);
+  expect(lightGeometry['#sidebar .sidebar-decoration-art'].height).toBe(900);
+  expect(lightGeometry['#sidebar .brand-mark'].width).toBe(42);
+  expect(lightGeometry['#sidebar .brand-mark'].height).toBe(42);
+  expect(lightGeometry['#sidebar .profile-mini'].height).toBe(62);
+  expect(lightGeometry['#cloudAccountButton'].width).toBe(132);
+  expect(lightGeometry['#cloudAccountButton'].height).toBe(40);
+  expect(lightGeometry['#themeToggle'].width).toBe(120);
+  expect(lightGeometry['#themeToggle'].height).toBe(40);
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
