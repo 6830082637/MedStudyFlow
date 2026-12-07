@@ -4121,3 +4121,18 @@ html.dark .offline-card small {
   font-size: 9px;
   line-height: 1.35;
 }
+
+/* Lavender Twilight Dashboard labels — preserve semantic text colours in both themes.
+   The labels use the same role-specific palette in Light and Dark Mode. */
+html:not(.dark) .float-note.note-a,
+html.dark .float-note.note-a {
+  color: var(--success-text);
+}
+html:not(.dark) .float-note.note-b,
+html.dark .float-note.note-b {
+  color: var(--info-text);
+}
+html:not(.dark) .float-note.note-c,
+html.dark .float-note.note-c {
+  color: var(--primary-strong);
+}
