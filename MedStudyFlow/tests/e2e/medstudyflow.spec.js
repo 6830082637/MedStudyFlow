@@ -2979,39 +2979,49 @@ test('Theme switching changes colors only, keeps the default application fonts, 
 });
 
 
-test('Sidebar uses layered flowing SVG waves and a botanical sprig behind navigation in both themes and responsive drawer', async ({ page }) => {
+test('Supplied Sidebar SVG fills the complete Sidebar in both themes and responsive drawer', async ({ page }) => {
   await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
   await page.goto('/');
+
   const sidebar = page.locator('.sidebar');
   const decoration = page.locator('.sidebar-decoration');
+  const artwork = page.locator('.sidebar-decoration-art');
   await expect(sidebar).toBeVisible();
   await expect(decoration).toBeAttached();
+  await expect(artwork).toBeVisible();
 
   const inspectDecoration = () => page.evaluate(() => {
     const sidebarEl = document.querySelector('.sidebar');
     const decorationEl = sidebarEl?.querySelector('.sidebar-decoration');
-    const svg = decorationEl?.querySelector('svg.sidebar-decoration-art');
+    const artworkEl = sidebarEl?.querySelector('.sidebar-decoration-art');
+    const brand = sidebarEl?.querySelector('.brand');
     const sidebarRect = sidebarEl?.getBoundingClientRect();
     const decorationRect = decorationEl?.getBoundingClientRect();
-    const style = decorationEl ? getComputedStyle(decorationEl) : null;
-    const content = sidebarEl?.querySelector('.brand');
-    const contentStyle = content ? getComputedStyle(content) : null;
+    const artworkRect = artworkEl?.getBoundingClientRect();
+    const decorationStyle = decorationEl ? getComputedStyle(decorationEl) : null;
+    const artworkStyle = artworkEl ? getComputedStyle(artworkEl) : null;
+    const brandStyle = brand ? getComputedStyle(brand) : null;
     const pseudo = getComputedStyle(sidebarEl, '::before');
+    const round = (value) => Math.round(value * 100) / 100;
+
     return {
-      width: Math.round((sidebarRect?.width || 0) * 100) / 100,
-      height: Math.round((sidebarRect?.height || 0) * 100) / 100,
-      decorationWidth: Math.round((decorationRect?.width || 0) * 100) / 100,
-      decorationHeight: Math.round((decorationRect?.height || 0) * 100) / 100,
-      position: style?.position,
-      zIndex: style?.zIndex,
-      pointerEvents: style?.pointerEvents,
-      userSelect: style?.userSelect,
-      contentZIndex: contentStyle?.zIndex,
-      waveCount: svg?.querySelectorAll('.sidebar-wave').length || 0,
-      ribbonCount: svg?.querySelectorAll('.sidebar-wave-one, .sidebar-wave-two, .sidebar-wave-three').length || 0,
-      leafCount: svg?.querySelectorAll('.botanical-leaf').length || 0,
-      stemCount: svg?.querySelectorAll('.botanical-stem').length || 0,
+      width: round(sidebarRect?.width || 0),
+      height: round(sidebarRect?.height || 0),
+      decorationX: round(decorationRect?.x || 0),
+      decorationY: round(decorationRect?.y || 0),
+      decorationWidth: round(decorationRect?.width || 0),
+      decorationHeight: round(decorationRect?.height || 0),
+      artworkX: round(artworkRect?.x || 0),
+      artworkY: round(artworkRect?.y || 0),
+      artworkWidth: round(artworkRect?.width || 0),
+      artworkHeight: round(artworkRect?.height || 0),
+      position: decorationStyle?.position,
+      zIndex: decorationStyle?.zIndex,
+      pointerEvents: artworkStyle?.pointerEvents,
+      objectFit: artworkStyle?.objectFit,
+      contentZIndex: brandStyle?.zIndex,
       pseudoContent: pseudo.content,
       overflowX: getComputedStyle(sidebarEl).overflowX,
       gradient: getComputedStyle(sidebarEl).backgroundImage
@@ -3020,17 +3030,18 @@ test('Sidebar uses layered flowing SVG waves and a botanical sprig behind naviga
 
   const light = await inspectDecoration();
   expect(light.width).toBe(264);
-  expect(Math.abs(light.decorationWidth - light.width)).toBeLessThanOrEqual(1);
+  expect(light.height).toBe(900);
+  expect(light.decorationX).toBe(light.artworkX);
+  expect(light.decorationY).toBe(light.artworkY);
+  expect(light.decorationWidth).toBe(light.width);
   expect(light.decorationHeight).toBe(light.height);
+  expect(light.artworkWidth).toBe(light.width);
+  expect(light.artworkHeight).toBe(light.height);
   expect(light.position).toBe('absolute');
   expect(light.zIndex).toBe('0');
   expect(light.pointerEvents).toBe('none');
-  expect(light.userSelect).toBe('none');
+  expect(light.objectFit).toBe('fill');
   expect(light.contentZIndex).toBe('1');
-  expect(light.waveCount).toBe(4);
-  expect(light.ribbonCount).toBe(3);
-  expect(light.leafCount).toBe(6);
-  expect(light.stemCount).toBe(1);
   expect(light.pseudoContent).toBe('none');
   expect(light.overflowX).toBe('hidden');
   expect(light.gradient).toContain('23, 38, 77');
@@ -3040,10 +3051,10 @@ test('Sidebar uses layered flowing SVG waves and a botanical sprig behind naviga
   const dark = await inspectDecoration();
   expect(dark.width).toBe(light.width);
   expect(dark.height).toBe(light.height);
-  expect(Math.abs(dark.decorationWidth - light.decorationWidth)).toBeLessThanOrEqual(1);
-  expect(dark.decorationHeight).toBe(light.decorationHeight);
-  expect(dark.waveCount).toBe(light.waveCount);
-  expect(dark.leafCount).toBe(light.leafCount);
+  expect(dark.decorationWidth).toBe(dark.width);
+  expect(dark.decorationHeight).toBe(dark.height);
+  expect(dark.artworkWidth).toBe(dark.width);
+  expect(dark.artworkHeight).toBe(dark.height);
   expect(dark.pointerEvents).toBe('none');
   expect(dark.contentZIndex).toBe('1');
   expect(dark.gradient).toContain('16, 24, 39');
@@ -3052,14 +3063,17 @@ test('Sidebar uses layered flowing SVG waves and a botanical sprig behind naviga
   await page.locator('#mobileMenu').click();
   await expect(sidebar).toHaveClass(/open/);
   const mobile = await inspectDecoration();
-  expect(Math.abs(mobile.decorationWidth - mobile.width)).toBeLessThanOrEqual(1);
-  expect(mobile.decorationHeight).toBe(mobile.height);
   expect(mobile.width).toBeLessThanOrEqual(310);
   expect(mobile.width).toBeGreaterThan(0);
+  expect(mobile.decorationWidth).toBe(mobile.width);
+  expect(mobile.decorationHeight).toBe(mobile.height);
+  expect(mobile.artworkWidth).toBe(mobile.width);
+  expect(mobile.artworkHeight).toBe(mobile.height);
   await page.locator('.nav-item[data-page="planner"]').click();
   await expect(page.locator('.mcv-import-panel')).toBeVisible();
   await expect(sidebar).not.toHaveClass(/open/);
 });
+
 
 
 test('No font selector is shown and the existing platform typeface remains fixed in Light and Dark Mode', async ({ page }) => {
@@ -3176,16 +3190,30 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
   expect(lightGeometry['#sidebar .brand-mark'].width).toBe(42);
   expect(lightGeometry['#sidebar .brand-mark'].height).toBe(42);
   expect(lightGeometry['#sidebar .profile-mini'].height).toBe(62);
-  expect(lightGeometry['#cloudAccountButton'].width).toBe(132);
-  expect(lightGeometry['#cloudAccountButton'].height).toBe(40);
-  expect(lightGeometry['#themeToggle'].width).toBe(120);
-  expect(lightGeometry['#themeToggle'].height).toBe(40);
+  expect(lightGeometry['#cloudAccountButton'].width).toBeGreaterThan(0);
+  expect(lightGeometry['#cloudAccountButton'].height).toBe(38);
+  expect(lightGeometry['#cloudAccountButton'].flexBasis).toBe('auto');
+  expect(lightGeometry['#themeToggle'].width).toBeGreaterThan(0);
+  expect(lightGeometry['#themeToggle'].height).toBe(38);
+  expect(lightGeometry['#themeToggle'].flexBasis).toBe('auto');
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
   const darkGeometry = await readSidebarGeometry();
 
   expect(darkGeometry).toEqual(lightGeometry);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileControlGeometry = await page.evaluate(() => {
+    const cloud = document.querySelector('#cloudAccountButton').getBoundingClientRect();
+    const theme = document.querySelector('#themeToggle').getBoundingClientRect();
+    return {
+      cloud: { width: Math.round(cloud.width), height: Math.round(cloud.height) },
+      theme: { width: Math.round(theme.width), height: Math.round(theme.height) }
+    };
+  });
+  expect(mobileControlGeometry.cloud.height).toBe(38);
+  expect(mobileControlGeometry.theme).toEqual({ width: 40, height: 40 });
 });
 
 test('Dashboard floating labels retain semantic colors in Light and Dark themes', async ({ page }) => {
@@ -3257,7 +3285,15 @@ test('Sidebar uses the supplied background SVG and workspace icon sprite', async
     complete: image.complete,
     width: image.naturalWidth,
     height: image.naturalHeight
-  }))).toEqual({ complete: true, width: 268, height: 880 });
+  }))).toEqual({ complete: true, width: 264, height: 900 });
+
+  const svgResponse = await page.request.get(new URL('sidebar-background-decor.svg', page.url()).toString());
+  expect(svgResponse.ok()).toBeTruthy();
+  const svgSource = await svgResponse.text();
+  expect(svgSource).toContain('width="264" height="900"');
+  expect(svgSource).toContain('preserveAspectRatio="none"');
+  expect(svgSource).toContain('stop-color="#17264D"');
+  expect(svgSource).toContain('stop-color="#753BA0"');
 
   const iconMap = {
     dashboard: 'overview',
