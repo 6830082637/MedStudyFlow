@@ -3214,7 +3214,7 @@ test('Dashboard hero gradient transitions through the sparkle color in Light Mod
   );
 
   const lightGradient = await readHeroGradient();
-  expect(lightGradient).toContain('rgb(255, 255, 255) 0%');
+  expect(lightGradient).toContain('rgb(235, 221, 247) 0%');
   expect(lightGradient).toContain('rgb(223, 229, 253) 72%');
   expect(lightGradient).toContain('rgb(241, 232, 245) 100%');
 
