@@ -3168,3 +3168,37 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
 
   expect(darkGeometry).toEqual(lightGeometry);
 });
+
+test('Dashboard floating labels retain semantic colors in Light and Dark themes', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const readLabelColors = () => page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const color = (selector) => getComputedStyle(document.querySelector(selector)).color;
+    return {
+      studySmart: color('.float-note.note-a'),
+      practice: color('.float-note.note-c'),
+      labTools: color('.float-note.note-b'),
+      successToken: root.getPropertyValue('--success-text').trim(),
+      infoToken: root.getPropertyValue('--info-text').trim(),
+      primaryToken: root.getPropertyValue('--primary-strong').trim()
+    };
+  });
+
+  const light = await readLabelColors();
+  expect(light.studySmart).toBe(light.successToken);
+  expect(light.practice).toBe(light.primaryToken);
+  expect(light.labTools).toBe(light.infoToken);
+  expect(new Set([light.studySmart, light.practice, light.labTools]).size).toBe(3);
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const dark = await readLabelColors();
+  expect(dark.studySmart).toBe(dark.successToken);
+  expect(dark.practice).toBe(dark.primaryToken);
+  expect(dark.labTools).toBe(dark.infoToken);
+  expect(new Set([dark.studySmart, dark.practice, dark.labTools]).size).toBe(3);
+});
