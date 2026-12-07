@@ -2794,7 +2794,7 @@ test('Lavender Twilight reference shell matches the supplied dashboard layout', 
 });
 
 
-test('Theme switching changes colors only, Template Font applies globally, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
+test('Theme switching changes colors only, FC Vision Rounded is fixed across the UI, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(10000);
   await preparePage(page);
