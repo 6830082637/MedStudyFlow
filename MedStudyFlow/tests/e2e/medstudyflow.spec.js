@@ -3227,3 +3227,39 @@ test('Dashboard hero gradient transitions through the sparkle color in Light Mod
   expect(darkGradient).toContain('rgb(36, 51, 77)');
   expect(darkGradient).not.toContain('rgb(223, 229, 253)');
 });
+
+test('Sidebar uses the supplied background SVG and workspace icon sprite', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+
+  const artwork = page.locator('.sidebar-decoration-art');
+  await expect(artwork).toBeVisible();
+  await expect.poll(() => artwork.evaluate((image) => ({
+    complete: image.complete,
+    width: image.naturalWidth,
+    height: image.naturalHeight
+  }))).toEqual({ complete: true, width: 268, height: 880 });
+
+  const iconMap = {
+    dashboard: 'overview',
+    analytics: 'learning-analytics',
+    recommendations: 'study-recommendations',
+    subjects: 'subjects',
+    planner: 'study-planner',
+    labmate: 'labmate',
+    quizgen: 'quizgen'
+  };
+
+  for (const [pageName, iconName] of Object.entries(iconMap)) {
+    const icon = page.locator(`.nav-item[data-page="${pageName}"] .nav-icon-svg`);
+    await expect(icon).toBeVisible();
+    await expect(icon.locator('use')).toHaveAttribute('href', `workspace-icons-sprite.svg#${iconName}`);
+    const size = await icon.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    });
+    expect(size).toEqual({ width: 18, height: 18 });
+  }
+
+  await expect(page.locator('.nav-item[data-page="settings"] .nav-icon')).toHaveText('⚙');
+});
