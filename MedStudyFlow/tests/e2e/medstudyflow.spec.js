@@ -3202,3 +3202,26 @@ test('Dashboard floating labels retain semantic colors in Light and Dark themes'
   expect(dark.labTools).toBe(dark.infoToken);
   expect(new Set([dark.studySmart, dark.practice, dark.labTools]).size).toBe(3);
 });
+
+test('Dashboard hero gradient transitions through the sparkle color in Light Mode', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const readHeroGradient = () => page.locator('.hero-panel').evaluate((element) =>
+    getComputedStyle(element).backgroundImage
+  );
+
+  const lightGradient = await readHeroGradient();
+  expect(lightGradient).toContain('rgb(255, 255, 255) 0%');
+  expect(lightGradient).toContain('rgb(223, 229, 253) 72%');
+  expect(lightGradient).toContain('rgb(241, 232, 245) 100%');
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkGradient = await readHeroGradient();
+  expect(darkGradient).toContain('rgb(27, 40, 64)');
+  expect(darkGradient).toContain('rgb(36, 51, 77)');
+  expect(darkGradient).not.toContain('rgb(223, 229, 253)');
+});
