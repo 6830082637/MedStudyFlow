@@ -3217,8 +3217,8 @@ test('Dashboard hero gradient transitions through the sparkle color in Light Mod
   expect(lightGradient).toContain('rgb(255, 255, 255) 0%');
   expect(lightGradient).toContain('rgb(247, 246, 255) 45%');
   expect(lightGradient).toContain('rgb(223, 229, 253) 72%');
-  expect(lightGradient).toContain('rgb(224, 207, 251) 84%');
-  expect(lightGradient).toContain('rgb(241, 232, 245) 100%');
+  expect(lightGradient).toContain('rgb(224, 207, 251) 100%');
+  expect(lightGradient).not.toContain('rgb(241, 232, 245)');
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
