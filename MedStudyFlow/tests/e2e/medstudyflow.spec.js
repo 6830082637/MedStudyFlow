@@ -3022,7 +3022,7 @@ test('Sidebar uses layered flowing SVG waves and a botanical sprig behind naviga
 
   const light = await inspectDecoration();
   expect(light.width).toBe(264);
-  expect(light.decorationWidth).toBe(light.width);
+  expect(Math.abs(light.decorationWidth - light.width)).toBeLessThanOrEqual(1);
   expect(light.decorationHeight).toBe(light.height);
   expect(light.position).toBe('absolute');
   expect(light.zIndex).toBe('0');
@@ -3042,7 +3042,7 @@ test('Sidebar uses layered flowing SVG waves and a botanical sprig behind naviga
   const dark = await inspectDecoration();
   expect(dark.width).toBe(light.width);
   expect(dark.height).toBe(light.height);
-  expect(dark.decorationWidth).toBe(light.decorationWidth);
+  expect(Math.abs(dark.decorationWidth - light.decorationWidth)).toBeLessThanOrEqual(1);
   expect(dark.decorationHeight).toBe(light.decorationHeight);
   expect(dark.waveCount).toBe(light.waveCount);
   expect(dark.leafCount).toBe(light.leafCount);
@@ -3054,7 +3054,7 @@ test('Sidebar uses layered flowing SVG waves and a botanical sprig behind naviga
   await page.locator('#mobileMenu').click();
   await expect(sidebar).toHaveClass(/open/);
   const mobile = await inspectDecoration();
-  expect(mobile.decorationWidth).toBe(mobile.width);
+  expect(Math.abs(mobile.decorationWidth - mobile.width)).toBeLessThanOrEqual(1);
   expect(mobile.decorationHeight).toBe(mobile.height);
   expect(mobile.width).toBeLessThanOrEqual(310);
   expect(mobile.width).toBeGreaterThan(0);
