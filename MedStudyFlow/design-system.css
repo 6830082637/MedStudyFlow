@@ -4157,3 +4157,175 @@ html.dark .nav-icon-svg {
   overflow: visible;
   pointer-events: none;
 }
+
+/* ==========================================================================
+   Sidebar full-bleed artwork + Light/Dark geometry parity
+   Keep the supplied SVG flush to every Sidebar edge and normalize the
+   brand, profile, Cloud Login, and theme-toggle control dimensions.
+   ========================================================================== */
+html:not(.dark) .sidebar,
+html.dark .sidebar {
+  top: 0;
+  bottom: 0;
+  height: auto;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+html:not(.dark) .sidebar > .sidebar-decoration,
+html.dark .sidebar > .sidebar-decoration {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
+html:not(.dark) .sidebar-decoration-art,
+html.dark .sidebar-decoration-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 100%;
+  min-height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  object-position: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  transform: none;
+}
+
+/* Logo frame and image use identical physical dimensions in both themes. */
+html:not(.dark) .brand-mark,
+html.dark .brand-mark {
+  box-sizing: border-box;
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+  flex: 0 0 42px;
+  padding: 3px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+html:not(.dark) .brand-mark img,
+html.dark .brand-mark img {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+/* The profile/workspace identity card is 62px tall in both themes. */
+html:not(.dark) .profile-mini,
+html.dark .profile-mini {
+  box-sizing: border-box;
+  min-height: 62px;
+  padding: 13px 11px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 15px;
+}
+
+html:not(.dark) .profile-mini .avatar,
+html.dark .profile-mini .avatar {
+  box-sizing: border-box;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  flex: 0 0 34px;
+}
+
+/* Fixed desktop widths prevent mode labels from changing button geometry. */
+html:not(.dark) .topbar-right .cloud-account-button,
+html.dark .topbar-right .cloud-account-button {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  min-width: 132px;
+  max-width: 132px;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  flex: 0 0 132px;
+  padding: 0 10px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+html:not(.dark) #themeToggle,
+html.dark #themeToggle {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 120px;
+  min-width: 120px;
+  max-width: 120px;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  flex: 0 0 120px;
+  padding: 0 10px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  html:not(.dark) .topbar-right .cloud-account-button,
+  html.dark .topbar-right .cloud-account-button {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    flex: 0 1 auto;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  html:not(.dark) #themeToggle,
+  html.dark #themeToggle {
+    width: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    flex: 0 0 40px;
+    padding: 0;
+  }
+
+  #themeToggleLabel {
+    display: none;
+  }
+}
