@@ -3097,3 +3097,74 @@ test('No font selector is shown and the existing platform typeface remains fixed
   for (const family of darkFonts.ui) expect(family).toContain('IBM Plex Sans Thai');
   expect(darkFonts.number).toContain('Inter');
 });
+
+test('Sidebar logo, text, spacing and navigation geometry match between Light and Dark modes', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.locator('#sidebar')).toBeVisible();
+
+  const readSidebarGeometry = () => page.evaluate(() => {
+    const selectors = [
+      '#sidebar',
+      '#sidebar .brand',
+      '#sidebar .brand-mark',
+      '#sidebar .brand-mark img',
+      '#sidebar .brand-copy',
+      '#sidebar .brand-name',
+      '#sidebar .brand-caption',
+      '#sidebar .profile-mini',
+      '#sidebar .profile-mini .avatar',
+      '#sidebar .profile-name',
+      '#sidebar .profile-sub',
+      '#sidebar .nav-label',
+      '#sidebar .main-nav',
+      '#sidebar .main-nav .nav-item',
+      '#sidebar .main-nav .nav-item .nav-icon',
+      '#sidebar .sidebar-bottom',
+      '#sidebar .offline-card',
+      '#sidebar .online-dot',
+      '#sidebar .offline-card strong',
+      '#sidebar .offline-card small',
+      '#sidebar .sidebar-bottom .nav-item'
+    ];
+
+    return Object.fromEntries(selectors.map((selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return [selector, null];
+
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const round = (value) => Math.round(value * 100) / 100;
+
+      return [selector, {
+        x: round(rect.x),
+        y: round(rect.y),
+        width: round(rect.width),
+        height: round(rect.height),
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize,
+        fontWeight: style.fontWeight,
+        lineHeight: style.lineHeight,
+        letterSpacing: style.letterSpacing,
+        display: style.display,
+        alignItems: style.alignItems,
+        gap: style.gap,
+        padding: style.padding,
+        margin: style.margin,
+        borderWidth: style.borderWidth,
+        borderRadius: style.borderRadius,
+        flexBasis: style.flexBasis
+      }];
+    }));
+  });
+
+  const lightGeometry = await readSidebarGeometry();
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkGeometry = await readSidebarGeometry();
+
+  expect(darkGeometry).toEqual(lightGeometry);
+});
