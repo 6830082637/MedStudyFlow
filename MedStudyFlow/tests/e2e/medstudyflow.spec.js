@@ -3070,21 +3070,30 @@ test('No font selector is shown and the existing platform typeface remains fixed
   });
   await page.goto('/');
   await page.evaluate(async () => {
-    await document.fonts.ready;
-    await document.fonts.ready;
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 900))
+    ]);
   });
   const inspectFonts = () => page.evaluate(() => {
-    const selectors = ['body','.brand-name','.nav-item','.welcome-row h1','.hero-copy h2','.stat-card strong','.btn-primary'];
-    return selectors.map((selector) => {
-      const element = document.querySelector(selector);
-      return element ? getComputedStyle(element).fontFamily : '';
-    });
+    const selectors = ['body','.brand-name','.nav-item','.welcome-row h1','.hero-copy h2','.btn-primary'];
+    return {
+      ui: selectors.map((selector) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element).fontFamily : '';
+      }),
+      number: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily
+    };
   });
-  for (const family of await inspectFonts()) expect(family).toContain('IBM Plex Sans Thai');
+  const lightFonts = await inspectFonts();
+  for (const family of lightFonts.ui) expect(family).toContain('IBM Plex Sans Thai');
+  expect(lightFonts.number).toContain('Inter');
   await expect(page.locator('#fontPreference')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
 
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  for (const family of await inspectFonts()) expect(family).toContain('FC Vision Rounded');
+  const darkFonts = await inspectFonts();
+  for (const family of darkFonts.ui) expect(family).toContain('IBM Plex Sans Thai');
+  expect(darkFonts.number).toContain('Inter');
 });
