@@ -23,7 +23,7 @@
       const legacy = localStorage.getItem("mt-studyflow-theme-mode");
       if (VALID_THEMES.has(legacy)) preference = legacy;
     }
-    // Remove the retired font-picker preference; FC Vision Rounded is fixed.
+    // Remove the retired font-picker preference; the app now has one fixed font stack.
     localStorage.removeItem("mt-studyflow-font");
   } catch (error) {
     console.warn("Appearance preferences are unavailable in this browser:", error);
