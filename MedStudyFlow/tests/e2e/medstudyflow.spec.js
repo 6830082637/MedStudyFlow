@@ -2794,7 +2794,7 @@ test('Lavender Twilight reference shell matches the supplied dashboard layout', 
 });
 
 
-test('Theme switching changes colors only, FC Vision Rounded is fixed across the UI, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
+test('Theme switching changes colors only, keeps the default application fonts, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(10000);
   await preparePage(page);
@@ -2916,40 +2916,38 @@ test('Theme switching changes colors only, FC Vision Rounded is fixed across the
   await expect(page.locator('#fontPreference')).toHaveCount(0);
 
   const fontCheck = await page.evaluate(async () => {
-    await document.fonts.load('700 16px "FC Vision Rounded"');
     await document.fonts.ready;
     const selectors = [
       'body',
       '.page-heading h1',
       '.nav-item',
       '.btn-primary',
-      '.page-content input',
-      '.stat-card strong'
+      '.page-content input'
     ];
     return {
-      loaded: document.fonts.check('700 16px "FC Vision Rounded"'),
       families: selectors.map((selector) => {
         const element = document.querySelector(selector);
         return element ? getComputedStyle(element).fontFamily : null;
       }),
+      numericFamily: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily,
       legacyPreference: localStorage.getItem('mt-studyflow-font'),
       preset: document.documentElement.dataset.fontPreset || null
     };
   });
-  expect(fontCheck.loaded).toBe(true);
-  for (const family of fontCheck.families) expect(family).toContain('FC Vision Rounded');
+  for (const family of fontCheck.families) expect(family).toContain('IBM Plex Sans Thai');
+  expect(fontCheck.numericFamily).toContain('Inter');
   expect(fontCheck.legacyPreference).toBe(null);
   expect(fontCheck.preset).toBe(null);
 
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
-    .toContain('FC Vision Rounded');
+    .toContain('IBM Plex Sans Thai');
   await page.reload();
   await page.locator('.nav-item[data-page="settings"]').click();
   await expect(page.locator('#fontPreference')).toHaveCount(0);
   expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
-    .toContain('FC Vision Rounded');
+    .toContain('IBM Plex Sans Thai');
   expect(await page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
 
   await page.locator('.nav-item[data-page="planner"]').click();
@@ -3064,15 +3062,15 @@ test('Sidebar uses layered flowing SVG waves and a botanical sprig behind naviga
 });
 
 
-test('FC Vision Rounded is the fixed platform typeface in Light and Dark Mode', async ({ page }) => {
+test('No font selector is shown and the existing platform typeface remains fixed in Light and Dark Mode', async ({ page }) => {
   await preparePage(page);
   await page.addInitScript(() => {
     localStorage.setItem('mt-studyflow-theme', 'light');
-    localStorage.setItem('mt-studyflow-font', 'sarabun');
+    localStorage.setItem('mt-studyflow-font', 'prompt');
   });
   await page.goto('/');
   await page.evaluate(async () => {
-    await document.fonts.load('700 16px "FC Vision Rounded"');
+    await document.fonts.ready;
     await document.fonts.ready;
   });
   const inspectFonts = () => page.evaluate(() => {
@@ -3082,7 +3080,7 @@ test('FC Vision Rounded is the fixed platform typeface in Light and Dark Mode', 
       return element ? getComputedStyle(element).fontFamily : '';
     });
   });
-  for (const family of await inspectFonts()) expect(family).toContain('FC Vision Rounded');
+  for (const family of await inspectFonts()) expect(family).toContain('IBM Plex Sans Thai');
   await expect(page.locator('#fontPreference')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
 
