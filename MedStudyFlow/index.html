@@ -63,6 +63,69 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
+      <div class="sidebar-decoration" aria-hidden="true">
+        <svg class="sidebar-decoration-art" viewBox="0 0 268 880" preserveAspectRatio="none" focusable="false">
+          <defs>
+            <linearGradient id="sidebar-wave-field" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#26356F" stop-opacity=".05" />
+              <stop offset=".48" stop-color="#413078" stop-opacity=".20" />
+              <stop offset="1" stop-color="#8E44AD" stop-opacity=".30" />
+            </linearGradient>
+            <linearGradient id="sidebar-wave-one" x1="0" y1="0" x2="1" y2=".2">
+              <stop offset="0" stop-color="#26356F" stop-opacity=".16" />
+              <stop offset=".48" stop-color="#603A82" stop-opacity=".26" />
+              <stop offset="1" stop-color="#8E44AD" stop-opacity=".32" />
+            </linearGradient>
+            <linearGradient id="sidebar-wave-two" x1="0" y1="0" x2="1" y2=".3">
+              <stop offset="0" stop-color="#17264D" stop-opacity=".12" />
+              <stop offset=".52" stop-color="#413078" stop-opacity=".24" />
+              <stop offset="1" stop-color="#753BA0" stop-opacity=".30" />
+            </linearGradient>
+            <linearGradient id="sidebar-wave-three" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#26356F" stop-opacity=".10" />
+              <stop offset=".6" stop-color="#603A82" stop-opacity=".20" />
+              <stop offset="1" stop-color="#8E44AD" stop-opacity=".24" />
+            </linearGradient>
+            <linearGradient id="sidebar-leaf-light" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#C6A0E8" stop-opacity=".46" />
+              <stop offset="1" stop-color="#8E44AD" stop-opacity=".22" />
+            </linearGradient>
+            <linearGradient id="sidebar-leaf-deep" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#B98AD6" stop-opacity=".40" />
+              <stop offset="1" stop-color="#753BA0" stop-opacity=".20" />
+            </linearGradient>
+          </defs>
+
+          <!-- Broad, quiet color field beneath the flowing ribbons. -->
+          <path class="sidebar-wave sidebar-wave-field"
+            d="M-18 660 C47 660 105 635 159 604 C211 575 246 518 286 466 L286 900 L-18 900 Z"
+            fill="url(#sidebar-wave-field)" />
+
+          <!-- Three smooth Bezier ribbons echo the reference's sweeping arcs. -->
+          <path class="sidebar-wave sidebar-wave-one"
+            d="M-18 652 C52 651 111 625 164 594 C213 566 247 516 286 474 L286 514 C248 555 215 601 165 628 C111 658 51 682 -18 690 Z"
+            fill="url(#sidebar-wave-one)" stroke="#B98AD6" stroke-opacity=".24" stroke-width="1.5" />
+          <path class="sidebar-wave sidebar-wave-two"
+            d="M-18 752 C54 749 113 721 168 689 C216 662 249 625 286 587 L286 632 C249 671 216 704 166 733 C111 766 51 789 -18 794 Z"
+            fill="url(#sidebar-wave-two)" stroke="#8E44AD" stroke-opacity=".24" stroke-width="1.4" />
+          <path class="sidebar-wave sidebar-wave-three"
+            d="M-18 824 C55 819 116 789 171 757 C219 730 251 695 286 660 L286 695 C250 735 218 766 168 796 C111 831 51 852 -18 857 Z"
+            fill="url(#sidebar-wave-three)" />
+
+          <!-- Minimal botanical sprig anchored to the lower-right corner. -->
+          <g class="sidebar-botanical" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path class="botanical-stem"
+              d="M220 866 C216 822 211 786 215 751 C218 715 230 681 235 642"
+              stroke="#B98AD6" stroke-opacity=".34" stroke-width="2.2" />
+            <path class="botanical-leaf" d="M229 704 C207 692 190 675 190 652 C210 654 228 672 229 704 Z" fill="url(#sidebar-leaf-light)" stroke="#C6A0E8" stroke-opacity=".12" stroke-width="1" />
+            <path class="botanical-leaf" d="M224 729 C237 706 252 699 266 706 C263 725 244 739 224 729 Z" fill="url(#sidebar-leaf-deep)" stroke="#B98AD6" stroke-opacity=".12" stroke-width="1" />
+            <path class="botanical-leaf" d="M218 759 C198 746 180 741 165 751 C174 770 197 777 218 759 Z" fill="url(#sidebar-leaf-light)" stroke="#C6A0E8" stroke-opacity=".10" stroke-width="1" />
+            <path class="botanical-leaf" d="M218 784 C237 763 253 761 267 772 C261 791 241 801 218 784 Z" fill="url(#sidebar-leaf-deep)" stroke="#B98AD6" stroke-opacity=".10" stroke-width="1" />
+            <path class="botanical-leaf" d="M218 817 C198 803 181 801 166 812 C177 831 199 835 218 817 Z" fill="url(#sidebar-leaf-light)" stroke="#C6A0E8" stroke-opacity=".10" stroke-width="1" />
+            <path class="botanical-leaf" d="M218 839 C235 823 250 821 264 832 C257 849 238 857 218 839 Z" fill="url(#sidebar-leaf-deep)" stroke="#B98AD6" stroke-opacity=".10" stroke-width="1" />
+          </g>
+        </svg>
+      </div>
       <div class="brand">
         <div class="brand-mark"><img src="mt-studyflow-logo.svg" alt="MT StudyFlow app logo" /></div>
         <div class="brand-copy"><div class="brand-name">MT StudyFlow</div><div class="brand-caption"><span>FLOW EVERY CLASS,</span><span>PASS EVERY TEST</span></div></div>
