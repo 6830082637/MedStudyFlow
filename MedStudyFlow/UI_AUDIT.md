@@ -191,3 +191,14 @@ A 360px browser regression isolated the remaining 18px overflow to the fourth Qu
 - Verified the responsive corrections after the first CI run: gradient sidebar assertions now test the actual gradient rather than expecting a solid background, and desktop width rules no longer override Dark Mode mobile geometry.
 - Vercel Preview deployment for the latest commit is READY at `https://medstudyflow-ncgi5mwxq-supernova-73af.vercel.app`.
 - Remaining acceptance item: owner visual review of the rendered Preview across the actual target devices/pages. The app is not merged to Production.
+
+
+## Sidebar decorative refinement — Flowing waves and botanical sprig
+
+- Replaced the previous radial-glow/ellipse-leaf decoration with an inline, decorative SVG inside the existing Sidebar shell.
+- Added three smooth Bezier ribbon layers plus one soft lower color field, and a six-leaf botanical branch anchored at the lower-right.
+- Kept both the Light and Dark Sidebar gradient declarations, widths, padding, brand, workspace card, all navigation states, bottom status and settings controls unchanged.
+- The SVG is aria-hidden, non-interactive, non-selectable and layered at z-index 0; all existing Sidebar content remains at z-index 1.
+- The geometry is anchored to the Sidebar's own full width and height and scales with the responsive drawer.
+- Service Worker cache advanced to v53.
+- Added E2E checks for layer counts, size/position, stacking, pointer-events, both theme gradients and mobile drawer navigation.
