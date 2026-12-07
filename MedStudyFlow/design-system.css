@@ -4137,7 +4137,8 @@ html.dark .float-note.note-c {
   color: var(--primary-strong);
 }
 
-/* Hero journey gradient — white to periwinkle near the sparkle, preserving the original right edge. */
+/* Hero journey gradient — retain the original light left transition and right edge,
+   while adding lavender at the start of the right-hand section. */
 html:not(.dark) .hero-panel {
-  background: linear-gradient(116deg, #EBDDF7 0%, #DFE5FD 72%, var(--primary-soft) 100%);
+  background: linear-gradient(116deg, #FFFFFF 0%, #F7F6FF 45%, #DFE5FD 72%, #EBDDF7 84%, var(--primary-soft) 100%);
 }
