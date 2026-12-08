@@ -3320,64 +3320,100 @@ test('Sidebar uses the supplied background SVG and workspace icon sprite', async
 });
 
 
-test('Provided workspace icons are reused across matching Dashboard and feature sections', async ({ page }) => {
+
+test('Only Sidebar-matched symbols are replaced and original icon styling is inherited', async ({ page }) => {
   await preparePage(page);
   await page.addInitScript(() => {
     localStorage.setItem('mt-studyflow-theme', 'light');
     localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
-      subjects: [{ id: 'icon-subject-1', name: 'Hematology', code: 'MT101', description: '', createdAt: 1 }],
+      subjects: [],
       tasks: [],
       questions: [],
-      attempts: [{ id: 'icon-attempt-1', title: 'RBC Practice', subject: 'Hematology', createdAt: Date.now(), score: 8, total: 10, percent: 80 }],
+      attempts: [{
+        id: 'sidebar-icon-attempt',
+        title: 'RBC Practice',
+        subject: 'Hematology',
+        createdAt: Date.now(),
+        score: 8,
+        total: 10,
+        percent: 80
+      }],
       bookmarks: []
     }));
   });
   await page.goto('/');
 
-  const assertIcon = async (selector, symbol) => {
-    const use = page.locator(selector).locator('use').first();
-    await expect(use).toHaveAttribute('href', `workspace-icons-sprite.svg#${symbol}`);
+  const assertReplacement = async (selector, symbol) => {
+    await expect(page.locator(selector).locator('use').first())
+      .toHaveAttribute('href', `workspace-icons-sprite.svg#${symbol}-inherit`);
   };
 
-  const dashboardStats = page.locator('.stat-icon.workspace-icon-tile');
-  await expect(dashboardStats).toHaveCount(3);
-  await expect(page.locator('.stat-card .stat-icon.green')).toHaveText('✓');
-  await expect(dashboardStats.nth(0).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#subjects');
-  await expect(dashboardStats.nth(1).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#study-planner');
-  await expect(dashboardStats.nth(2).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#quizgen');
+  // Dashboard: replace only source glyphs that match a Sidebar feature.
+  await assertReplacement('.float-note.note-b', 'labmate');
+  await assertReplacement('.float-note.note-c', 'quizgen');
+  await assertReplacement('.stat-icon.blue', 'subjects');
+  await assertReplacement('.stat-icon.orange', 'study-planner');
+  await assertReplacement('.stat-icon.purple', 'quizgen');
+  await assertReplacement('.quick-icon.q-blue', 'subjects');
+  await assertReplacement('.quick-icon.q-green', 'labmate');
+  await assertReplacement('.quick-icon.q-purple', 'quizgen');
+  await assertReplacement('.quick-icon.q-orange', 'study-recommendations');
+  await assertReplacement('.recent-panel .attempt-badge', 'quizgen');
+  await assertReplacement('.empty-state .empty-icon', 'study-planner');
 
-  const quickLinks = page.locator('.quick-icon.workspace-icon-tile');
-  await expect(quickLinks).toHaveCount(4);
-  for (const [index, symbol] of ['subjects', 'labmate', 'quizgen', 'study-recommendations'].entries()) {
-    await expect(quickLinks.nth(index).locator('use')).toHaveAttribute('href', `workspace-icons-sprite.svg#${symbol}`);
-  }
-  await assertIcon('.float-note.note-a .float-note-icon', 'study-recommendations');
-  await assertIcon('.float-note.note-b .float-note-icon', 'labmate');
-  await assertIcon('.float-note.note-c .float-note-icon', 'quizgen');
-  await assertIcon('.attempt-badge.workspace-icon-tile', 'quizgen');
-  await assertIcon('.empty-icon.workspace-icon-tile', 'study-planner');
+  // The replacement inherits the original block's color and em-sized geometry.
+  const iconStyle = await page.locator('.stat-icon.blue').evaluate((element) => {
+    const block = getComputedStyle(element);
+    const svg = element.querySelector('svg');
+    const rect = svg.getBoundingClientRect();
+    return {
+      blockWidth: block.width,
+      blockHeight: block.height,
+      blockColor: block.color,
+      blockBackground: block.backgroundColor,
+      fontSize: block.fontSize,
+      borderRadius: block.borderRadius,
+      svgColor: getComputedStyle(svg).color,
+      svgWidth: rect.width,
+      svgHeight: rect.height
+    };
+  });
+  expect(iconStyle.blockWidth).toBe('44px');
+  expect(iconStyle.blockHeight).toBe('44px');
+  expect(iconStyle.blockColor).toBe(iconStyle.svgColor);
+  expect(iconStyle.svgWidth).toBeCloseTo(parseFloat(iconStyle.fontSize), 1);
+  expect(iconStyle.svgHeight).toBeCloseTo(parseFloat(iconStyle.fontSize), 1);
+  expect(iconStyle.blockBackground).not.toBe('rgba(0, 0, 0, 0)');
+  expect(iconStyle.borderRadius).not.toBe('0px');
+
+  // Similar-looking or action/decorative symbols stay untouched.
+  await expect(page.locator('.hero-orb span')).toHaveText('✦');
+  await expect(page.locator('.float-note.note-a')).toContainText('✓');
+  await expect(page.locator('.stat-icon.green')).toHaveText('✓');
 
   await page.locator('.nav-item[data-page="subjects"]').click();
-  await assertIcon('.panel-icon.workspace-icon-tile', 'subjects');
-  await assertIcon('.subject-symbol.workspace-icon-tile', 'subjects');
+  await assertReplacement('.section-grid .empty-icon', 'subjects');
 
   await page.locator('.nav-item[data-page="labmate"]').click();
-  await assertIcon('.calculator-panel .panel-icon.workspace-icon-tile', 'labmate');
+  await assertReplacement('.calculator-panel .panel-icon', 'labmate');
+  await expect(page.locator('.calc-tab[data-tab="cfu"] span')).toHaveText('▦');
 
   await page.locator('.nav-item[data-page="recommendations"]').click();
-  await assertIcon('.recommendation-intro-icon.workspace-icon-tile', 'study-recommendations');
+  await assertReplacement('.recommendation-intro-icon', 'study-recommendations');
 
   await page.locator('.nav-item[data-page="analytics"]').click();
-  const analyticsStats = page.locator('.analytics-stat-grid .stat-icon.workspace-icon-tile');
-  await expect(analyticsStats).toHaveCount(4);
-  for (const stat of await analyticsStats.all()) {
-    await expect(stat.locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#learning-analytics');
-  }
+  await expect(page.locator('.analytics-stat-grid .stat-icon.purple')).toHaveText('◈');
+  await expect(page.locator('.analytics-stat-grid .stat-icon.orange')).toHaveText('▣');
+  await assertReplacement('.analytics-recent-panel .attempt-badge', 'quizgen');
 
   await openQuizGen(page);
-  await assertIcon('.quizgen-empty-icon.workspace-icon-tile', 'quizgen');
-  await assertIcon('.quizgen-section-empty > span.workspace-icon-tile', 'quizgen');
+  await expect(page.locator('.quizgen-empty-icon')).toHaveText('✦');
+  await expect(page.locator('.quizgen-section-empty > span').first()).toHaveText('▤');
+  await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="history"]').click();
+  await assertReplacement('.exam-history-icon', 'quizgen');
+
+  await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="library"]').click();
   await page.locator('.quizgen-create-button').click();
-  await assertIcon('.quizgen-menu-icon.workspace-icon-tile', 'quizgen');
-  await expect(page.locator('.quizgen-menu-icon.workspace-icon-tile')).toHaveCount(2);
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await expect(page.locator('.study-set-builder .panel-icon')).toHaveText('▤');
 });
