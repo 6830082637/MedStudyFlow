@@ -3407,7 +3407,7 @@ test('Only Sidebar-matched symbols are replaced and original icon styling is inh
   await assertReplacement('.analytics-recent-panel .attempt-badge', 'quizgen');
 
   await openQuizGen(page);
-  await expect(page.locator('.quizgen-empty-icon')).toHaveText('✦');
+  await expect(page.locator('.quizgen-empty:not(.quizgen-search-empty) .quizgen-empty-icon')).toHaveText('✦');
   await expect(page.locator('.quizgen-section-empty > span').first()).toHaveText('▤');
   await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="history"]').click();
   await assertReplacement('.exam-history-icon', 'quizgen');
