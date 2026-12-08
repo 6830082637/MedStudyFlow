@@ -3442,6 +3442,7 @@ test('Sidebar logo dimensions and slogan color stay identical between Light and 
     return {
       sizes,
       markShadow: markStyle.boxShadow,
+      markBorderColor: markStyle.borderColor,
       markRadius: markStyle.borderRadius,
       captionColor: getComputedStyle(caption).color,
       lineColors: spans.map((span) => getComputedStyle(span).color)
