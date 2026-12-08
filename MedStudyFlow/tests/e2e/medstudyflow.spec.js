@@ -3197,7 +3197,7 @@ test('Supplied Sidebar SVG fills the complete Sidebar in both themes and respons
 
   const sidebar = page.locator('.sidebar');
   const decoration = page.locator('.sidebar-decoration');
-  const artwork = page.locator('.sidebar-decoration-art');
+  const artwork = page.locator('.sidebar-decoration-art-light');
   await expect(sidebar).toBeVisible();
   await expect(decoration).toBeAttached();
   await expect(artwork).toBeVisible();
@@ -3205,7 +3205,11 @@ test('Supplied Sidebar SVG fills the complete Sidebar in both themes and respons
   const inspectDecoration = () => page.evaluate(() => {
     const sidebarEl = document.querySelector('.sidebar');
     const decorationEl = sidebarEl?.querySelector('.sidebar-decoration');
-    const artworkEl = sidebarEl?.querySelector('.sidebar-decoration-art');
+    const artworkEl = sidebarEl?.querySelector(
+      document.documentElement.classList.contains('dark')
+        ? '.sidebar-decoration-art-dark'
+        : '.sidebar-decoration-art-light'
+    );
     const brand = sidebarEl?.querySelector('.brand');
     const sidebarRect = sidebarEl?.getBoundingClientRect();
     const decorationRect = decorationEl?.getBoundingClientRect();
@@ -3232,6 +3236,10 @@ test('Supplied Sidebar SVG fills the complete Sidebar in both themes and respons
       pointerEvents: artworkStyle?.pointerEvents,
       objectFit: artworkStyle?.objectFit,
       artworkOpacity: artworkStyle?.opacity,
+      artworkSrc: artworkEl?.getAttribute('src'),
+      artworkComplete: artworkEl?.complete,
+      artworkNaturalWidth: artworkEl?.naturalWidth,
+      artworkNaturalHeight: artworkEl?.naturalHeight,
       decorationBackgroundImage: decorationStyle?.backgroundImage,
       decorationBackgroundSize: decorationStyle?.backgroundSize,
       contentZIndex: brandStyle?.zIndex,
@@ -3268,10 +3276,14 @@ test('Supplied Sidebar SVG fills the complete Sidebar in both themes and respons
   expect(dark.decorationHeight).toBe(dark.height);
   expect(dark.artworkWidth).toBe(dark.width);
   expect(dark.artworkHeight).toBe(dark.height);
+  await expect(page.locator('.sidebar-decoration-art-dark')).toBeVisible();
   expect(dark.pointerEvents).toBe('none');
-  expect(dark.artworkOpacity).toBe('0');
-  expect(dark.decorationBackgroundImage).toContain('sidebar-background-dark.svg');
-  expect(dark.decorationBackgroundSize).toBe('100% 100%');
+  expect(dark.artworkOpacity).toBe('1');
+  expect(dark.artworkSrc).toBe('sidebar-background-dark.svg');
+  expect(dark.artworkComplete).toBe(true);
+  expect(dark.artworkNaturalWidth).toBe(268);
+  expect(dark.artworkNaturalHeight).toBe(880);
+  expect(dark.decorationBackgroundImage).toBe('none');
   expect(dark.contentZIndex).toBe('1');
   expect(dark.gradient).toContain('16, 24, 39');
 
@@ -3334,7 +3346,7 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await expect(page.locator('#sidebar')).toBeVisible();
-  await expect(page.locator('.sidebar-decoration-art')).toBeVisible();
+  await expect(page.locator('.sidebar-decoration-art-light')).toBeVisible();
   await expect(page.locator('#cloudAccountButton')).toBeVisible();
   await expect(page.locator('#themeToggle')).toBeVisible();
 
@@ -3342,7 +3354,6 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
     const selectors = [
       '#sidebar',
       '#sidebar .sidebar-decoration',
-      '#sidebar .sidebar-decoration-art',
       '#sidebar .brand',
       '#sidebar .brand-mark',
       '#sidebar .brand-mark img',
@@ -3367,7 +3378,7 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
       '#themeToggle'
     ];
 
-    return Object.fromEntries(selectors.map((selector) => {
+    const geometry = Object.fromEntries(selectors.map((selector) => {
       const element = document.querySelector(selector);
       if (!element) return [selector, null];
 
@@ -3395,6 +3406,34 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
         flexBasis: style.flexBasis
       }];
     }));
+    const activeArtwork = document.querySelector(
+      document.documentElement.classList.contains('dark')
+        ? '#sidebar .sidebar-decoration-art-dark'
+        : '#sidebar .sidebar-decoration-art-light'
+    );
+    const artworkRect = activeArtwork?.getBoundingClientRect();
+    const artworkStyle = activeArtwork ? getComputedStyle(activeArtwork) : null;
+    const round = (value) => Math.round(value * 100) / 100;
+    geometry['#sidebar .sidebar-decoration-art'] = activeArtwork && artworkRect ? {
+      x: round(artworkRect.x),
+      y: round(artworkRect.y),
+      width: round(artworkRect.width),
+      height: round(artworkRect.height),
+      fontFamily: artworkStyle.fontFamily,
+      fontSize: artworkStyle.fontSize,
+      fontWeight: artworkStyle.fontWeight,
+      lineHeight: artworkStyle.lineHeight,
+      letterSpacing: artworkStyle.letterSpacing,
+      display: artworkStyle.display,
+      alignItems: artworkStyle.alignItems,
+      gap: artworkStyle.gap,
+      padding: artworkStyle.padding,
+      margin: artworkStyle.margin,
+      borderWidth: artworkStyle.borderWidth,
+      borderRadius: artworkStyle.borderRadius,
+      flexBasis: artworkStyle.flexBasis
+    } : null;
+    return geometry;
   });
 
   const lightGeometry = await readSidebarGeometry();
@@ -3415,6 +3454,7 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.locator('.sidebar-decoration-art-dark')).toBeVisible();
   const darkGeometry = await readSidebarGeometry();
 
   expect(darkGeometry).toEqual(lightGeometry);
@@ -3495,7 +3535,7 @@ test('Sidebar uses the supplied background SVG and workspace icon sprite', async
   await preparePage(page);
   await page.goto('/');
 
-  const artwork = page.locator('.sidebar-decoration-art');
+  const artwork = page.locator('.sidebar-decoration-art-light');
   await expect(artwork).toBeVisible();
   await expect.poll(() => artwork.evaluate((image) => ({
     complete: image.complete,

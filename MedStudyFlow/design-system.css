@@ -4802,14 +4802,20 @@ html.dark .quizgen-launch-option.timed-option .quizgen-launch-duration-select:ho
   background: color-mix(in srgb, var(--primary-soft) 88%, #101827 12%);
 }
 
-/* Dark Mode uses only the background artwork from the uploaded sidebar SVG. */
-html.dark .sidebar-decoration {
-  opacity: 1;
-  background-image: url('sidebar-background-dark.svg');
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 100% 100%;
+/* Display the theme-matched SVG as a real image layer inside the Sidebar.
+   This avoids depending on a CSS background URL while preserving full-frame fit. */
+html:not(.dark) .sidebar-decoration-art-light {
+  display: block !important;
+  opacity: 1 !important;
 }
-html.dark .sidebar-decoration-art {
-  opacity: 0;
+html:not(.dark) .sidebar-decoration-art-dark {
+  display: none !important;
+}
+html.dark .sidebar-decoration-art-light {
+  display: none !important;
+}
+html.dark .sidebar-decoration-art-dark {
+  display: block !important;
+  opacity: 1 !important;
+  filter: saturate(1.5) contrast(1.2) brightness(1.1);
 }
