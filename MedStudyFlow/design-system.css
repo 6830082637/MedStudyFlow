@@ -4326,3 +4326,72 @@ html.dark #themeToggle {
     display: none;
   }
 }
+
+
+/* Shared workspace icon sprite — use supplied Lavender Twilight symbols
+   consistently wherever the matching feature appears, not only in the Sidebar. */
+.workspace-feature-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.workspace-icon-tile {
+  background: linear-gradient(145deg, #223155 0%, #303674 58%, #413078 100%) !important;
+  color: #F3E9FF !important;
+  border: 1px solid rgba(208, 203, 246, .24);
+  box-shadow: 0 4px 10px rgba(23, 38, 77, .16);
+}
+.stat-icon.workspace-icon-tile .workspace-feature-icon,
+.quick-icon.workspace-icon-tile .workspace-feature-icon { width: 21px; height: 21px; }
+.subject-symbol.workspace-icon-tile .workspace-feature-icon { width: 23px; height: 23px; }
+.panel-icon.workspace-icon-tile .workspace-feature-icon { width: 21px; height: 21px; }
+.attempt-badge.workspace-icon-tile .workspace-feature-icon { width: 18px; height: 18px; }
+.recommendation-intro-icon.workspace-icon-tile .workspace-feature-icon { width: 23px; height: 23px; }
+
+.float-note-icon.workspace-icon-tile {
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  padding: 1px;
+  vertical-align: -3px;
+  border-radius: 5px;
+  box-shadow: none;
+}
+.float-note-icon.workspace-icon-tile .workspace-feature-icon { width: 12px; height: 12px; }
+
+.empty-icon.workspace-icon-tile .workspace-feature-icon,
+.ready-icon.workspace-icon-tile .workspace-feature-icon,
+.quizgen-menu-icon.workspace-icon-tile .workspace-feature-icon { width: 20px; height: 20px; }
+
+.quizgen-card-art > span.workspace-icon-tile {
+  display: inline-grid;
+  width: 48px;
+  height: 48px;
+  padding: 8px;
+  place-items: center;
+  border-radius: 15px;
+}
+.quizgen-card-art > span.workspace-icon-tile .workspace-feature-icon { width: 30px; height: 30px; }
+
+.quizgen-section-empty > span.workspace-icon-tile {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 11px;
+}
+.quizgen-section-empty > span.workspace-icon-tile .workspace-feature-icon,
+.quizgen-launch-option-icon.workspace-icon-tile .workspace-feature-icon,
+.exam-history-icon.workspace-icon-tile .workspace-feature-icon { width: 20px; height: 20px; }
+
+/* Both themes reuse the sprite's native lavender glyphs on the same navy tile. */
+html.dark .workspace-icon-tile,
+html:not(.dark) .workspace-icon-tile {
+  background: linear-gradient(145deg, #223155 0%, #303674 58%, #413078 100%) !important;
+  color: #F3E9FF !important;
+}
