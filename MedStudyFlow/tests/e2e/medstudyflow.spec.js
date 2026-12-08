@@ -1861,6 +1861,45 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(page.locator('#pageContent')).not.toContainText('ความคืบหน้าการทำข้อสอบ');
   await expect(page.locator('#pageContent')).not.toContainText('กำลังทำข้อ');
   await expect(page.locator('.exam-question-grid .exam-question-jump')).toHaveCount(10);
+  await expect(page.locator('.exam-workspace')).toBeVisible();
+
+  await page.locator('.exam-question-combined .study-answer-option').first().click();
+  await page.locator('.question-bookmark-button').click();
+  await page.locator('.question-review-button').click();
+  const readExamTheme = () => page.evaluate(() => {
+    const style = (selector) => getComputedStyle(document.querySelector(selector));
+    const rect = (selector) => {
+      const r = document.querySelector(selector).getBoundingClientRect();
+      return [r.width, r.height].map((value) => Math.round(value * 100) / 100);
+    };
+    const root = getComputedStyle(document.documentElement);
+    const normalizeColor = (value) => {
+      const probe = document.createElement('span');
+      probe.style.color = value;
+      document.body.append(probe);
+      const normalized = getComputedStyle(probe).color;
+      probe.remove();
+      return normalized;
+    };
+    return {
+      layout: ['.exam-workspace', '.exam-navigation-panel', '.exam-question-combined', '.exam-annotation-toolbar']
+        .map(rect),
+      primarySoft: normalizeColor(root.getPropertyValue('--primary-soft').trim()),
+      amberSoft: normalizeColor(root.getPropertyValue('--bg-warning').trim()),
+      selectedOption: style('.study-answer-option:has(input:checked)').backgroundColor,
+      currentNumber: style('.exam-question-jump.is-current').backgroundColor,
+      bookmark: style('.question-bookmark-button.is-active').backgroundColor,
+      review: style('.question-review-button.is-active').backgroundColor,
+      activeTool: style('.exam-annotation-tool-button.is-active').backgroundColor,
+      workspaceBackground: style('.exam-workspace').backgroundImage
+    };
+  });
+  const lightExamTheme = await readExamTheme();
+  expect(lightExamTheme.selectedOption).toBe(lightExamTheme.primarySoft);
+  expect(lightExamTheme.currentNumber).toBe(lightExamTheme.primarySoft);
+  expect(lightExamTheme.activeTool).toBe(lightExamTheme.primarySoft);
+  expect(lightExamTheme.bookmark).toBe(lightExamTheme.primarySoft);
+  expect(lightExamTheme.review).toBe(lightExamTheme.amberSoft);
 
   const menuToggle = page.locator('[data-action="exam-session-menu-toggle"]');
   await expect(menuToggle).toBeVisible();
@@ -1869,6 +1908,16 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('.exam-session-menu')).toContainText('เต็มจอ');
   await expect(page.locator('.exam-session-menu')).toContainText('ออกจากข้อสอบ');
+  await page.locator('[data-action="exam-theme-toggle"]').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkExamTheme = await readExamTheme();
+  expect(darkExamTheme.layout).toEqual(lightExamTheme.layout);
+  expect(darkExamTheme.workspaceBackground).not.toEqual(lightExamTheme.workspaceBackground);
+  expect(darkExamTheme.selectedOption).toBe(darkExamTheme.primarySoft);
+  expect(darkExamTheme.currentNumber).toBe(darkExamTheme.primarySoft);
+  expect(darkExamTheme.bookmark).toBe(darkExamTheme.primarySoft);
+  expect(darkExamTheme.review).toBe(darkExamTheme.amberSoft);
+  expect(darkExamTheme.activeTool).toBe(darkExamTheme.primarySoft);
 
   const toolbar = page.locator('.exam-annotation-toolbar');
   await expect(toolbar.locator('[data-tool="transform"]')).toBeVisible();
