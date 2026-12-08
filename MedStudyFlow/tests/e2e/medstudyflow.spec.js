@@ -1879,46 +1879,85 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(toolbar.locator('[data-action="exam-annotation-color-open"]')).toHaveText('');
   await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
 
+  await menuToggle.click();
+  await page.locator('[data-action="exam-question-picker-open"]').click();
+  const statusLegend = page.locator('.exam-question-picker-modal .exam-navigation-legend');
+  await expect(statusLegend).toBeVisible();
+
   const readExamAppearance = () => page.evaluate(() => {
     const main = document.querySelector('.main-area');
     const content = document.querySelector('#pageContent');
     const timer = document.querySelector('#examCountdown');
-    const mainStyle = getComputedStyle(main);
-    const contentStyle = getComputedStyle(content);
+    const legend = document.querySelector('.exam-question-picker-modal .exam-navigation-legend');
+    const pseudo = getComputedStyle(document.body, '::before');
     const timerStyle = getComputedStyle(timer);
+    const label = (name) => {
+      const item = legend.querySelector('.legend-' + name).parentElement;
+      const swatch = legend.querySelector('.legend-' + name);
+      return {
+        text: getComputedStyle(item).color,
+        swatch: getComputedStyle(swatch).backgroundColor,
+        glow: getComputedStyle(swatch).boxShadow
+      };
+    };
     return {
-      background: mainStyle.backgroundImage,
-      contentBackground: contentStyle.backgroundColor,
-      contentBackgroundImage: contentStyle.backgroundImage,
+      background: pseudo.backgroundImage,
+      backgroundPositioning: pseudo.position,
+      contentBackground: getComputedStyle(content).backgroundColor,
+      contentBackgroundImage: getComputedStyle(content).backgroundImage,
       timerBackground: timerStyle.backgroundColor,
       timerBorderWidth: timerStyle.borderTopWidth,
       timerBoxShadow: timerStyle.boxShadow,
       viewportWidth: window.innerWidth,
-      mainWidth: main.getBoundingClientRect().width
+      mainLeft: main.getBoundingClientRect().left,
+      mainWidth: main.getBoundingClientRect().width,
+      current: label('current'),
+      answered: label('answered'),
+      review: label('review'),
+      currentQuestionNumber: getComputedStyle(document.querySelector('.exam-question-picker-modal .exam-question-jump.is-current')).color
     };
   });
   const lightAppearance = await readExamAppearance();
   expect(lightAppearance.background).toContain('radial-gradient');
   expect(lightAppearance.background).toContain('linear-gradient');
+  expect(lightAppearance.backgroundPositioning).toBe('fixed');
   expect(lightAppearance.contentBackground).toBe('rgba(0, 0, 0, 0)');
   expect(lightAppearance.contentBackgroundImage).toBe('none');
   expect(lightAppearance.timerBackground).toBe('rgba(0, 0, 0, 0)');
   expect(lightAppearance.timerBorderWidth).toBe('0px');
   expect(lightAppearance.timerBoxShadow).toBe('none');
+  expect(lightAppearance.mainLeft).toBe(0);
   expect(lightAppearance.mainWidth).toBeGreaterThanOrEqual(lightAppearance.viewportWidth - 1);
+  expect(lightAppearance.current.text).toBe('rgb(117, 59, 160)');
+  expect(lightAppearance.answered.text).toBe('rgb(23, 107, 81)');
+  expect(lightAppearance.review.text).toBe('rgb(146, 89, 15)');
+  expect(lightAppearance.currentQuestionNumber).toBe('rgb(117, 59, 160)');
 
+  await page.locator('[data-exam-question-picker-backdrop]').click({ position: { x: 6, y: 6 } });
+  await page.locator('[data-action="exam-session-menu-toggle"]').click();
   await page.locator('[data-action="exam-theme-toggle"]').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('[data-action="exam-question-picker-open"]').click();
+  await expect(page.locator('.exam-question-picker-modal .exam-navigation-legend')).toBeVisible();
   const darkAppearance = await readExamAppearance();
   expect(darkAppearance.background).toContain('radial-gradient');
   expect(darkAppearance.background).toContain('linear-gradient');
   expect(darkAppearance.background).not.toBe(lightAppearance.background);
+  expect(darkAppearance.backgroundPositioning).toBe('fixed');
   expect(darkAppearance.contentBackground).toBe('rgba(0, 0, 0, 0)');
   expect(darkAppearance.contentBackgroundImage).toBe('none');
   expect(darkAppearance.timerBackground).toBe('rgba(0, 0, 0, 0)');
   expect(darkAppearance.timerBorderWidth).toBe('0px');
   expect(darkAppearance.timerBoxShadow).toBe('none');
+  expect(darkAppearance.mainLeft).toBe(0);
   expect(darkAppearance.mainWidth).toBeGreaterThanOrEqual(darkAppearance.viewportWidth - 1);
+  expect(darkAppearance.currentQuestionNumber).toBe('rgb(230, 198, 255)');
+  expect(darkAppearance.current.glow).not.toBe('none');
+  expect(darkAppearance.answered.glow).not.toBe('none');
+  expect(darkAppearance.review.glow).not.toBe('none');
+  expect(darkAppearance.current.text).toBe('rgb(228, 197, 255)');
+  expect(darkAppearance.answered.text).toBe('rgb(138, 244, 207)');
+  expect(darkAppearance.review.text).toBe('rgb(255, 218, 155)');
 });
 
 

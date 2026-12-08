@@ -4485,3 +4485,170 @@ html.dark body.exam-focus-mode .exam-countdown::after {
     background-size: auto 100vh;
   }
 }
+
+
+/* ==========================================================================
+   Exam full-viewport backdrop + high-contrast question status legend.
+   Keep the content column centered while the background extends edge-to-edge.
+   ========================================================================== */
+html body.exam-focus-mode:has(.exam-navigation-panel) {
+  position: relative;
+  isolation: isolate;
+  background: var(--background) !important;
+}
+
+html body.exam-focus-mode:has(.exam-navigation-panel)::before {
+  content: "";
+  position: fixed;
+  inset: -2px;
+  z-index: -1;
+  display: block;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--primary) 17%, transparent), transparent 39%),
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--secondary) 11%, transparent), transparent 39%),
+    linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+}
+
+html.dark body.exam-focus-mode:has(.exam-navigation-panel)::before {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(198,160,232,.19), transparent 39%),
+    radial-gradient(ellipse at 0% 100%, rgba(142,173,235,.11), transparent 39%),
+    linear-gradient(135deg, #101827 0%, #1B2840 58%, #101827 100%);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+}
+
+/* The sidebar is hidden in exam focus mode. Cancel its normal desktop offset,
+   which otherwise leaves an uncovered strip along the left edge. */
+html body.exam-focus-mode .app-shell,
+html body.exam-focus-mode .main-area,
+html body.exam-focus-mode #pageContent {
+  background: transparent !important;
+}
+
+html body.exam-focus-mode .main-area {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 100vh;
+  margin-left: 0 !important;
+}
+
+html body.exam-focus-mode #pageContent {
+  background-image: none !important;
+}
+
+/* Strong, aligned status colors in Light Mode. */
+html body.exam-focus-mode .exam-navigation-legend {
+  gap: 14px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+html body.exam-focus-mode .exam-navigation-legend i {
+  width: 11px;
+  height: 11px;
+  flex: 0 0 11px;
+  border-radius: 3px;
+  opacity: 1;
+}
+
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-current) {
+  color: #753BA0;
+  font-weight: 750;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-current {
+  border: 1px solid #753BA0;
+  background: #8E3DB4;
+  box-shadow: 0 0 0 2px rgba(142,61,180,.12);
+}
+
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-answered) {
+  color: #176B51;
+  font-weight: 750;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-answered {
+  border: 1px solid #176B51;
+  background: #218764;
+}
+
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-review) {
+  color: #92590F;
+  font-weight: 750;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-review {
+  border: 1px solid #92590F;
+  background: #C17A18;
+}
+
+/* The current question number uses the same purple family as its tile. */
+html body.exam-focus-mode .exam-question-jump.is-current {
+  color: #753BA0 !important;
+  border-color: #8E3DB4 !important;
+}
+
+/* Dark Mode: brighter labels and restrained neon glow on the three states. */
+html.dark body.exam-focus-mode .exam-navigation-legend {
+  color: #C2CCDE;
+}
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-current) {
+  color: #E4C5FF;
+  text-shadow: 0 0 8px rgba(198,160,232,.34);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-current {
+  border-color: #F0D5FF;
+  background: #D8A5FF;
+  box-shadow:
+    0 0 0 1px rgba(216,165,255,.38),
+    0 0 8px rgba(216,165,255,.92),
+    0 0 18px rgba(175,105,255,.58);
+}
+
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-answered) {
+  color: #8AF4CF;
+  text-shadow: 0 0 8px rgba(87,230,182,.30);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-answered {
+  border-color: #BCFFE8;
+  background: #57E6B6;
+  box-shadow:
+    0 0 0 1px rgba(87,230,182,.34),
+    0 0 8px rgba(87,230,182,.86),
+    0 0 17px rgba(44,211,158,.48);
+}
+
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-review) {
+  color: #FFDA9B;
+  text-shadow: 0 0 8px rgba(255,197,110,.30);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-review {
+  border-color: #FFF0C9;
+  background: #FFC56E;
+  box-shadow:
+    0 0 0 1px rgba(255,197,110,.34),
+    0 0 8px rgba(255,197,110,.88),
+    0 0 17px rgba(255,158,54,.48);
+}
+
+html.dark body.exam-focus-mode .exam-question-jump.is-current {
+  color: #E6C6FF !important;
+  border-color: #D9A8FF !important;
+  box-shadow:
+    0 0 0 1px rgba(217,168,255,.32),
+    0 0 9px rgba(217,168,255,.72);
+}
+
+@media (max-width: 760px) {
+  html body.exam-focus-mode .main-area {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+  html body.exam-focus-mode:has(.exam-navigation-panel)::before {
+    background-size: auto 100%;
+  }
+}
