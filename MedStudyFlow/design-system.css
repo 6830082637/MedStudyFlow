@@ -4344,3 +4344,42 @@ html.dark #themeToggle {
 .quick-icon.q-blue { --sidebar-symbol-cutout: var(--bg-info); }
 .stat-icon.orange { --sidebar-symbol-cutout: var(--bg-warning); }
 .empty-icon { --sidebar-symbol-cutout: var(--ds-primary-soft); }
+
+/* Sidebar identity parity: use the Light Mode logo dimensions in both themes. */
+html:not(.dark) .brand-mark,
+html.dark .brand-mark {
+  box-sizing: border-box;
+  width: 42px !important;
+  min-width: 42px !important;
+  max-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  flex: 0 0 42px !important;
+  padding: 3px !important;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+html:not(.dark) .brand-mark img,
+html.dark .brand-mark img {
+  display: block;
+  box-sizing: border-box;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  object-fit: contain !important;
+  object-position: center;
+  transform: none !important;
+}
+
+/* Keep the Sidebar slogan at its Light Mode contrast in Dark Mode too. */
+html.dark .brand-caption,
+html.dark .brand-caption span {
+  color: #C5D2EA !important;
+}
