@@ -4652,3 +4652,152 @@ html.dark body.exam-focus-mode .exam-question-jump.is-current {
     background-size: auto 100%;
   }
 }
+
+
+/* Exam state legend: soften the light palette and keep dark neon restrained. */
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-current) {
+  color: #79568A;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-current {
+  border-color: #9C72AC;
+  background: #A984B8;
+  box-shadow: 0 0 0 2px rgba(169,132,184,.10);
+}
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-answered) {
+  color: #3F755F;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-answered {
+  border-color: #6F9C82;
+  background: #83A995;
+}
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-review) {
+  color: #8D6D43;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-review {
+  border-color: #B18B56;
+  background: #C3A16F;
+}
+html body.exam-focus-mode .exam-question-jump.is-current {
+  color: #79568A !important;
+  border-color: #9C72AC !important;
+}
+
+/* Reduce neon brightness without removing the visual distinction in Dark Mode. */
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-current) {
+  color: #D8C4E8;
+  text-shadow: 0 0 4px rgba(198,160,232,.20);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-current {
+  border-color: #DFC7F1;
+  background: #C49BE0;
+  box-shadow:
+    0 0 0 1px rgba(196,155,224,.26),
+    0 0 5px rgba(196,155,224,.58),
+    0 0 10px rgba(175,105,255,.30);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-answered) {
+  color: #A0DEC7;
+  text-shadow: 0 0 4px rgba(87,230,182,.16);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-answered {
+  border-color: #A5EBD0;
+  background: #65C7A4;
+  box-shadow:
+    0 0 0 1px rgba(101,199,164,.22),
+    0 0 5px rgba(101,199,164,.50),
+    0 0 10px rgba(44,211,158,.22);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-review) {
+  color: #E9CC9F;
+  text-shadow: 0 0 4px rgba(255,197,110,.16);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-review {
+  border-color: #F0D8B8;
+  background: #D7AD70;
+  box-shadow:
+    0 0 0 1px rgba(215,173,112,.22),
+    0 0 5px rgba(215,173,112,.50),
+    0 0 10px rgba(255,158,54,.22);
+}
+html.dark body.exam-focus-mode .exam-question-jump.is-current {
+  color: #D8C4E8 !important;
+  border-color: #C49BE0 !important;
+  box-shadow:
+    0 0 0 1px rgba(196,155,224,.22),
+    0 0 6px rgba(196,155,224,.46);
+}
+
+/* Scratchpad paper is a clean, unruled writing surface in both themes. */
+.exam-scratchpad-paper {
+  background-image: none !important;
+}
+
+/* Keep the maximized toolbar as a floating control over the writing canvas. */
+.exam-scratchpad-toolbar-dock {
+  height: auto;
+  min-height: 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+.exam-scratchpad-toolbar-dock::before,
+.exam-scratchpad-toolbar-dock::after {
+  content: none !important;
+}
+.exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
+  position: relative;
+  z-index: 3;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--ds-shadow-card);
+  pointer-events: auto;
+}
+.exam-scratchpad-canvas-wrap {
+  z-index: 1;
+}
+.exam-scratchpad-toolbar-dock {
+  z-index: 3;
+}
+
+/* Dark scratchpad controls should use the same nested surfaces as the toolbar. */
+html.dark .exam-scratchpad-titlebar button {
+  border-color: var(--control-border) !important;
+  background: var(--surface-secondary) !important;
+  color: var(--text-primary) !important;
+}
+html.dark .exam-scratchpad-titlebar button:hover {
+  border-color: var(--primary) !important;
+  background: var(--surface-elevated) !important;
+  color: var(--text-primary) !important;
+}
+html.dark .exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
+  border-color: var(--border) !important;
+  background: var(--surface) !important;
+  color: var(--text-primary) !important;
+}
+
+/* The timed launch choice follows the same hover surface as Practice. */
+.quizgen-launch-option.timed-option:hover {
+  border-color: #B9D4EA;
+  background: #FAFDFF;
+}
+html.dark .quizgen-launch-option {
+  border-color: var(--border);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+html.dark .quizgen-launch-option b {
+  color: var(--text-primary);
+}
+html.dark .quizgen-launch-option small {
+  color: var(--text-secondary);
+}
+html.dark .quizgen-launch-option:hover {
+  border-color: var(--primary);
+  background: var(--surface-elevated);
+}
+html.dark .quizgen-launch-option.timed-option:hover {
+  border-color: var(--primary);
+  background: var(--surface-elevated);
+}

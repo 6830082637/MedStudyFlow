@@ -1775,16 +1775,63 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   await page.locator('[data-action="exam-add-space"]').click();
   const scratchpadPanel = page.locator('#examScratchpadPanel');
   await expect(scratchpadPanel).toBeVisible();
+  await expect(scratchpadPanel.locator('.exam-scratchpad-paper')).toHaveCSS('background-image', 'none');
+
+  // Transform mode moves the floating scratchpad from any point on the paper.
+  await page.locator('[data-tool="transform"]').click();
+  const paperBeforeMove = await scratchpadPanel.locator('.exam-scratchpad-paper').boundingBox();
+  const panelBeforeMove = await scratchpadPanel.boundingBox();
+  await page.mouse.move(paperBeforeMove.x + paperBeforeMove.width / 2, paperBeforeMove.y + paperBeforeMove.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(paperBeforeMove.x + paperBeforeMove.width / 2 + 65, paperBeforeMove.y + paperBeforeMove.height / 2 + 35, { steps: 5 });
+  await page.mouse.up();
+  const panelAfterMove = await scratchpadPanel.boundingBox();
+  expect(panelAfterMove.x).toBeGreaterThan(panelBeforeMove.x + 40);
+  expect(panelAfterMove.y).toBeGreaterThan(panelBeforeMove.y + 15);
+
+  // Check Dark Mode controls and the floating toolbar surface before maximizing.
+  await page.locator('[data-action="exam-session-menu-toggle"]').click();
+  await page.locator('[data-action="exam-theme-toggle"]').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkScratchpadSurface = await page.evaluate(() => {
+    const panel = document.querySelector('#examScratchpadPanel');
+    const dock = panel.querySelector('.exam-scratchpad-toolbar-dock');
+    const toolbar = dock.querySelector('.exam-annotation-toolbar');
+    const paper = panel.querySelector('.exam-scratchpad-paper');
+    const buttons = [...panel.querySelectorAll('.exam-scratchpad-titlebar button')];
+    return {
+      paperLines: getComputedStyle(paper).backgroundImage,
+      dockBackground: getComputedStyle(dock).backgroundColor,
+      dockBorder: getComputedStyle(dock).borderTopWidth,
+      toolbarBackground: getComputedStyle(toolbar).backgroundColor,
+      titleButtonBackgrounds: buttons.map((button) => getComputedStyle(button).backgroundColor),
+      toolbarZ: Number(getComputedStyle(toolbar).zIndex),
+      canvasZ: Number(getComputedStyle(panel.querySelector('.exam-scratchpad-canvas-wrap')).zIndex)
+    };
+  });
+  expect(darkScratchpadSurface.paperLines).toBe('none');
+  expect(darkScratchpadSurface.dockBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(darkScratchpadSurface.dockBorder).toBe('0px');
+  expect(darkScratchpadSurface.toolbarBackground).not.toBe('rgb(255, 255, 255)');
+  expect(darkScratchpadSurface.titleButtonBackgrounds.every((color) => color !== 'rgb(255, 255, 255)')).toBeTruthy();
+  expect(darkScratchpadSurface.toolbarZ).toBeGreaterThan(darkScratchpadSurface.canvasZ);
+
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).toHaveClass(/is-maximized/);
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).not.toHaveClass(/is-maximized/);
 
+  // Pen mode still draws on the paper and must not move the scratchpad panel.
+  await page.locator('[data-tool="pen"]').click();
+  const panelBeforeStroke = await scratchpadPanel.boundingBox();
   const scratchCanvasBox = await page.locator('#examScratchpadCanvas').boundingBox();
   await page.mouse.move(scratchCanvasBox.x + 50, scratchCanvasBox.y + 50);
   await page.mouse.down();
   await page.mouse.move(scratchCanvasBox.x + 140, scratchCanvasBox.y + 100, { steps: 5 });
   await page.mouse.up();
+  const panelAfterStroke = await scratchpadPanel.boundingBox();
+  expect(Math.abs(panelAfterStroke.x - panelBeforeStroke.x)).toBeLessThan(1);
+  expect(Math.abs(panelAfterStroke.y - panelBeforeStroke.y)).toBeLessThan(1);
 
   const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
   expect(draft.annotationTool).toBe('pen');
@@ -1853,6 +1900,13 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Timed Polish' });
   await examCard.locator('[data-action="exam-set-continue"]').click();
   await page.locator('#quizgenExamDuration').selectOption('30');
+  const practiceLaunchOption = page.locator('.quizgen-launch-option:not(.timed-option)');
+  const timedLaunchOption = page.locator('.quizgen-launch-option.timed-option');
+  await practiceLaunchOption.hover();
+  const practiceHoverFill = await practiceLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
+  await timedLaunchOption.hover();
+  const timedHoverFill = await timedLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(timedHoverFill).toBe(practiceHoverFill);
   await page.locator('[data-action="exam-launch-timed"]').click();
 
   await expect(page.locator('#examCountdown')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
@@ -1928,10 +1982,11 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   expect(lightAppearance.timerBoxShadow).toBe('none');
   expect(lightAppearance.mainLeft).toBe(0);
   expect(lightAppearance.mainWidth).toBeGreaterThanOrEqual(lightAppearance.viewportWidth - 1);
-  expect(lightAppearance.current.text).toBe('rgb(117, 59, 160)');
-  expect(lightAppearance.answered.text).toBe('rgb(23, 107, 81)');
-  expect(lightAppearance.review.text).toBe('rgb(146, 89, 15)');
-  expect(lightAppearance.currentQuestionNumber).toBe('rgb(117, 59, 160)');
+  expect(lightAppearance.current.text).toBe('rgb(121, 86, 138)');
+  expect(lightAppearance.answered.text).toBe('rgb(63, 117, 95)');
+  expect(lightAppearance.review.text).toBe('rgb(141, 109, 67)');
+  expect(lightAppearance.current.swatch).toBe('rgb(169, 132, 184)');
+  expect(lightAppearance.currentQuestionNumber).toBe('rgb(121, 86, 138)');
 
   await page.locator('[data-exam-question-picker-backdrop]').click({ position: { x: 6, y: 6 } });
   await page.locator('[data-action="exam-session-menu-toggle"]').click();
@@ -1951,13 +2006,13 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   expect(darkAppearance.timerBoxShadow).toBe('none');
   expect(darkAppearance.mainLeft).toBe(0);
   expect(darkAppearance.mainWidth).toBeGreaterThanOrEqual(darkAppearance.viewportWidth - 1);
-  expect(darkAppearance.currentQuestionNumber).toBe('rgb(230, 198, 255)');
+  expect(darkAppearance.currentQuestionNumber).toBe('rgb(216, 196, 232)');
   expect(darkAppearance.current.glow).not.toBe('none');
   expect(darkAppearance.answered.glow).not.toBe('none');
   expect(darkAppearance.review.glow).not.toBe('none');
-  expect(darkAppearance.current.text).toBe('rgb(228, 197, 255)');
-  expect(darkAppearance.answered.text).toBe('rgb(138, 244, 207)');
-  expect(darkAppearance.review.text).toBe('rgb(255, 218, 155)');
+  expect(darkAppearance.current.text).toBe('rgb(216, 196, 232)');
+  expect(darkAppearance.answered.text).toBe('rgb(160, 222, 199)');
+  expect(darkAppearance.review.text).toBe('rgb(233, 204, 159)');
 });
 
 

@@ -2967,41 +2967,49 @@
           persistExamDraft(current);
         });
       }
-      const dragHandle = scratchpadPanel.querySelector('[data-scratchpad-drag-handle]');
-      if (dragHandle && !dragHandle.dataset.dragReady) {
-        dragHandle.dataset.dragReady = 'true';
-        dragHandle.addEventListener('pointerdown', (event) => {
-          if (event.target.closest('button') || activeExamSession?.scratchpadMaximized) return;
+      const beginScratchpadDrag = (dragSurface) => {
+        if (!dragSurface || dragSurface.dataset.dragReady) return;
+        dragSurface.dataset.dragReady = 'true';
+        dragSurface.addEventListener('pointerdown', (event) => {
+          const current = activeExamSession;
+          if (!current || current.scratchpadMaximized || current.annotationTool !== 'transform' ||
+              event.target.closest('button, .exam-annotation-toolbar') ||
+              (event.pointerType === 'mouse' && event.button !== 0)) return;
           event.preventDefault();
           const rect = scratchpadPanel.getBoundingClientRect();
           const originX = event.clientX;
           const originY = event.clientY;
           const startLeft = rect.left;
           const startTop = rect.top;
-          try { dragHandle.setPointerCapture(event.pointerId); } catch (error) {}
+          try { dragSurface.setPointerCapture(event.pointerId); } catch (error) {}
           const move = (moveEvent) => {
-            const left = Math.max(0, Math.min(window.innerWidth - 80, startLeft + moveEvent.clientX - originX));
-            const top = Math.max(0, Math.min(window.innerHeight - 70, startTop + moveEvent.clientY - originY));
+            const left = Math.max(0, Math.min(Math.max(0, window.innerWidth - rect.width), startLeft + moveEvent.clientX - originX));
+            const top = Math.max(0, Math.min(Math.max(0, window.innerHeight - rect.height), startTop + moveEvent.clientY - originY));
             scratchpadPanel.style.left = left + 'px';
             scratchpadPanel.style.top = top + 'px';
             scratchpadPanel.style.right = 'auto';
             scratchpadPanel.style.bottom = 'auto';
           };
           const end = () => {
-            dragHandle.removeEventListener('pointermove', move);
-            dragHandle.removeEventListener('pointerup', end);
-            dragHandle.removeEventListener('pointercancel', end);
+            dragSurface.removeEventListener('pointermove', move);
+            dragSurface.removeEventListener('pointerup', end);
+            dragSurface.removeEventListener('pointercancel', end);
             const finalRect = scratchpadPanel.getBoundingClientRect();
-            if (activeExamSession) {
-              activeExamSession.scratchpadRect = { left: finalRect.left, top: finalRect.top, width: finalRect.width, height: finalRect.height };
-              persistExamDraft(activeExamSession);
+            const latest = activeExamSession;
+            if (latest && !latest.scratchpadMaximized) {
+              latest.scratchpadRect = { left: finalRect.left, top: finalRect.top, width: finalRect.width, height: finalRect.height };
+              persistExamDraft(latest);
             }
           };
-          dragHandle.addEventListener('pointermove', move);
-          dragHandle.addEventListener('pointerup', end);
-          dragHandle.addEventListener('pointercancel', end);
+          dragSurface.addEventListener('pointermove', move);
+          dragSurface.addEventListener('pointerup', end);
+          dragSurface.addEventListener('pointercancel', end);
         });
-      }
+      };
+
+      // Transform is the only tool that turns the scratchpad surface into a drag area.
+      beginScratchpadDrag(scratchpadPanel.querySelector('[data-scratchpad-drag-handle]'));
+      beginScratchpadDrag(scratchpadPanel.querySelector('.exam-scratchpad-paper'));
     }
   }
 
