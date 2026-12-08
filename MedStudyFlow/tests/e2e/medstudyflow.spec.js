@@ -1918,20 +1918,59 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await page.locator('#quizgenExamDuration').selectOption('30');
   const practiceLaunchOption = page.locator('.quizgen-launch-option:not(.timed-option)');
   const timedLaunchOption = page.locator('.quizgen-launch-option.timed-option');
-  await practiceLaunchOption.hover();
-  const lightPracticeHoverFill = await practiceLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
-  await timedLaunchOption.hover();
-  const lightTimedHoverFill = await timedLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
-  expect(lightTimedHoverFill).toBe(lightPracticeHoverFill);
+  const timeDurationBlock = timedLaunchOption.locator('.quizgen-launch-duration');
+  const timeCopy = timedLaunchOption.locator('.quizgen-launch-time-copy');
+  const readFill = (locator) => locator.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const brightness = (color) => color.match(/[\d.]+/g).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
 
-  // Confirm the timed card follows the Dark Mode Practice hover independently.
+  await page.locator('.quizgen-launch-head h2').hover();
+  const lightIdleTimedFill = await readFill(timedLaunchOption);
+  const lightIdleDurationFill = await readFill(timeDurationBlock);
+  await practiceLaunchOption.hover();
+  const lightPracticeHoverFill = await readFill(practiceLaunchOption);
+
+  // Hovering the main Timed Exam area gives the duration block the same highlight.
+  await timeCopy.hover();
+  expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
+  expect(await readFill(timeDurationBlock)).toBe(lightPracticeHoverFill);
+
+  // Hovering the duration block deepens only that block; its parent stays highlighted.
+  await timeDurationBlock.hover();
+  const lightDirectDurationFill = await readFill(timeDurationBlock);
+  expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
+  expect(lightDirectDurationFill).not.toBe(lightPracticeHoverFill);
+  expect(brightness(lightDirectDurationFill)).toBeLessThan(brightness(lightPracticeHoverFill));
+
+  // Moving between the nested blocks does not drop the parent's hover state.
+  await timeCopy.hover();
+  expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
+  expect(await readFill(timeDurationBlock)).toBe(lightPracticeHoverFill);
+  await page.locator('.quizgen-launch-head h2').hover();
+  expect(await readFill(timedLaunchOption)).toBe(lightIdleTimedFill);
+  expect(await readFill(timeDurationBlock)).toBe(lightIdleDurationFill);
+
+  // Repeat the same parent/child hover contract in Dark Mode.
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('.quizgen-launch-head h2').hover();
+  const darkIdleTimedFill = await readFill(timedLaunchOption);
+  const darkIdleDurationFill = await readFill(timeDurationBlock);
   await practiceLaunchOption.hover();
-  const darkPracticeHoverFill = await practiceLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
-  await timedLaunchOption.hover();
-  const darkTimedHoverFill = await timedLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
-  expect(darkTimedHoverFill).toBe(darkPracticeHoverFill);
+  const darkPracticeHoverFill = await readFill(practiceLaunchOption);
+  await timeCopy.hover();
+  expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
+  expect(await readFill(timeDurationBlock)).toBe(darkPracticeHoverFill);
+  await timeDurationBlock.hover();
+  const darkDirectDurationFill = await readFill(timeDurationBlock);
+  expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
+  expect(darkDirectDurationFill).not.toBe(darkPracticeHoverFill);
+  expect(brightness(darkDirectDurationFill)).toBeLessThan(brightness(darkPracticeHoverFill));
+  await timeCopy.hover();
+  expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
+  expect(await readFill(timeDurationBlock)).toBe(darkPracticeHoverFill);
+  await page.locator('.quizgen-launch-head h2').hover();
+  expect(await readFill(timedLaunchOption)).toBe(darkIdleTimedFill);
+  expect(await readFill(timeDurationBlock)).toBe(darkIdleDurationFill);
 
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
@@ -3183,6 +3222,9 @@ test('Supplied Sidebar SVG fills the complete Sidebar in both themes and respons
       zIndex: decorationStyle?.zIndex,
       pointerEvents: artworkStyle?.pointerEvents,
       objectFit: artworkStyle?.objectFit,
+      artworkOpacity: artworkStyle?.opacity,
+      decorationBackgroundImage: decorationStyle?.backgroundImage,
+      decorationBackgroundSize: decorationStyle?.backgroundSize,
       contentZIndex: brandStyle?.zIndex,
       pseudoContent: pseudo.content,
       overflowX: getComputedStyle(sidebarEl).overflowX,
@@ -3218,6 +3260,9 @@ test('Supplied Sidebar SVG fills the complete Sidebar in both themes and respons
   expect(dark.artworkWidth).toBe(dark.width);
   expect(dark.artworkHeight).toBe(dark.height);
   expect(dark.pointerEvents).toBe('none');
+  expect(dark.artworkOpacity).toBe('0');
+  expect(dark.decorationBackgroundImage).toContain('sidebar-background-dark.svg');
+  expect(dark.decorationBackgroundSize).toBe('100% 100%');
   expect(dark.contentZIndex).toBe('1');
   expect(dark.gradient).toContain('16, 24, 39');
 
@@ -3456,6 +3501,17 @@ test('Sidebar uses the supplied background SVG and workspace icon sprite', async
   expect(svgSource).toContain('preserveAspectRatio="none"');
   expect(svgSource).toContain('stop-color="#223155"');
   expect(svgSource).toContain('stop-color="#30305B"');
+
+  const darkSvgResponse = await page.request.get(new URL('sidebar-background-dark.svg', page.url()).toString());
+  expect(darkSvgResponse.ok()).toBeTruthy();
+  const darkSvgSource = await darkSvgResponse.text();
+  expect(darkSvgSource).toContain('width="268" height="880"');
+  expect(darkSvgSource).toContain('preserveAspectRatio="none"');
+  expect(darkSvgSource).toContain('M0 704C51 650');
+  expect(darkSvgSource).not.toContain('<text');
+  expect(darkSvgSource).not.toContain('MT StudyFlow');
+  expect(darkSvgSource).not.toContain('clip3_0_1');
+  expect(darkSvgSource).not.toContain('paint17_');
 
   const iconMap = {
     dashboard: 'overview',

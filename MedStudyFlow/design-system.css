@@ -4777,12 +4777,45 @@ html.dark .exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
   color: var(--text-primary) !important;
 }
 
-/* Timed Exam hover only: use the same theme-aware highlight tokens as Practice. */
-html:not(.dark) .quizgen-launch-option.timed-option:hover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
+/* Timed Exam keeps its original theme-aware hover; the duration block mirrors it. */
+html:not(.dark) .quizgen-launch-option.timed-option:hover,
 html.dark .quizgen-launch-option.timed-option:hover {
   border-color: var(--primary);
   background: var(--primary-soft);
+}
+
+/* The time selector mirrors the parent hover and deepens only under its own pointer. */
+.quizgen-launch-option.timed-option .quizgen-launch-duration {
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  transition: background var(--ds-motion-fast), border-color var(--ds-motion-fast);
+}
+html:not(.dark) .quizgen-launch-option.timed-option:hover .quizgen-launch-duration,
+html.dark .quizgen-launch-option.timed-option:hover .quizgen-launch-duration {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+html:not(.dark) .quizgen-launch-option.timed-option .quizgen-launch-duration:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-soft) 88%, var(--primary) 12%);
+}
+html.dark .quizgen-launch-option.timed-option .quizgen-launch-duration:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-soft) 88%, #101827 12%);
+}
+
+/* Dark Mode uses only the background artwork from the uploaded sidebar SVG. */
+html.dark .sidebar-decoration {
+  opacity: 1;
+  background-image: url('sidebar-background-dark.svg');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+}
+html.dark .sidebar-decoration-art {
+  opacity: 0;
 }
