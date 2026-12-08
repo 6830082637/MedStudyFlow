@@ -1879,19 +1879,46 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(toolbar.locator('[data-action="exam-annotation-color-open"]')).toHaveText('');
   await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
 
-  const readExamBackground = () => page.locator('#pageContent').evaluate((element) =>
-    getComputedStyle(element).backgroundImage
-  );
-  const lightBackground = await readExamBackground();
-  expect(lightBackground).toContain('radial-gradient');
-  expect(lightBackground).toContain('linear-gradient');
+  const readExamAppearance = () => page.evaluate(() => {
+    const main = document.querySelector('.main-area');
+    const content = document.querySelector('#pageContent');
+    const timer = document.querySelector('#examCountdown');
+    const mainStyle = getComputedStyle(main);
+    const contentStyle = getComputedStyle(content);
+    const timerStyle = getComputedStyle(timer);
+    return {
+      background: mainStyle.backgroundImage,
+      contentBackground: contentStyle.backgroundColor,
+      contentBackgroundImage: contentStyle.backgroundImage,
+      timerBackground: timerStyle.backgroundColor,
+      timerBorderWidth: timerStyle.borderTopWidth,
+      timerBoxShadow: timerStyle.boxShadow,
+      viewportWidth: window.innerWidth,
+      mainWidth: main.getBoundingClientRect().width
+    };
+  });
+  const lightAppearance = await readExamAppearance();
+  expect(lightAppearance.background).toContain('radial-gradient');
+  expect(lightAppearance.background).toContain('linear-gradient');
+  expect(lightAppearance.contentBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(lightAppearance.contentBackgroundImage).toBe('none');
+  expect(lightAppearance.timerBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(lightAppearance.timerBorderWidth).toBe('0px');
+  expect(lightAppearance.timerBoxShadow).toBe('none');
+  expect(lightAppearance.mainWidth).toBeGreaterThanOrEqual(lightAppearance.viewportWidth - 1);
 
   await page.locator('[data-action="exam-theme-toggle"]').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  const darkBackground = await readExamBackground();
-  expect(darkBackground).toContain('radial-gradient');
-  expect(darkBackground).toContain('linear-gradient');
-  expect(darkBackground).not.toBe(lightBackground);
+  const darkAppearance = await readExamAppearance();
+  expect(darkAppearance.background).toContain('radial-gradient');
+  expect(darkAppearance.background).toContain('linear-gradient');
+  expect(darkAppearance.background).not.toBe(lightAppearance.background);
+  expect(darkAppearance.contentBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(darkAppearance.contentBackgroundImage).toBe('none');
+  expect(darkAppearance.timerBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(darkAppearance.timerBorderWidth).toBe('0px');
+  expect(darkAppearance.timerBoxShadow).toBe('none');
+  expect(darkAppearance.mainWidth).toBeGreaterThanOrEqual(darkAppearance.viewportWidth - 1);
 });
 
 

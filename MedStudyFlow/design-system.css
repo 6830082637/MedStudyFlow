@@ -4406,3 +4406,82 @@ html.dark #pageContent:has(.exam-navigation-panel) {
     radial-gradient(ellipse at 0% 100%, rgba(126,104,190,.075), transparent 34%),
     linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
 }
+
+
+/* ==========================================================================
+   Exam focus background — stretch the artwork across the complete viewport.
+   The page content stays at its normal readable width; only its parent carries
+   the background so there are no visible edges around the centered content.
+   ========================================================================== */
+body.exam-focus-mode .main-area {
+  min-width: 0;
+  min-height: 100vh;
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 36%),
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--secondary) 8%, transparent), transparent 34%),
+    linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+html.dark body.exam-focus-mode .main-area {
+  background-image:
+    radial-gradient(ellipse at 95% 0%, rgba(181,145,222,.15), transparent 36%),
+    radial-gradient(ellipse at 0% 100%, rgba(126,104,190,.075), transparent 34%),
+    linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
+}
+
+body.exam-focus-mode #pageContent {
+  background: transparent !important;
+}
+
+/* The countdown is a text readout, not a card. Keep it transparent in both
+   themes, including the urgent state, while preserving its numeric emphasis. */
+body.exam-focus-mode .exam-countdown,
+html.dark body.exam-focus-mode .exam-countdown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0 !important;
+  min-height: 0;
+  width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
+  font-family: var(--font-number) !important;
+  font-size: clamp(15px, 1.2vw, 19px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: .045em;
+  font-variant-numeric: tabular-nums;
+}
+
+body.exam-focus-mode .exam-countdown.is-urgent,
+html.dark body.exam-focus-mode .exam-countdown.is-urgent {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--danger) !important;
+}
+
+body.exam-focus-mode .exam-countdown::before,
+body.exam-focus-mode .exam-countdown::after,
+html.dark body.exam-focus-mode .exam-countdown::before,
+html.dark body.exam-focus-mode .exam-countdown::after {
+  content: none !important;
+  display: none !important;
+}
+
+@media (max-width: 760px) {
+  body.exam-focus-mode .main-area,
+  html.dark body.exam-focus-mode .main-area {
+    background-attachment: scroll;
+    background-size: auto 100vh;
+  }
+}
