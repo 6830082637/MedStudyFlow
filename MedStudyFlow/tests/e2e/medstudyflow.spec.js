@@ -3318,3 +3318,66 @@ test('Sidebar uses the supplied background SVG and workspace icon sprite', async
 
   await expect(page.locator('.nav-item[data-page="settings"] .nav-icon')).toHaveText('⚙');
 });
+
+
+test('Provided workspace icons are reused across matching Dashboard and feature sections', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('mt-studyflow-theme', 'light');
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [{ id: 'icon-subject-1', name: 'Hematology', code: 'MT101', description: '', createdAt: 1 }],
+      tasks: [],
+      questions: [],
+      attempts: [{ id: 'icon-attempt-1', title: 'RBC Practice', subject: 'Hematology', createdAt: Date.now(), score: 8, total: 10, percent: 80 }],
+      bookmarks: []
+    }));
+  });
+  await page.goto('/');
+
+  const assertIcon = async (selector, symbol) => {
+    const use = page.locator(selector).locator('use').first();
+    await expect(use).toHaveAttribute('href', `workspace-icons-sprite.svg#${symbol}`);
+  };
+
+  const dashboardStats = page.locator('.stat-icon.workspace-icon-tile');
+  await expect(dashboardStats).toHaveCount(4);
+  await expect(dashboardStats.nth(0).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#subjects');
+  await expect(dashboardStats.nth(1).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#study-planner');
+  await expect(dashboardStats.nth(2).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#study-planner');
+  await expect(dashboardStats.nth(3).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#quizgen');
+
+  const quickLinks = page.locator('.quick-icon.workspace-icon-tile');
+  await expect(quickLinks).toHaveCount(4);
+  for (const [index, symbol] of ['subjects', 'labmate', 'quizgen', 'study-recommendations'].entries()) {
+    await expect(quickLinks.nth(index).locator('use')).toHaveAttribute('href', `workspace-icons-sprite.svg#${symbol}`);
+  }
+  await assertIcon('.float-note.note-a .float-note-icon', 'study-recommendations');
+  await assertIcon('.float-note.note-b .float-note-icon', 'labmate');
+  await assertIcon('.float-note.note-c .float-note-icon', 'quizgen');
+  await assertIcon('.attempt-badge.workspace-icon-tile', 'quizgen');
+  await assertIcon('.empty-icon.workspace-icon-tile', 'study-planner');
+
+  await page.locator('.nav-item[data-page="subjects"]').click();
+  await assertIcon('.panel-icon.workspace-icon-tile', 'subjects');
+  await assertIcon('.subject-symbol.workspace-icon-tile', 'subjects');
+
+  await page.locator('.nav-item[data-page="labmate"]').click();
+  await assertIcon('.calculator-panel .panel-icon.workspace-icon-tile', 'labmate');
+
+  await page.locator('.nav-item[data-page="recommendations"]').click();
+  await assertIcon('.recommendation-intro-icon.workspace-icon-tile', 'study-recommendations');
+
+  await page.locator('.nav-item[data-page="analytics"]').click();
+  const analyticsStats = page.locator('.analytics-stat-grid .stat-icon.workspace-icon-tile');
+  await expect(analyticsStats).toHaveCount(4);
+  for (const stat of await analyticsStats.all()) {
+    await expect(stat.locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#learning-analytics');
+  }
+
+  await openQuizGen(page);
+  await assertIcon('.quizgen-empty-icon.workspace-icon-tile', 'quizgen');
+  await assertIcon('.quizgen-section-empty > span.workspace-icon-tile', 'quizgen');
+  await page.locator('.quizgen-create-button').click();
+  await assertIcon('.quizgen-menu-icon.workspace-icon-tile', 'quizgen');
+  await expect(page.locator('.quizgen-menu-icon.workspace-icon-tile')).toHaveCount(2);
+});
