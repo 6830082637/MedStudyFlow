@@ -3340,11 +3340,11 @@ test('Provided workspace icons are reused across matching Dashboard and feature 
   };
 
   const dashboardStats = page.locator('.stat-icon.workspace-icon-tile');
-  await expect(dashboardStats).toHaveCount(4);
+  await expect(dashboardStats).toHaveCount(3);
+  await expect(page.locator('.stat-card .stat-icon.green')).toHaveText('✓');
   await expect(dashboardStats.nth(0).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#subjects');
   await expect(dashboardStats.nth(1).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#study-planner');
-  await expect(dashboardStats.nth(2).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#study-planner');
-  await expect(dashboardStats.nth(3).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#quizgen');
+  await expect(dashboardStats.nth(2).locator('use')).toHaveAttribute('href', 'workspace-icons-sprite.svg#quizgen');
 
   const quickLinks = page.locator('.quick-icon.workspace-icon-tile');
   await expect(quickLinks).toHaveCount(4);
