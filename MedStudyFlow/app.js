@@ -448,8 +448,8 @@
     $$('.nav-item[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === page));
     $('#sidebar').classList.remove('open');
     $('#mobileMenu').setAttribute('aria-expanded', 'false');
-    const labels = { dashboard: 'ภาพรวม', analytics: 'Learning Analytics', recommendations: 'คำแนะนำการเรียน', subjects: 'รายวิชาของฉัน', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'ตั้งค่าและสำรองข้อมูล' };
-    $('#breadcrumbCurrent').textContent = labels[page] || 'ภาพรวม';
+    const labels = { dashboard: 'Overview', analytics: 'Learning Analytics', recommendations: 'Study Recommendations', subjects: 'My Subjects', planner: 'Study Planner', labmate: 'LabMate', quizgen: 'QuizGen', settings: 'Settings & Backup' };
+    $('#breadcrumbCurrent').textContent = labels[page] || 'Overview';
     render();
   }
   let quizGenMathRenderVersion = 0;

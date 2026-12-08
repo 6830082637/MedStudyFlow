@@ -4383,3 +4383,10 @@ html.dark .brand-caption,
 html.dark .brand-caption span {
   color: #C5D2EA !important;
 }
+
+
+/* Keep the logo tile's visible footprint identical across themes. */
+html:not(.dark) .brand-mark,
+html.dark .brand-mark {
+  box-shadow: 0 5px 17px rgba(8, 12, 48, .28) !important;
+}

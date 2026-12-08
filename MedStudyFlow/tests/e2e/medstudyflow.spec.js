@@ -3427,7 +3427,7 @@ test('Sidebar logo dimensions and slogan color stay identical between Light and 
   await expect(page.locator('.brand-mark img')).toBeVisible();
 
   const readBrand = () => page.evaluate(() => {
-    const selectors = ['.brand-mark', '.brand-mark img'];
+    const selectors = ['.brand', '.brand-mark', '.brand-mark img'];
     const sizes = Object.fromEntries(selectors.map((selector) => {
       const element = document.querySelector(selector);
       const rect = element.getBoundingClientRect();
@@ -3436,10 +3436,13 @@ test('Sidebar logo dimensions and slogan color stay identical between Light and 
         height: Math.round(rect.height * 100) / 100
       }];
     }));
+    const markStyle = getComputedStyle(document.querySelector('.brand-mark'));
     const caption = document.querySelector('.brand-caption');
     const spans = [...caption.querySelectorAll('span')];
     return {
       sizes,
+      markShadow: markStyle.boxShadow,
+      markRadius: markStyle.borderRadius,
       captionColor: getComputedStyle(caption).color,
       lineColors: spans.map((span) => getComputedStyle(span).color)
     };
@@ -3461,4 +3464,32 @@ test('Sidebar logo dimensions and slogan color stay identical between Light and 
   // The leafy PNG decoration and the remaining decorative path are preserved.
   expect(svgSource).toContain('data:image/png;base64,');
   expect(svgSource).toContain('M268 270C270 440 246 532 136 578');
+});
+
+
+test('Sidebar navigation labels and breadcrumbs use English', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+
+  const expected = [
+    ['dashboard', 'Overview'],
+    ['analytics', 'Learning Analytics'],
+    ['recommendations', 'Study Recommendations'],
+    ['subjects', 'My Subjects'],
+    ['planner', 'Study Planner'],
+    ['labmate', 'LabMate'],
+    ['quizgen', 'QuizGen'],
+    ['settings', 'Settings & Backup']
+  ];
+
+  await expect(page.locator('.main-nav')).toHaveAttribute('aria-label', 'Primary navigation');
+  await expect(page.locator('.profile-name')).toHaveText('My Workspace');
+  await expect(page.locator('.offline-card strong')).toHaveText('Data stored on this device');
+  for (const [pageId, label] of expected) {
+    await expect(page.locator(`.nav-item[data-page="${pageId}"]`)).toContainText(label);
+    if (pageId !== 'settings') {
+      await page.locator(`.nav-item[data-page="${pageId}"]`).click();
+      await expect(page.locator('#breadcrumbCurrent')).toHaveText(label);
+    }
+  }
 });
