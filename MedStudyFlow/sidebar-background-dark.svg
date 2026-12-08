@@ -1,7 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" width="268" height="880" viewBox="0 0 268 880" preserveAspectRatio="none" fill="none"><rect width="268" height="880" fill="#F5F5F5"/>
-<g clip-path="url(#clip0_0_1)">
-<path d="M0 0H268V880H0V0Z" fill="url(#paint0_linear_0_1)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="268" height="880" viewBox="0 0 268 880" fill="none"><rect width="268" height="880" fill="#F5F5F5"/>
+<g clip-path="url(#clip0_0_1)"><path d="M0 0H268V880H0V0Z" fill="url(#paint0_linear_0_1)"/>
 <g opacity="0.72" clip-path="url(#clip1_0_1)">
 <rect x="-110" y="-110" width="268" height="280" fill="url(#paint1_radial_0_1)"/>
 <g clip-path="url(#clip2_0_1)">
@@ -24,8 +23,7 @@
 <rect opacity="0.52" x="118" y="720" width="300" height="340" fill="url(#paint15_radial_0_1)"/>
 <rect x="-157" y="655" width="350" height="380" fill="url(#paint16_radial_0_1)"/>
 </g>
-</g>
-<defs><linearGradient id="paint0_linear_0_1" x1="134" y1="0" x2="134" y2="880" gradientUnits="userSpaceOnUse">
+</g><defs><linearGradient id="paint0_linear_0_1" x1="134" y1="0" x2="134" y2="880" gradientUnits="userSpaceOnUse">
 <stop stop-color="#141D30"/>
 <stop offset="0.42" stop-color="#1A2139"/>
 <stop offset="0.75" stop-color="#211F38"/>

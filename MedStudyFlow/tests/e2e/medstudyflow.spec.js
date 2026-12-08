@@ -1920,6 +1920,10 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   const timedLaunchOption = page.locator('.quizgen-launch-option.timed-option');
   const timeDurationSelect = timedLaunchOption.locator('#quizgenExamDuration');
   const timeCopy = timedLaunchOption.locator('.quizgen-launch-time-copy');
+  await expect(timedLaunchOption.locator('.quizgen-launch-duration')).toHaveCount(0);
+  await expect(timedLaunchOption.getByText('เวลาสอบ', { exact: true })).toHaveCount(0);
+  await expect(timedLaunchOption.locator(':scope > #quizgenExamDuration')).toHaveCount(1);
+  await expect(timeDurationSelect).toHaveAttribute('aria-label', 'เวลาสอบ');
   const readFill = (locator) => locator.evaluate((node) => getComputedStyle(node).backgroundColor);
   const brightness = (color) => color.match(/[\d.]+/g).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
 
@@ -1952,6 +1956,11 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   // Repeat the same parent/select hover contract in Dark Mode.
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  const sidebarDecoration = page.locator('#sidebar > .sidebar-decoration');
+  await expect.poll(() => sidebarDecoration.evaluate((node) => getComputedStyle(node).backgroundImage))
+    .toContain('sidebar-background-dark.svg');
+  expect(await sidebarDecoration.evaluate((node) => getComputedStyle(node).backgroundSize)).toBe('100% 100%');
+  expect(await page.evaluate(async () => (await fetch('./sidebar-background-dark.svg')).ok)).toBeTruthy();
   await page.locator('.quizgen-launch-head h2').hover();
   const darkIdleTimedFill = await readFill(timedLaunchOption);
   const darkIdleSelectFill = await readFill(timeDurationSelect);

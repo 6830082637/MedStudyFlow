@@ -4784,20 +4784,20 @@ html.dark .quizgen-launch-option.timed-option:hover {
   background: var(--primary-soft);
 }
 
-/* Only the actual duration dropdown mirrors the parent hover. */
-.quizgen-launch-option.timed-option .quizgen-launch-duration select {
+/* Keep the duration select as a standalone control with no label container. */
+.quizgen-launch-option.timed-option .quizgen-launch-duration-select {
   transition: background-color var(--ds-motion-fast), border-color var(--ds-motion-fast);
 }
-html:not(.dark) .quizgen-launch-option.timed-option:hover .quizgen-launch-duration select,
-html.dark .quizgen-launch-option.timed-option:hover .quizgen-launch-duration select {
+html:not(.dark) .quizgen-launch-option.timed-option:hover .quizgen-launch-duration-select,
+html.dark .quizgen-launch-option.timed-option:hover .quizgen-launch-duration-select {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
-html:not(.dark) .quizgen-launch-option.timed-option .quizgen-launch-duration select:hover {
+html:not(.dark) .quizgen-launch-option.timed-option .quizgen-launch-duration-select:hover {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary-soft) 88%, var(--primary) 12%);
 }
-html.dark .quizgen-launch-option.timed-option .quizgen-launch-duration select:hover {
+html.dark .quizgen-launch-option.timed-option .quizgen-launch-duration-select:hover {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary-soft) 88%, #101827 12%);
 }
