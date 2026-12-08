@@ -4777,25 +4777,10 @@ html.dark .exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
   color: var(--text-primary) !important;
 }
 
-/* The timed launch choice follows the same hover surface as Practice. */
+/* Timed Exam hover only: mirror Practice's existing hover fill without changing Practice. */
 .quizgen-launch-option.timed-option:hover {
   border-color: #B9D4EA;
   background: #FAFDFF;
-}
-html.dark .quizgen-launch-option {
-  border-color: var(--border);
-  background: var(--surface-secondary);
-  color: var(--text-primary);
-}
-html.dark .quizgen-launch-option b {
-  color: var(--text-primary);
-}
-html.dark .quizgen-launch-option small {
-  color: var(--text-secondary);
-}
-html.dark .quizgen-launch-option:hover {
-  border-color: var(--primary);
-  background: var(--surface-elevated);
 }
 html.dark .quizgen-launch-option.timed-option:hover {
   border-color: var(--primary);

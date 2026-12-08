@@ -1821,7 +1821,23 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).not.toHaveClass(/is-maximized/);
 
-  // Pen mode still draws on the paper and must not move the scratchpad panel.
+  // Pen, Highlighter and Eraser keep the original header-only drag behavior.
+  for (const tool of ['pen', 'highlighter', 'eraser']) {
+    await page.locator('[data-tool="' + tool + '"]').click();
+    const panelBeforeHeaderDrag = await scratchpadPanel.boundingBox();
+    const titlebarBox = await scratchpadPanel.locator('[data-scratchpad-drag-handle]').boundingBox();
+    const startX = titlebarBox.x + Math.min(60, titlebarBox.width * 0.25);
+    const startY = titlebarBox.y + titlebarBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 42, startY + 24, { steps: 4 });
+    await page.mouse.up();
+    const panelAfterHeaderDrag = await scratchpadPanel.boundingBox();
+    expect(panelAfterHeaderDrag.x).toBeGreaterThan(panelBeforeHeaderDrag.x + 25);
+    expect(panelAfterHeaderDrag.y).toBeGreaterThan(panelBeforeHeaderDrag.y + 10);
+  }
+
+  // Drawing on the paper in Pen mode must remain drawing, not panel movement.
   await page.locator('[data-tool="pen"]').click();
   const panelBeforeStroke = await scratchpadPanel.boundingBox();
   const scratchCanvasBox = await page.locator('#examScratchpadCanvas').boundingBox();
@@ -1903,10 +1919,22 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   const practiceLaunchOption = page.locator('.quizgen-launch-option:not(.timed-option)');
   const timedLaunchOption = page.locator('.quizgen-launch-option.timed-option');
   await practiceLaunchOption.hover();
-  const practiceHoverFill = await practiceLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const lightPracticeHoverFill = await practiceLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
   await timedLaunchOption.hover();
-  const timedHoverFill = await timedLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
-  expect(timedHoverFill).toBe(practiceHoverFill);
+  const lightTimedHoverFill = await timedLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(lightTimedHoverFill).toBe(lightPracticeHoverFill);
+
+  // Confirm the timed card follows the Dark Mode Practice hover independently.
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await practiceLaunchOption.hover();
+  const darkPracticeHoverFill = await practiceLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
+  await timedLaunchOption.hover();
+  const darkTimedHoverFill = await timedLaunchOption.evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(darkTimedHoverFill).toBe(darkPracticeHoverFill);
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
   await page.locator('[data-action="exam-launch-timed"]').click();
 
   await expect(page.locator('#examCountdown')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);

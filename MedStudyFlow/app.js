@@ -2967,12 +2967,13 @@
           persistExamDraft(current);
         });
       }
-      const beginScratchpadDrag = (dragSurface) => {
+      const beginScratchpadDrag = (dragSurface, transformOnly = false) => {
         if (!dragSurface || dragSurface.dataset.dragReady) return;
         dragSurface.dataset.dragReady = 'true';
         dragSurface.addEventListener('pointerdown', (event) => {
           const current = activeExamSession;
-          if (!current || current.scratchpadMaximized || current.annotationTool !== 'transform' ||
+          if (!current || current.scratchpadMaximized ||
+              (transformOnly && current.annotationTool !== 'transform') ||
               event.target.closest('button, .exam-annotation-toolbar') ||
               (event.pointerType === 'mouse' && event.button !== 0)) return;
           event.preventDefault();
@@ -3007,9 +3008,10 @@
         });
       };
 
-      // Transform is the only tool that turns the scratchpad surface into a drag area.
+      // The titlebar labelled "กระดาษทด" remains the drag handle in every tool mode.
       beginScratchpadDrag(scratchpadPanel.querySelector('[data-scratchpad-drag-handle]'));
-      beginScratchpadDrag(scratchpadPanel.querySelector('.exam-scratchpad-paper'));
+      // Only Transform makes the entire paper surface draggable; drawing modes keep the canvas interactive.
+      beginScratchpadDrag(scratchpadPanel.querySelector('.exam-scratchpad-paper'), true);
     }
   }
 
