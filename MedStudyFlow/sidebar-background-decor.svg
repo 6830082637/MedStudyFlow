@@ -45,7 +45,7 @@
 <path d="M268 270C270 440 246 532 136 578C73 604 34 610 0 665C51 601 116 641 198 582C240 551 259 514 268 487V270Z" fill="url(#paint3_linear_0_1)"/>
 <path d="M268 432C215 526 174 569 112 590C56 610 18 630 0 665" stroke="#6452AD" stroke-opacity="0.4"/>
 </g>
-<path d="M208 743C209 769 214 788 217 804" stroke-width="2" stroke="#593A8C" stroke-opacity="0.65"/>
+
 <mask id="mask0_0_1" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="575" width="268" height="168">
 <rect y="575" width="268" height="168" fill="url(#paint4_linear_0_1)"/>
 </mask>
