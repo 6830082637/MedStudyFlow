@@ -543,7 +543,7 @@
     return `<div class="task-row"><button class="check-button ${task.done ? 'checked' : ''}" data-action="toggle-task" data-id="${escapeHTML(task.id)}" aria-label="เปลี่ยนสถานะงาน">${task.done ? '✓' : ''}</button><div class="task-main"><b class="${task.done ? 'task-done' : ''}">${escapeHTML(task.title)}</b><small>${escapeHTML(subjectName(task.subjectId))}</small></div><span class="task-date ${isOverdue ? 'overdue' : ''}">${isOverdue ? 'เลยกำหนด · ' : ''}${formatDate(task.due)}</span></div>`;
   }
   function emptyState(icon, title, description, page, button) {
-    return `<div class="empty-state"><div class="empty-icon">${icon}</div><b>${title}</b><p>${description}</p><button class="btn btn-primary btn-small" data-go="${page}">${button}</button></div>`;
+    return `<div class="empty-state"><div class="empty-icon workspace-icon-tile">${icon}</div><b>${title}</b><p>${description}</p><button class="btn btn-primary btn-small" data-go="${page}">${button}</button></div>`;
   }
 
 
@@ -714,7 +714,7 @@
       return '<article class="panel recommendation-card"><div class="recommendation-card-top"><span class="recommendation-category">' + escapeHTML(item.category) + '</span><span class="recommendation-priority priority-' + priorityClass + '">' + priorityLabel(item.priority) + '</span></div><div class="recommendation-main"><span class="recommendation-number">' + (index + 1) + '</span><div><h3>' + escapeHTML(item.title) + '</h3><p>' + escapeHTML(item.reason) + '</p></div></div><div class="recommendation-card-actions"><button class="btn btn-outline btn-small" data-go="' + escapeHTML(item.page) + '">' + escapeHTML(item.action) + ' →</button></div></article>';
     }).join('');
     return '<div class="page-heading"><div><div class="eyebrow">SMART STUDY RECOMMENDATION</div><h1>คำแนะนำการเรียน</h1><p class="muted">ช่วยจัดลำดับสิ่งที่ควรทำ โดยดูจากกำหนดส่งงานและผลการฝึก Quiz ของคุณ</p></div><div class="heading-stat"><strong>' + items.length + '</strong><span>คำแนะนำวันนี้</span></div></div>' +
-      '<section class="panel recommendation-intro"><div class="recommendation-intro-icon workspace-icon-tile">${workspaceIcon('recommendations')}</div><div><b>เริ่มจากสิ่งที่สำคัญที่สุดก่อน</b><p>รายการด้านล่างเรียงตามความเร่งด่วนและข้อมูลการเรียนที่บันทึกไว้ สามารถปรับแผนได้ตามเวลาจริงของคุณ</p></div></section>' +
+      '<section class="panel recommendation-intro"><div class="recommendation-intro-icon workspace-icon-tile">' + workspaceIcon('recommendations') + '</div><div><b>เริ่มจากสิ่งที่สำคัญที่สุดก่อน</b><p>รายการด้านล่างเรียงตามความเร่งด่วนและข้อมูลการเรียนที่บันทึกไว้ สามารถปรับแผนได้ตามเวลาจริงของคุณ</p></div></section>' +
       '<section class="recommendation-list">' + cards + '</section>' +
       '<p class="recommendation-method">หลักการจัดลำดับ: งานเลยกำหนด/ใกล้ครบกำหนดมาก่อน ตามด้วยหัวข้อที่มีคำตอบอย่างน้อย 3 ครั้งและความแม่นยำไม่เกิน 70% จากนั้นจึงแนะนำการทบทวนข้อผิดและข้อสอบที่ยังไม่เคยทำ คำแนะนำคำนวณจากข้อมูลในอุปกรณ์ของคุณ ไม่ได้เป็นการประเมินความสามารถทางการแพทย์</p>';
   }
@@ -821,7 +821,7 @@
     }).sort((a,b)=>Number(b.createdAt)-Number(a.createdAt)).slice(0,6);
     const recent = recentRows.length
       ? '<div class="attempt-list">' + recentRows.map((item) =>
-          '<div class="attempt-row"><div class="attempt-badge workspace-icon-tile">${workspaceIcon('quizgen')}</div><div class="attempt-info"><b>' +
+          '<div class="attempt-row"><div class="attempt-badge workspace-icon-tile">' + workspaceIcon('quizgen') + '</div><div class="attempt-info"><b>' +
           escapeHTML(item.title || 'แบบทดสอบ') + '</b><small>' + escapeHTML(item.subject || 'ไม่ระบุวิชา') +
           ' · ' + new Date(Number(item.createdAt)).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}) +
           '</small></div><strong class="score-text">' + Math.round(getPercentForAnalytics(item)) + '%</strong></div>'
@@ -896,10 +896,10 @@
       '<section class="analytics-range-toolbar"><div><b>ช่วงเวลาที่วิเคราะห์</b><small>' + rangeLabel +
       '</small></div><div class="analytics-range-switch" role="group" aria-label="เลือกช่วงเวลาวิเคราะห์">' + rangeControls + '</div></section>' +
       '<div class="stats-grid analytics-stat-grid">' +
-      '<article class="stat-card"><div class="stat-icon purple workspace-icon-tile">${workspaceIcon('analytics')}</div><div><span class="stat-label">คะแนนเฉลี่ย</span><strong>' + percent(model.averagePercent) + '</strong><small>' + rangeLabel + '</small></div></article>' +
-      '<article class="stat-card"><div class="stat-icon green workspace-icon-tile">${workspaceIcon('analytics')}</div><div><span class="stat-label">คะแนนสูงสุด</span><strong>' + percent(model.bestPercent) + '</strong><small>ในช่วงที่เลือก</small></div></article>' +
-      '<article class="stat-card"><div class="stat-icon blue workspace-icon-tile">${workspaceIcon('analytics')}</div><div><span class="stat-label">ความแม่นยำ</span><strong>' + percent(model.accuracy) + '</strong><small>' + model.correctCount + ' / ' + model.answeredCount + ' ข้อที่ตอบแล้ว</small></div></article>' +
-      '<article class="stat-card"><div class="stat-icon orange workspace-icon-tile">${workspaceIcon('analytics')}</div><div><span class="stat-label">วันที่ได้ฝึก</span><strong>' + model.activeDays + '</strong><small>' + model.unansweredCount + ' ข้อที่ไม่ได้ตอบ</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon purple workspace-icon-tile">' + workspaceIcon('analytics') + '</div><div><span class="stat-label">คะแนนเฉลี่ย</span><strong>' + percent(model.averagePercent) + '</strong><small>' + rangeLabel + '</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon green workspace-icon-tile">' + workspaceIcon('analytics') + '</div><div><span class="stat-label">คะแนนสูงสุด</span><strong>' + percent(model.bestPercent) + '</strong><small>ในช่วงที่เลือก</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon blue workspace-icon-tile">' + workspaceIcon('analytics') + '</div><div><span class="stat-label">ความแม่นยำ</span><strong>' + percent(model.accuracy) + '</strong><small>' + model.correctCount + ' / ' + model.answeredCount + ' ข้อที่ตอบแล้ว</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon orange workspace-icon-tile">' + workspaceIcon('analytics') + '</div><div><span class="stat-label">วันที่ได้ฝึก</span><strong>' + model.activeDays + '</strong><small>' + model.unansweredCount + ' ข้อที่ไม่ได้ตอบ</small></div></article>' +
       '</div>' + comparePanel +
       '<div class="analytics-grid"><section class="panel"><div class="panel-heading"><div><h3>แนวโน้มคะแนน</h3><p>10 ครั้งล่าสุด</p></div></div>' + trend +
       '</section><section class="panel"><div class="panel-heading"><div><h3>ผลตามรายวิชา</h3><p>ความแม่นยำจากคำตอบที่ตอบแล้ว</p></div></div>' + subjects + '</section></div>' +
@@ -1672,7 +1672,7 @@
 
   function renderStudySetBuilder() {
     const draft = studySetDraft;
-    return '<section class="panel study-set-builder"><div class="panel-heading"><div><span class="quizgen-modal-kicker">CREATE FLASHCARDS</span><h3>สร้างชุด Flashcards</h3><p>เพิ่มคำศัพท์และคำอธิบายด้วยการวางข้อมูลหรือกรอกเอง</p></div><span class="panel-icon workspace-icon-tile">${workspaceIcon('quizgen')}</span></div>' +
+    return '<section class="panel study-set-builder"><div class="panel-heading"><div><span class="quizgen-modal-kicker">CREATE FLASHCARDS</span><h3>สร้างชุด Flashcards</h3><p>เพิ่มคำศัพท์และคำอธิบายด้วยการวางข้อมูลหรือกรอกเอง</p></div><span class="panel-icon workspace-icon-tile">' + workspaceIcon('quizgen') + '</span></div>' +
       '<form id="studySetImportForm" class="study-import-form">' +
       '<div class="study-builder-fields"><label>ชื่อชุด Flashcards<input id="studySetTitle" name="title" required maxlength="100" value="' + escapeHTML(draft?.title || '') + '" placeholder="เช่น Hematology: RBC Morphology"></label>' +
       '<label>รายวิชา (ไม่บังคับ)<select id="studySetSubject" name="subjectId">' + subjectOptions(draft?.subjectId || '') + '</select></label></div>' +
@@ -1684,7 +1684,7 @@
   }
 
   function renderExamSetBuilder() {
-    return '<section class="panel exam-builder-panel"><div class="panel-heading"><div><span class="quizgen-modal-kicker">CREATE EXAM</span><h3>สร้างชุดข้อสอบ</h3><p>กำหนดประเภทโจทย์ ตัวเลือก และเฉลยของแต่ละข้อด้วยตัวเอง</p></div><span class="panel-icon workspace-icon-tile">${workspaceIcon('quizgen')}</span></div>' +
+    return '<section class="panel exam-builder-panel"><div class="panel-heading"><div><span class="quizgen-modal-kicker">CREATE EXAM</span><h3>สร้างชุดข้อสอบ</h3><p>กำหนดประเภทโจทย์ ตัวเลือก และเฉลยของแต่ละข้อด้วยตัวเอง</p></div><span class="panel-icon workspace-icon-tile">' + workspaceIcon('quizgen') + '</span></div>' +
       '<form id="examSetImportForm" class="exam-import-form">' +
       '<div class="study-builder-fields"><label>ชื่อชุดข้อสอบ<input name="title" required maxlength="100" value="' + escapeHTML(examSetDraft?.title || '') + '" placeholder="เช่น WBC Function – Chapter 3"></label>' +
       '<label>รายวิชา (ไม่บังคับ)<select name="subjectId">' + subjectOptions(examSetDraft?.subjectId || '') + '</select></label></div>' +
@@ -1999,7 +1999,7 @@
       const menuOpen = quizGenCardMenu?.kind === 'flashcards' && quizGenCardMenu.id === set.id;
       const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุด</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุด</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-flashcard-card" data-kind="flashcards" data-search="' + escapeHTML(searchText) + '">' +
-        '<div class="quizgen-card-art quizgen-art-flashcards"><span class="workspace-icon-tile">${workspaceIcon('quizgen')}</span><small>FLASHCARDS</small></div>' +
+        '<div class="quizgen-card-art quizgen-art-flashcards"><span class="workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><small>FLASHCARDS</small></div>' +
         '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span class="quizgen-card-count">' + set.cards.length + ' cards</span></div>' +
         '<h3>' + escapeHTML(set.title) + '</h3>' +
         '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="study-set-start" data-id="' + escapeHTML(set.id) + '" data-mode="flashcards">Continue <span>→</span></button>' +
@@ -2019,7 +2019,7 @@
       const menuOpen = quizGenCardMenu?.kind === 'exams' && quizGenCardMenu.id === set.id;
       const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="exams" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุดข้อสอบ</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="exams" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุดข้อสอบ</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-exam-card" data-kind="exams" data-search="' + escapeHTML(searchText) + '">' +
-        '<div class="quizgen-card-art quizgen-art-exam"><span class="workspace-icon-tile">${workspaceIcon('quizgen')}</span><small>EXAM SET</small></div>' +
+        '<div class="quizgen-card-art quizgen-art-exam"><span class="workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><small>EXAM SET</small></div>' +
         '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.questions.length + ' questions</span></div>' +
         '<h3>' + escapeHTML(set.title) + '</h3><div class="quizgen-exam-types">' + labels + '</div>' +
         '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="exam-set-continue" data-id="' + escapeHTML(set.id) + '">Continue <span>→</span></button>' +
@@ -2030,11 +2030,11 @@
       ? '<div class="quizgen-empty quizgen-search-empty"><div class="quizgen-empty-icon">⌕</div><h3>ไม่พบชุดการเรียน</h3><p>ลองเปลี่ยนคำค้นหา หรือสร้างชุดใหม่ด้วยปุ่ม +</p></div>'
       : '<div class="quizgen-empty quizgen-search-empty" hidden><div class="quizgen-empty-icon">⌕</div><h3>ไม่พบชุดการเรียน</h3><p>ลองเปลี่ยนคำค้นหา หรือสร้างชุดใหม่ด้วยปุ่ม +</p></div>';
     const emptyLibrary = !sets.length && !exams.length
-      ? '<div class="quizgen-empty"><div class="quizgen-empty-icon workspace-icon-tile">${workspaceIcon('quizgen')}</div><h3>เริ่มจัดคลังการเรียนของคุณ</h3><p>สร้าง Flashcards สำหรับทบทวน หรือสร้างชุดข้อสอบสำหรับฝึกทำแบบทดสอบ</p><button type="button" class="btn btn-primary" data-action="quizgen-create-toggle">＋ สร้างชุดแรก</button></div>'
+      ? '<div class="quizgen-empty"><div class="quizgen-empty-icon workspace-icon-tile">' + workspaceIcon('quizgen') + '</div><h3>เริ่มจัดคลังการเรียนของคุณ</h3><p>สร้าง Flashcards สำหรับทบทวน หรือสร้างชุดข้อสอบสำหรับฝึกทำแบบทดสอบ</p><button type="button" class="btn btn-primary" data-action="quizgen-create-toggle">＋ สร้างชุดแรก</button></div>'
       : '';
     const createMenu = quizGenCreateMenuOpen
-      ? '<div class="quizgen-create-menu"><button type="button" data-action="quizgen-create-flashcards"><span class="quizgen-menu-icon menu-flashcards workspace-icon-tile">${workspaceIcon('quizgen')}</span><span><b>สร้าง Flashcards</b><small>บัตรคำศัพท์และคำอธิบาย</small></span><i>→</i></button>' +
-        '<button type="button" data-action="quizgen-create-exam"><span class="quizgen-menu-icon menu-exam workspace-icon-tile">${workspaceIcon('quizgen')}</span><span><b>สร้างชุดข้อสอบ</b><small>ปรนัย ถูก/ผิด จับคู่ และเติมคำ</small></span><i>→</i></button></div>'
+      ? '<div class="quizgen-create-menu"><button type="button" data-action="quizgen-create-flashcards"><span class="quizgen-menu-icon menu-flashcards workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><span><b>สร้าง Flashcards</b><small>บัตรคำศัพท์และคำอธิบาย</small></span><i>→</i></button>' +
+        '<button type="button" data-action="quizgen-create-exam"><span class="quizgen-menu-icon menu-exam workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><span><b>สร้างชุดข้อสอบ</b><small>ปรนัย ถูก/ผิด จับคู่ และเติมคำ</small></span><i>→</i></button></div>'
       : '';
     const createModal = quizGenCreateType
       ? '<div class="quizgen-modal-backdrop" data-quizgen-modal-backdrop><div class="quizgen-create-modal" role="dialog" aria-modal="true" aria-label="สร้างชุดการเรียน">' +
@@ -2047,18 +2047,18 @@
     const examLaunchModal = examLaunchSet
       ? '<div class="quizgen-modal-backdrop quizgen-launch-backdrop" data-exam-launch-backdrop><section class="quizgen-launch-modal" role="dialog" aria-modal="true" aria-labelledby="examLaunchTitle">' +
         '<div class="quizgen-launch-head"><div><span class="quizgen-modal-kicker">READY TO CONTINUE</span><h2 id="examLaunchTitle">' + escapeHTML(examLaunchSet.title) + '</h2><p>' + examLaunchSet.questions.length + ' ข้อสอบ · เลือกรูปแบบการทำข้อสอบ</p></div><button class="quizgen-modal-close" type="button" data-action="exam-launch-close" aria-label="ปิด">×</button></div>' +
-        '<div class="quizgen-launch-options"><button type="button" class="quizgen-launch-option" data-action="exam-launch-practice" data-id="' + escapeHTML(examLaunchSet.id) + '"><span class="quizgen-launch-option-icon launch-practice workspace-icon-tile">${workspaceIcon('quizgen')}</span><span><b>โหมดฝึก</b><small>ตอบทีละข้อและดูเฉลยได้ทันทีหลังตอบ</small></span><i>→</i></button>' +
+        '<div class="quizgen-launch-options"><button type="button" class="quizgen-launch-option" data-action="exam-launch-practice" data-id="' + escapeHTML(examLaunchSet.id) + '"><span class="quizgen-launch-option-icon launch-practice workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><span><b>โหมดฝึก</b><small>ตอบทีละข้อและดูเฉลยได้ทันทีหลังตอบ</small></span><i>→</i></button>' +
         '<div class="quizgen-launch-option timed-option"><span class="quizgen-launch-option-icon launch-timed">◷</span><span class="quizgen-launch-time-copy"><b>สอบจับเวลา</b><small>ทำข้อสอบทั้งหมดก่อนดูคะแนนและเฉลย</small></span><label class="quizgen-launch-duration"><span>เวลาสอบ</span><select id="quizgenExamDuration"><option value="5" ' + (quizGenExamDuration === 5 ? 'selected' : '') + '>5 นาที</option><option value="10" ' + (quizGenExamDuration === 10 ? 'selected' : '') + '>10 นาที</option><option value="15" ' + (quizGenExamDuration === 15 ? 'selected' : '') + '>15 นาที</option><option value="20" ' + (quizGenExamDuration === 20 ? 'selected' : '') + '>20 นาที</option><option value="30" ' + (quizGenExamDuration === 30 ? 'selected' : '') + '>30 นาที</option><option value="45" ' + (quizGenExamDuration === 45 ? 'selected' : '') + '>45 นาที</option><option value="60" ' + (quizGenExamDuration === 60 ? 'selected' : '') + '>60 นาที</option><option value="custom" ' + (quizGenExamDurationCustom ? 'selected' : '') + '>กำหนดเอง</option></select></label>' + (quizGenExamDurationCustom ? '<label class="quizgen-launch-custom-duration"><span>กำหนดเวลา (1–180 นาที)</span><input id="quizgenExamCustomMinutes" type="number" min="1" max="180" step="1" value="' + escapeHTML(String(quizGenExamCustomMinutes)) + '" inputmode="numeric" placeholder="เช่น 75"></label>' : '') + '<button type="button" class="btn btn-primary btn-small" data-action="exam-launch-timed" data-id="' + escapeHTML(examLaunchSet.id) + '">เริ่มสอบ →</button></div></div>' +
         '<p class="quizgen-launch-footnote">โหมดสอบจะยังไม่แสดงเฉลยจนกว่าจะส่งข้อสอบหรือหมดเวลา</p></section></div>'
       : '';
     const filterButton = (key, label) => '<button type="button" class="quizgen-filter-button ' + (quizGenFilter === key ? 'is-active' : '') + '" data-action="quizgen-filter" data-filter="' + key + '">' + label + '</button>';
     const flashcardSection = showFlashcards && (visibleSets.length || !query)
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">REVIEW & REMEMBER</span><h2>Flashcards</h2><p>ชุดบัตรที่สร้างไว้สำหรับทบทวนเนื้อหา</p></div><span class="quizgen-section-count">' + visibleSets.length + ' ชุด</span></div>' +
-        (visibleSets.length ? '<div class="quizgen-library-grid">' + flashcardCards + '</div>' : '<div class="quizgen-section-empty"><span class="workspace-icon-tile">${workspaceIcon('quizgen')}</span><div><b>ยังไม่มี Flashcards</b><small>กด + สร้าง เพื่อเพิ่มชุดบัตรแรก</small></div></div>') + '</section>'
+        (visibleSets.length ? '<div class="quizgen-library-grid">' + flashcardCards + '</div>' : '<div class="quizgen-section-empty"><span class="workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><div><b>ยังไม่มี Flashcards</b><small>กด + สร้าง เพื่อเพิ่มชุดบัตรแรก</small></div></div>') + '</section>'
       : '';
     const examSection = showExams && (visibleExams.length || !query)
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">PRACTICE & ASSESS</span><h2>ชุดข้อสอบ</h2><p>ข้อสอบที่กำหนดรูปแบบและเฉลยไว้แล้ว</p></div><span class="quizgen-section-count">' + visibleExams.length + ' ชุด</span></div>' +
-        (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' : '<div class="quizgen-section-empty"><span class="workspace-icon-tile">${workspaceIcon('quizgen')}</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>'
+        (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' : '<div class="quizgen-section-empty"><span class="workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>'
       : '';
     return '<main class="quizgen-library">' + renderQuizGenTabs('library') + draftPanel + '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
       '<div class="quizgen-library-stats"><span><b>' + sets.length + '</b> Flashcards</span><i></i><span><b>' + exams.length + '</b> ชุดข้อสอบ</span><i></i><span><b>' + (sets.reduce((sum,set)=>sum+set.cards.length,0) + exams.reduce((sum,set)=>sum+set.questions.length,0)) + '</b> รายการเรียน</span></div></div>' +
@@ -3692,7 +3692,7 @@
             const dateLabel = Number(attempt.createdAt)
               ? new Date(Number(attempt.createdAt)).toLocaleString('th-TH') : 'ไม่ระบุวันที่';
             return '<button type="button" class="exam-history-row" data-action="exam-history-open" data-id="' +
-              escapeHTML(attempt.id) + '"><span class="exam-history-icon workspace-icon-tile">${workspaceIcon('quizgen')}</span><span class="exam-history-copy"><b>' +
+              escapeHTML(attempt.id) + '"><span class="exam-history-icon workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><span class="exam-history-copy"><b>' +
               escapeHTML(attempt.title || 'แบบทดสอบ') + '</b><small>' + escapeHTML(attempt.subject || 'ทุกวิชา') +
               ' · ' + escapeHTML(dateLabel) + '</small></span><strong class="score-text">' +
               Number(attempt.score || 0) + '/' + Number(attempt.total || 0) + ' · ' + Number(attempt.percent || 0) +
