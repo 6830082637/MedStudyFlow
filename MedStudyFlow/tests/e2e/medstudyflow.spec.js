@@ -3417,3 +3417,48 @@ test('Only Sidebar-matched symbols are replaced and original icon styling is inh
   await page.locator('[data-action="quizgen-create-flashcards"]').click();
   await expect(page.locator('.study-set-builder .panel-icon')).toHaveText('▤');
 });
+
+
+test('Sidebar logo dimensions and slogan color stay identical between Light and Dark Mode', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.brand-mark img')).toBeVisible();
+
+  const readBrand = () => page.evaluate(() => {
+    const selectors = ['.brand-mark', '.brand-mark img'];
+    const sizes = Object.fromEntries(selectors.map((selector) => {
+      const element = document.querySelector(selector);
+      const rect = element.getBoundingClientRect();
+      return [selector, {
+        width: Math.round(rect.width * 100) / 100,
+        height: Math.round(rect.height * 100) / 100
+      }];
+    }));
+    const caption = document.querySelector('.brand-caption');
+    const spans = [...caption.querySelectorAll('span')];
+    return {
+      sizes,
+      captionColor: getComputedStyle(caption).color,
+      lineColors: spans.map((span) => getComputedStyle(span).color)
+    };
+  });
+
+  const light = await readBrand();
+  expect(light.sizes['.brand-mark']).toEqual({ width: 42, height: 42 });
+  expect(light.sizes['.brand-mark img']).toEqual({ width: 34, height: 34 });
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const dark = await readBrand();
+  expect(dark).toEqual(light);
+
+  const svgResponse = await page.request.get(new URL('sidebar-background-decor.svg', page.url()).toString());
+  expect(svgResponse.ok()).toBeTruthy();
+  const svgSource = await svgResponse.text();
+  expect(svgSource).not.toContain('M208 743C209 769 214 788 217 804');
+  // The leafy PNG decoration and the remaining decorative path are preserved.
+  expect(svgSource).toContain('data:image/png;base64,');
+  expect(svgSource).toContain('M268 270C270 440 246 532 136 578');
+});
