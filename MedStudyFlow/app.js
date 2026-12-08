@@ -2753,7 +2753,7 @@
         ? '<button type="button" class="btn btn-primary" data-action="exam-question-next">ข้อถัดไป →</button>'
         : '<button type="button" class="btn btn-primary" data-action="exam-session-submit">' + (isTimed ? 'ส่งข้อสอบและดูคะแนน →' : 'จบการทำข้อสอบและดูคะแนน →') + '</button>') +
       '</div>';
-    return '<div class="exam-workspace"><div class="page-heading exam-page-heading"><div><div class="eyebrow">' + (isTimed ? 'TIMED EXAM' : 'PRACTICE EXAM') +
+    return '<div class="page-heading exam-page-heading"><div><div class="eyebrow">' + (isTimed ? 'TIMED EXAM' : 'PRACTICE EXAM') +
       ' · ' + escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</div><h1>' + escapeHTML(session.title) + '</h1></div>' +
       '<div class="exam-header-actions">' + headerActions + '</div></div>' +
       renderExamProgress(session) +
@@ -2761,7 +2761,7 @@
       ' / ' + session.questions.length + '</span><span class="exam-type-pill type-' + meta.type.toLowerCase() + '">' +
       escapeHTML(EXAM_TYPE_LABELS[meta.type]) + '</span></div><h2>' + escapeHTML(question.prompt) + '</h2>' + questionFlags + '</div>' +
       '<div class="exam-question-divider"></div>' + answerForm + feedback + '</section>' +
-      (session.showAllQuestions ? '' : renderExamAnnotationToolbar(session)) + navigation + '</div>';
+      (session.showAllQuestions ? '' : renderExamAnnotationToolbar(session)) + navigation;
   }
 
 
