@@ -1789,10 +1789,12 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   expect(panelAfterMove.x).toBeGreaterThan(panelBeforeMove.x + 40);
   expect(panelAfterMove.y).toBeGreaterThan(panelBeforeMove.y + 15);
 
-  // Check Dark Mode controls and the floating toolbar surface before maximizing.
+  // Check Dark Mode controls before maximizing, then inspect the floating toolbar dock.
   await page.locator('[data-action="exam-session-menu-toggle"]').click();
   await page.locator('[data-action="exam-theme-toggle"]').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('[data-action="exam-space-maximize"]').click();
+  await expect(scratchpadPanel).toHaveClass(/is-maximized/);
   const darkScratchpadSurface = await page.evaluate(() => {
     const panel = document.querySelector('#examScratchpadPanel');
     const dock = panel.querySelector('.exam-scratchpad-toolbar-dock');
@@ -1816,8 +1818,6 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   expect(darkScratchpadSurface.titleButtonBackgrounds.every((color) => color !== 'rgb(255, 255, 255)')).toBeTruthy();
   expect(darkScratchpadSurface.toolbarZ).toBeGreaterThan(darkScratchpadSurface.canvasZ);
 
-  await page.locator('[data-action="exam-space-maximize"]').click();
-  await expect(scratchpadPanel).toHaveClass(/is-maximized/);
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).not.toHaveClass(/is-maximized/);
 
