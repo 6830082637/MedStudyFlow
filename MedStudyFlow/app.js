@@ -22,19 +22,18 @@
   const todayISO = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
   const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const WORKSPACE_ICON_IDS = Object.freeze({
-    overview: 'overview',
-    analytics: 'learning-analytics',
-    recommendations: 'study-recommendations',
-    subjects: 'subjects',
-    planner: 'study-planner',
-    labmate: 'labmate',
-    quizgen: 'quizgen'
+  // Use the supplied Sidebar symbols only where the original glyph is an exact match.
+  const SIDEBAR_SYMBOL_IDS = Object.freeze({
+    recommendations: 'study-recommendations-inherit',
+    subjects: 'subjects-inherit',
+    planner: 'study-planner-inherit',
+    labmate: 'labmate-inherit',
+    quizgen: 'quizgen-inherit'
   });
-  const workspaceIcon = (name) => {
-    const symbolId = WORKSPACE_ICON_IDS[name];
+  const sidebarSymbol = (name) => {
+    const symbolId = SIDEBAR_SYMBOL_IDS[name];
     return symbolId
-      ? '<svg class="workspace-feature-icon" aria-hidden="true" focusable="false"><use href="workspace-icons-sprite.svg#' + symbolId + '"></use></svg>'
+      ? '<svg class="sidebar-symbol-replacement" aria-hidden="true" focusable="false"><use href="workspace-icons-sprite.svg#' + symbolId + '"></use></svg>'
       : '';
   };
   const formatDate = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : 'ไม่กำหนด';
@@ -521,21 +520,21 @@
     const resumePanel = resumeExam ? '<section class="panel exam-resume-panel"><div class="exam-resume-copy"><span class="eyebrow">EXAM IN PROGRESS</span><h3>' + escapeHTML(resumeExam.title || 'ข้อสอบที่ทำค้างไว้') + '</h3><p>' + escapeHTML(resumeSummary) + '</p><small>บันทึกในอุปกรณ์นี้ และซิงก์ผ่าน Cloud เมื่อเข้าสู่บัญชีเดียวกัน</small></div><button class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button></section>' : '';
     return `
       <div class="welcome-row"><div><div class="eyebrow">PERSONAL LEARNING SPACE</div><h1>${greeting} 👋</h1><p class="muted">ค่อย ๆ เรียนรู้และพัฒนาตัวเองไปทีละวัน</p></div><div class="date-chip">◷ &nbsp;${new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
-      <section class="hero-panel"><div class="hero-copy"><span class="hero-kicker">YOUR STUDY JOURNEY</span><h2>วางแผนวันนี้<br>เพื่อเป้าหมายที่ชัดเจน</h2><p>รวมตารางเรียน งาน เครื่องมือแล็บ และการทบทวนบทเรียนไว้ในพื้นที่เดียว</p><button class="btn btn-light" data-go="planner">ไปที่ Study Planner <span>→</span></button></div><div class="hero-graphic"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-orb"><span>✦</span></div><div class="float-note note-a"><span class="float-note-icon workspace-icon-tile">${workspaceIcon('recommendations')}</span>Study smart</div><div class="float-note note-b"><span class="float-note-icon workspace-icon-tile">${workspaceIcon('labmate')}</span>Lab tools</div><div class="float-note note-c"><span class="float-note-icon workspace-icon-tile">${workspaceIcon('quizgen')}</span>Practice</div></div></section>
+      <section class="hero-panel"><div class="hero-copy"><span class="hero-kicker">YOUR STUDY JOURNEY</span><h2>วางแผนวันนี้<br>เพื่อเป้าหมายที่ชัดเจน</h2><p>รวมตารางเรียน งาน เครื่องมือแล็บ และการทบทวนบทเรียนไว้ในพื้นที่เดียว</p><button class="btn btn-light" data-go="planner">ไปที่ Study Planner <span>→</span></button></div><div class="hero-graphic"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-orb"><span>✦</span></div><div class="float-note note-a">✓ &nbsp; Study smart</div><div class="float-note note-b">${sidebarSymbol('labmate')} &nbsp; Lab tools</div><div class="float-note note-c">${sidebarSymbol('quizgen')} &nbsp; Practice</div></div></section>
       ${resumePanel}
       <div class="stats-grid">
-        <article class="stat-card"><div class="stat-icon blue workspace-icon-tile">${workspaceIcon('subjects')}</div><div><span class="stat-label">รายวิชาทั้งหมด</span><strong>${state.subjects.length}</strong><small>วิชาที่บันทึกไว้</small></div></article>
-        <article class="stat-card"><div class="stat-icon orange workspace-icon-tile">${workspaceIcon('planner')}</div><div><span class="stat-label">งานที่ต้องทำ</span><strong>${pending.length}</strong><small>${overdue.length ? `${overdue.length} งานเลยกำหนด` : 'งานที่ยังไม่เสร็จ'}</small></div></article>
+        <article class="stat-card"><div class="stat-icon blue">${sidebarSymbol('subjects')}</div><div><span class="stat-label">รายวิชาทั้งหมด</span><strong>${state.subjects.length}</strong><small>วิชาที่บันทึกไว้</small></div></article>
+        <article class="stat-card"><div class="stat-icon orange">${sidebarSymbol('planner')}</div><div><span class="stat-label">งานที่ต้องทำ</span><strong>${pending.length}</strong><small>${overdue.length ? `${overdue.length} งานเลยกำหนด` : 'งานที่ยังไม่เสร็จ'}</small></div></article>
         <article class="stat-card"><div class="stat-icon green">✓</div><div><span class="stat-label">งานที่เสร็จแล้ว</span><strong>${completed}</strong><small>จากทั้งหมด ${state.tasks.length} งาน</small></div></article>
-        <article class="stat-card"><div class="stat-icon purple workspace-icon-tile">${workspaceIcon('quizgen')}</div><div><span class="stat-label">คะแนน Quiz เฉลี่ย</span><strong>${avgScore === null ? '—' : `${avgScore}%`}</strong><small>${state.attempts.length} ครั้งที่ทำแบบทดสอบ</small></div></article>
+        <article class="stat-card"><div class="stat-icon purple">${sidebarSymbol('quizgen')}</div><div><span class="stat-label">คะแนน Quiz เฉลี่ย</span><strong>${avgScore === null ? '—' : `${avgScore}%`}</strong><small>${state.attempts.length} ครั้งที่ทำแบบทดสอบ</small></div></article>
       </div>
       <div class="section-grid dashboard-grid">
         <section class="panel"><div class="panel-heading"><div><h3>งานที่กำลังจะมาถึง</h3><p>จัดลำดับสิ่งที่ต้องทำของคุณ</p></div><button class="text-button" data-go="planner">ดูทั้งหมด →</button></div>
-          ${nextTasks.length ? `<div class="task-list">${nextTasks.map(taskRow).join('')}</div>` : emptyState(workspaceIcon('planner'), 'ยังไม่มีงานที่ต้องทำ', 'เพิ่มงานหรือกำหนดส่งใน Study Planner เพื่อเริ่มวางแผน', 'planner', 'เพิ่มงานแรก')}
+          ${nextTasks.length ? `<div class="task-list">${nextTasks.map(taskRow).join('')}</div>` : emptyState(sidebarSymbol('planner'), 'ยังไม่มีงานที่ต้องทำ', 'เพิ่มงานหรือกำหนดส่งใน Study Planner เพื่อเริ่มวางแผน', 'planner', 'เพิ่มงานแรก')}
         </section>
-        <section class="panel quick-panel"><div class="panel-heading"><div><h3>ทางลัด</h3><p>ไปยังเครื่องมือที่ใช้บ่อย</p></div></div><div class="quick-links"><button class="quick-link" data-go="subjects"><span class="quick-icon q-blue workspace-icon-tile">${workspaceIcon('subjects')}</span><span><b>เพิ่มรายวิชา</b><small>จัดหมวดหมู่เนื้อหาที่เรียน</small></span><i>→</i></button><button class="quick-link" data-go="labmate"><span class="quick-icon q-green workspace-icon-tile">${workspaceIcon('labmate')}</span><span><b>คำนวณในแล็บ</b><small>เปิดเครื่องมือ LabMate</small></span><i>→</i></button><button class="quick-link" data-go="quizgen"><span class="quick-icon q-purple workspace-icon-tile">${workspaceIcon('quizgen')}</span><span><b>ทบทวนด้วย Quiz</b><small>ฝึกทำข้อสอบส่วนตัว</small></span><i>→</i></button><button class="quick-link" data-go="recommendations"><span class="quick-icon q-orange workspace-icon-tile">${workspaceIcon('recommendations')}</span><span><b>คำแนะนำการเรียน</b><small>จัดลำดับงานและบทที่ควรทบทวน</small></span><i>→</i></button></div></section>
+        <section class="panel quick-panel"><div class="panel-heading"><div><h3>ทางลัด</h3><p>ไปยังเครื่องมือที่ใช้บ่อย</p></div></div><div class="quick-links"><button class="quick-link" data-go="subjects"><span class="quick-icon q-blue">${sidebarSymbol('subjects')}</span><span><b>เพิ่มรายวิชา</b><small>จัดหมวดหมู่เนื้อหาที่เรียน</small></span><i>→</i></button><button class="quick-link" data-go="labmate"><span class="quick-icon q-green">${sidebarSymbol('labmate')}</span><span><b>คำนวณในแล็บ</b><small>เปิดเครื่องมือ LabMate</small></span><i>→</i></button><button class="quick-link" data-go="quizgen"><span class="quick-icon q-purple">${sidebarSymbol('quizgen')}</span><span><b>ทบทวนด้วย Quiz</b><small>ฝึกทำข้อสอบส่วนตัว</small></span><i>→</i></button><button class="quick-link" data-go="recommendations"><span class="quick-icon q-orange">${sidebarSymbol('recommendations')}</span><span><b>คำแนะนำการเรียน</b><small>จัดลำดับงานและบทที่ควรทบทวน</small></span><i>→</i></button></div></section>
       </div>
-      <section class="panel recent-panel"><div class="panel-heading"><div><h3>ผลการทบทวนล่าสุด</h3><p>ติดตามพัฒนาการจากการทำแบบทดสอบ</p></div><button class="text-button" data-action="quizgen-open-history">ดูประวัติทั้งหมด →</button></div>${recentAttempts.length ? `<div class="attempt-list">${recentAttempts.map((attempt) => `<div class="attempt-row"><div class="attempt-badge workspace-icon-tile">${workspaceIcon('quizgen')}</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ไม่ระบุวิชา')} · ${new Date(attempt.createdAt).toLocaleDateString('th-TH')}</small></div><strong class="score-text">${attempt.percent}%</strong></div>`).join('')}</div>` : `<div class="inline-empty">ยังไม่มีประวัติการทำ Quiz เริ่มสร้างคลังข้อสอบของคุณได้ในเมนู QuizGen</div>`}</section>`;
+      <section class="panel recent-panel"><div class="panel-heading"><div><h3>ผลการทบทวนล่าสุด</h3><p>ติดตามพัฒนาการจากการทำแบบทดสอบ</p></div><button class="text-button" data-action="quizgen-open-history">ดูประวัติทั้งหมด →</button></div>${recentAttempts.length ? `<div class="attempt-list">${recentAttempts.map((attempt) => `<div class="attempt-row"><div class="attempt-badge">${sidebarSymbol('quizgen')}</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ไม่ระบุวิชา')} · ${new Date(attempt.createdAt).toLocaleDateString('th-TH')}</small></div><strong class="score-text">${attempt.percent}%</strong></div>`).join('')}</div>` : `<div class="inline-empty">ยังไม่มีประวัติการทำ Quiz เริ่มสร้างคลังข้อสอบของคุณได้ในเมนู QuizGen</div>`}</section>`;
   }
 
   function taskRow(task) {
@@ -543,7 +542,7 @@
     return `<div class="task-row"><button class="check-button ${task.done ? 'checked' : ''}" data-action="toggle-task" data-id="${escapeHTML(task.id)}" aria-label="เปลี่ยนสถานะงาน">${task.done ? '✓' : ''}</button><div class="task-main"><b class="${task.done ? 'task-done' : ''}">${escapeHTML(task.title)}</b><small>${escapeHTML(subjectName(task.subjectId))}</small></div><span class="task-date ${isOverdue ? 'overdue' : ''}">${isOverdue ? 'เลยกำหนด · ' : ''}${formatDate(task.due)}</span></div>`;
   }
   function emptyState(icon, title, description, page, button) {
-    return `<div class="empty-state"><div class="empty-icon workspace-icon-tile">${icon}</div><b>${title}</b><p>${description}</p><button class="btn btn-primary btn-small" data-go="${page}">${button}</button></div>`;
+    return `<div class="empty-state"><div class="empty-icon">${icon}</div><b>${title}</b><p>${description}</p><button class="btn btn-primary btn-small" data-go="${page}">${button}</button></div>`;
   }
 
 
@@ -714,7 +713,7 @@
       return '<article class="panel recommendation-card"><div class="recommendation-card-top"><span class="recommendation-category">' + escapeHTML(item.category) + '</span><span class="recommendation-priority priority-' + priorityClass + '">' + priorityLabel(item.priority) + '</span></div><div class="recommendation-main"><span class="recommendation-number">' + (index + 1) + '</span><div><h3>' + escapeHTML(item.title) + '</h3><p>' + escapeHTML(item.reason) + '</p></div></div><div class="recommendation-card-actions"><button class="btn btn-outline btn-small" data-go="' + escapeHTML(item.page) + '">' + escapeHTML(item.action) + ' →</button></div></article>';
     }).join('');
     return '<div class="page-heading"><div><div class="eyebrow">SMART STUDY RECOMMENDATION</div><h1>คำแนะนำการเรียน</h1><p class="muted">ช่วยจัดลำดับสิ่งที่ควรทำ โดยดูจากกำหนดส่งงานและผลการฝึก Quiz ของคุณ</p></div><div class="heading-stat"><strong>' + items.length + '</strong><span>คำแนะนำวันนี้</span></div></div>' +
-      '<section class="panel recommendation-intro"><div class="recommendation-intro-icon workspace-icon-tile">' + workspaceIcon('recommendations') + '</div><div><b>เริ่มจากสิ่งที่สำคัญที่สุดก่อน</b><p>รายการด้านล่างเรียงตามความเร่งด่วนและข้อมูลการเรียนที่บันทึกไว้ สามารถปรับแผนได้ตามเวลาจริงของคุณ</p></div></section>' +
+      '<section class="panel recommendation-intro"><div class="recommendation-intro-icon">' + sidebarSymbol('recommendations') + '</div><div><b>เริ่มจากสิ่งที่สำคัญที่สุดก่อน</b><p>รายการด้านล่างเรียงตามความเร่งด่วนและข้อมูลการเรียนที่บันทึกไว้ สามารถปรับแผนได้ตามเวลาจริงของคุณ</p></div></section>' +
       '<section class="recommendation-list">' + cards + '</section>' +
       '<p class="recommendation-method">หลักการจัดลำดับ: งานเลยกำหนด/ใกล้ครบกำหนดมาก่อน ตามด้วยหัวข้อที่มีคำตอบอย่างน้อย 3 ครั้งและความแม่นยำไม่เกิน 70% จากนั้นจึงแนะนำการทบทวนข้อผิดและข้อสอบที่ยังไม่เคยทำ คำแนะนำคำนวณจากข้อมูลในอุปกรณ์ของคุณ ไม่ได้เป็นการประเมินความสามารถทางการแพทย์</p>';
   }
@@ -821,7 +820,7 @@
     }).sort((a,b)=>Number(b.createdAt)-Number(a.createdAt)).slice(0,6);
     const recent = recentRows.length
       ? '<div class="attempt-list">' + recentRows.map((item) =>
-          '<div class="attempt-row"><div class="attempt-badge workspace-icon-tile">' + workspaceIcon('quizgen') + '</div><div class="attempt-info"><b>' +
+          '<div class="attempt-row"><div class="attempt-badge">' + sidebarSymbol('quizgen') + '</div><div class="attempt-info"><b>' +
           escapeHTML(item.title || 'แบบทดสอบ') + '</b><small>' + escapeHTML(item.subject || 'ไม่ระบุวิชา') +
           ' · ' + new Date(Number(item.createdAt)).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}) +
           '</small></div><strong class="score-text">' + Math.round(getPercentForAnalytics(item)) + '%</strong></div>'
@@ -896,10 +895,10 @@
       '<section class="analytics-range-toolbar"><div><b>ช่วงเวลาที่วิเคราะห์</b><small>' + rangeLabel +
       '</small></div><div class="analytics-range-switch" role="group" aria-label="เลือกช่วงเวลาวิเคราะห์">' + rangeControls + '</div></section>' +
       '<div class="stats-grid analytics-stat-grid">' +
-      '<article class="stat-card"><div class="stat-icon purple workspace-icon-tile">' + workspaceIcon('analytics') + '</div><div><span class="stat-label">คะแนนเฉลี่ย</span><strong>' + percent(model.averagePercent) + '</strong><small>' + rangeLabel + '</small></div></article>' +
-      '<article class="stat-card"><div class="stat-icon green workspace-icon-tile">' + workspaceIcon('analytics') + '</div><div><span class="stat-label">คะแนนสูงสุด</span><strong>' + percent(model.bestPercent) + '</strong><small>ในช่วงที่เลือก</small></div></article>' +
-      '<article class="stat-card"><div class="stat-icon blue workspace-icon-tile">' + workspaceIcon('analytics') + '</div><div><span class="stat-label">ความแม่นยำ</span><strong>' + percent(model.accuracy) + '</strong><small>' + model.correctCount + ' / ' + model.answeredCount + ' ข้อที่ตอบแล้ว</small></div></article>' +
-      '<article class="stat-card"><div class="stat-icon orange workspace-icon-tile">' + workspaceIcon('analytics') + '</div><div><span class="stat-label">วันที่ได้ฝึก</span><strong>' + model.activeDays + '</strong><small>' + model.unansweredCount + ' ข้อที่ไม่ได้ตอบ</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon purple">◈</div><div><span class="stat-label">คะแนนเฉลี่ย</span><strong>' + percent(model.averagePercent) + '</strong><small>' + rangeLabel + '</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon green">↑</div><div><span class="stat-label">คะแนนสูงสุด</span><strong>' + percent(model.bestPercent) + '</strong><small>ในช่วงที่เลือก</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon blue">✓</div><div><span class="stat-label">ความแม่นยำ</span><strong>' + percent(model.accuracy) + '</strong><small>' + model.correctCount + ' / ' + model.answeredCount + ' ข้อที่ตอบแล้ว</small></div></article>' +
+      '<article class="stat-card"><div class="stat-icon orange">▣</div><div><span class="stat-label">วันที่ได้ฝึก</span><strong>' + model.activeDays + '</strong><small>' + model.unansweredCount + ' ข้อที่ไม่ได้ตอบ</small></div></article>' +
       '</div>' + comparePanel +
       '<div class="analytics-grid"><section class="panel"><div class="panel-heading"><div><h3>แนวโน้มคะแนน</h3><p>10 ครั้งล่าสุด</p></div></div>' + trend +
       '</section><section class="panel"><div class="panel-heading"><div><h3>ผลตามรายวิชา</h3><p>ความแม่นยำจากคำตอบที่ตอบแล้ว</p></div></div>' + subjects + '</section></div>' +
@@ -923,7 +922,7 @@
     const currentSubject = editingSubject;
     return `<div class="page-heading"><div><div class="eyebrow">STUDY ORGANIZATION</div><h1>รายวิชาของฉัน</h1><p class="muted">จัดการรายวิชาและเชื่อมโยงกับงานหรือคลังข้อสอบได้ในที่เดียว</p></div></div>
       <div class="section-grid form-layout"><section class="panel"><div class="panel-heading"><div><h3>${currentSubject ? 'แก้ไขรายวิชา' : 'เพิ่มรายวิชาใหม่'}</h3><p>${currentSubject ? 'แก้ไขชื่อ รหัสวิชา หรือรายละเอียด โดยไม่กระทบงานและข้อสอบเดิม' : 'กรอกชื่อวิชาที่กำลังศึกษา'}</p></div><span class="panel-icon">${currentSubject ? '✎' : '＋'}</span></div><form id="subjectForm" class="stack-form"><label>ชื่อรายวิชา <input name="name" required maxlength="70" value="${escapeHTML(currentSubject?.name || '')}" placeholder="เช่น Hematology" /></label><label>รหัสวิชา (ถ้ามี) <input name="code" maxlength="30" value="${escapeHTML(currentSubject?.code || '')}" placeholder="เช่น MT 203" /></label><label>รายละเอียดเพิ่มเติม <textarea name="description" rows="3" maxlength="240" placeholder="ขอบเขตหรือหมายเหตุของรายวิชา">${escapeHTML(currentSubject?.description || '')}</textarea></label><button class="btn btn-primary" type="submit">${currentSubject ? 'บันทึกการแก้ไข' : '＋ เพิ่มรายวิชา'}</button>${currentSubject ? '<button class="btn btn-outline" type="button" data-action="cancel-edit-subject">ยกเลิกการแก้ไข</button>' : ''}</form></section>
-      <section class="panel"><div class="panel-heading"><div><h3>รายการรายวิชา</h3><p>${state.subjects.length} รายวิชาที่บันทึกไว้</p></div><span class="panel-icon workspace-icon-tile">${workspaceIcon('subjects')}</span><span class="count-pill">${state.subjects.length} วิชา</span></div>${state.subjects.length ? `<div class="subject-list">${state.subjects.map((subject, index) => `<article class="subject-card"><div class="subject-symbol symbol-${index % 4} workspace-icon-tile">${workspaceIcon('subjects')}</div><div class="subject-content"><b>${escapeHTML(subject.name)}</b><small>${escapeHTML(subject.code || 'ไม่มีรหัสวิชา')} · ${state.tasks.filter((task) => task.subjectId === subject.id).length} งาน · ${state.questions.filter((q) => q.subjectId === subject.id).length} ข้อ</small>${subject.description ? `<p>${escapeHTML(subject.description)}</p>` : ''}</div><div class="subject-actions"><button class="icon-button" data-action="edit-subject" data-id="${escapeHTML(subject.id)}" title="แก้ไขรายวิชา" aria-label="แก้ไขรายวิชา">✎</button><button class="icon-button danger-hover" data-action="delete-subject" data-id="${escapeHTML(subject.id)}" title="ลบรายวิชา" aria-label="ลบรายวิชา">×</button></div></article>`).join('')}</div>` : emptyState(workspaceIcon('subjects'), 'ยังไม่มีรายวิชา', 'เพิ่มรายวิชาแรกเพื่อเริ่มจัดการการเรียนของคุณ', 'subjects', 'เพิ่มรายวิชา')}</section></div>`;
+      <section class="panel"><div class="panel-heading"><div><h3>รายการรายวิชา</h3><p>${state.subjects.length} รายวิชาที่บันทึกไว้</p></div><span class="count-pill">${state.subjects.length} วิชา</span></div>${state.subjects.length ? `<div class="subject-list">${state.subjects.map((subject, index) => `<article class="subject-card"><div class="subject-symbol symbol-${index % 4}">${['H','C','M','I'][index % 4]}</div><div class="subject-content"><b>${escapeHTML(subject.name)}</b><small>${escapeHTML(subject.code || 'ไม่มีรหัสวิชา')} · ${state.tasks.filter((task) => task.subjectId === subject.id).length} งาน · ${state.questions.filter((q) => q.subjectId === subject.id).length} ข้อ</small>${subject.description ? `<p>${escapeHTML(subject.description)}</p>` : ''}</div><div class="subject-actions"><button class="icon-button" data-action="edit-subject" data-id="${escapeHTML(subject.id)}" title="แก้ไขรายวิชา" aria-label="แก้ไขรายวิชา">✎</button><button class="icon-button danger-hover" data-action="delete-subject" data-id="${escapeHTML(subject.id)}" title="ลบรายวิชา" aria-label="ลบรายวิชา">×</button></div></article>`).join('')}</div>` : emptyState(sidebarSymbol('subjects'), 'ยังไม่มีรายวิชา', 'เพิ่มรายวิชาแรกเพื่อเริ่มจัดการการเรียนของคุณ', 'subjects', 'เพิ่มรายวิชา')}</section></div>`;
   }
 
   function renderIntelligentStudyPlanner() {
@@ -1498,7 +1497,7 @@
     const tabs = [{ id: 'dilution', label: 'Dilution', icon: '◉' }, { id: 'molarity', label: 'Molarity', icon: '∑' }, { id: 'cfu', label: 'CFU/mL', icon: '▦' }, { id: 'serial', label: 'Serial dilution', icon: '⇢' }, { id: 'hemoglobin', label: 'Hb', icon: 'H' }, { id: 'wbc', label: 'WBC Diff', icon: 'W' }, { id: 'phagocytosis', label: 'Phagocytosis', icon: 'P' }];
     return `<div class="page-heading"><div><div class="eyebrow">MEDICAL LAB TOOLS</div><h1>LabMate</h1><p class="muted">เครื่องมือคำนวณพื้นฐานสำหรับการเรียนและฝึกปฏิบัติการทางห้องปฏิบัติการ</p></div><div class="safe-chip">ⓘ เพื่อการศึกษา</div></div>
       <div class="notice-banner"><span>ⓘ</span><p><b>โปรดตรวจสอบสูตร หน่วย และเงื่อนไขของโจทย์ทุกครั้ง</b><br>ผลคำนวณนี้มีไว้เพื่อการศึกษา ไม่ใช้แทนการตรวจสอบหรือรายงานผลผู้ป่วยจริง</p></div>
-      <section class="panel calculator-panel"><div class="panel-heading"><div><h3>เครื่องคำนวณ</h3><p>เลือกเครื่องมือที่ต้องการใช้งาน</p></div><span class="panel-icon workspace-icon-tile">${workspaceIcon('labmate')}</span></div><div class="calc-tabs">${tabs.map((tab) => `<button class="calc-tab ${calculatorTab === tab.id ? 'selected' : ''}" data-action="calc-tab" data-tab="${tab.id}"><span>${tab.icon}</span>${tab.label}</button>`).join('')}</div><div id="calculatorArea">${renderCalculator()}</div></section>
+      <section class="panel calculator-panel"><div class="panel-heading"><div><h3>เครื่องคำนวณ</h3><p>เลือกเครื่องมือที่ต้องการใช้งาน</p></div><span class="panel-icon">${sidebarSymbol('labmate')}</span></div><div class="calc-tabs">${tabs.map((tab) => `<button class="calc-tab ${calculatorTab === tab.id ? 'selected' : ''}" data-action="calc-tab" data-tab="${tab.id}"><span>${tab.icon}</span>${tab.label}</button>`).join('')}</div><div id="calculatorArea">${renderCalculator()}</div></section>
       <section class="panel formula-guide"><div class="panel-heading"><div><h3>สูตรที่ใช้</h3><p>ทบทวนความหมายของตัวแปรก่อนคำนวณ</p></div></div><div class="formula-grid"><div><b>Dilution</b><div class="formula">C₁V₁ = C₂V₂</div><small>ความเข้มข้นและปริมาตรก่อน-หลังเจือจาง</small></div><div><b>Molarity</b><div class="formula">M = n / V</div><small>โมลของตัวถูกละลายต่อปริมาตรสารละลาย (L)</small></div><div><b>CFU/mL</b><div class="formula">Colonies × dilution factor / volume</div><small>จำนวนโคโลนีคูณ dilution factor หารด้วยปริมาตรที่หยอด (mL)</small></div><div><b>Serial dilution</b><div class="formula">DF total = DF₁ × DF₂ × ...</div><small>คูณ dilution factor ของแต่ละขั้น</small></div><div><b>Hemoglobin</b><div class="formula">Hb = Abs × Factor</div><small>ใช้ factor จากวิธี/Protocol ที่กำหนด</small></div><div><b>Absolute WBC differential</b><div class="formula">WBC × (% / 100)</div><small>คำนวณจำนวนเซลล์ของเม็ดเลือดขาวแต่ละชนิด</small></div><div><b>Phagocytic activity</b><div class="formula">Phagocytes / Total × 100</div><small>สัดส่วน WBC ที่แสดงการ phagocytosis</small></div></div></section>`;
   }
   function renderCalculator() {
@@ -1672,7 +1671,7 @@
 
   function renderStudySetBuilder() {
     const draft = studySetDraft;
-    return '<section class="panel study-set-builder"><div class="panel-heading"><div><span class="quizgen-modal-kicker">CREATE FLASHCARDS</span><h3>สร้างชุด Flashcards</h3><p>เพิ่มคำศัพท์และคำอธิบายด้วยการวางข้อมูลหรือกรอกเอง</p></div><span class="panel-icon workspace-icon-tile">' + workspaceIcon('quizgen') + '</span></div>' +
+    return '<section class="panel study-set-builder"><div class="panel-heading"><div><span class="quizgen-modal-kicker">CREATE FLASHCARDS</span><h3>สร้างชุด Flashcards</h3><p>เพิ่มคำศัพท์และคำอธิบายด้วยการวางข้อมูลหรือกรอกเอง</p></div><span class="panel-icon">▤</span></div>' +
       '<form id="studySetImportForm" class="study-import-form">' +
       '<div class="study-builder-fields"><label>ชื่อชุด Flashcards<input id="studySetTitle" name="title" required maxlength="100" value="' + escapeHTML(draft?.title || '') + '" placeholder="เช่น Hematology: RBC Morphology"></label>' +
       '<label>รายวิชา (ไม่บังคับ)<select id="studySetSubject" name="subjectId">' + subjectOptions(draft?.subjectId || '') + '</select></label></div>' +
@@ -1684,7 +1683,7 @@
   }
 
   function renderExamSetBuilder() {
-    return '<section class="panel exam-builder-panel"><div class="panel-heading"><div><span class="quizgen-modal-kicker">CREATE EXAM</span><h3>สร้างชุดข้อสอบ</h3><p>กำหนดประเภทโจทย์ ตัวเลือก และเฉลยของแต่ละข้อด้วยตัวเอง</p></div><span class="panel-icon workspace-icon-tile">' + workspaceIcon('quizgen') + '</span></div>' +
+    return '<section class="panel exam-builder-panel"><div class="panel-heading"><div><span class="quizgen-modal-kicker">CREATE EXAM</span><h3>สร้างชุดข้อสอบ</h3><p>กำหนดประเภทโจทย์ ตัวเลือก และเฉลยของแต่ละข้อด้วยตัวเอง</p></div><span class="panel-icon">✎</span></div>' +
       '<form id="examSetImportForm" class="exam-import-form">' +
       '<div class="study-builder-fields"><label>ชื่อชุดข้อสอบ<input name="title" required maxlength="100" value="' + escapeHTML(examSetDraft?.title || '') + '" placeholder="เช่น WBC Function – Chapter 3"></label>' +
       '<label>รายวิชา (ไม่บังคับ)<select name="subjectId">' + subjectOptions(examSetDraft?.subjectId || '') + '</select></label></div>' +
@@ -1999,7 +1998,7 @@
       const menuOpen = quizGenCardMenu?.kind === 'flashcards' && quizGenCardMenu.id === set.id;
       const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุด</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="flashcards" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุด</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-flashcard-card" data-kind="flashcards" data-search="' + escapeHTML(searchText) + '">' +
-        '<div class="quizgen-card-art quizgen-art-flashcards"><span class="workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><small>FLASHCARDS</small></div>' +
+        '<div class="quizgen-card-art quizgen-art-flashcards"><span>▤</span><small>FLASHCARDS</small></div>' +
         '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span class="quizgen-card-count">' + set.cards.length + ' cards</span></div>' +
         '<h3>' + escapeHTML(set.title) + '</h3>' +
         '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="study-set-start" data-id="' + escapeHTML(set.id) + '" data-mode="flashcards">Continue <span>→</span></button>' +
@@ -2019,7 +2018,7 @@
       const menuOpen = quizGenCardMenu?.kind === 'exams' && quizGenCardMenu.id === set.id;
       const menu = menuOpen ? '<div class="quizgen-card-menu"><button type="button" data-action="quizgen-card-edit" data-kind="exams" data-id="' + escapeHTML(set.id) + '"><span>✎</span> แก้ไขชุดข้อสอบ</button><button type="button" class="is-danger" data-action="quizgen-card-delete" data-kind="exams" data-id="' + escapeHTML(set.id) + '"><span>⌫</span> ลบชุดข้อสอบ</button></div>' : '';
       return '<article class="quizgen-set-card quizgen-exam-card" data-kind="exams" data-search="' + escapeHTML(searchText) + '">' +
-        '<div class="quizgen-card-art quizgen-art-exam"><span class="workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><small>EXAM SET</small></div>' +
+        '<div class="quizgen-card-art quizgen-art-exam"><span>✎</span><small>EXAM SET</small></div>' +
         '<div class="quizgen-card-body"><div class="quizgen-card-meta"><span>' + escapeHTML(subject) + '</span><span>' + set.questions.length + ' questions</span></div>' +
         '<h3>' + escapeHTML(set.title) + '</h3><div class="quizgen-exam-types">' + labels + '</div>' +
         '<div class="quizgen-card-footer"><button type="button" class="btn btn-primary btn-small quizgen-continue-button" data-action="exam-set-continue" data-id="' + escapeHTML(set.id) + '">Continue <span>→</span></button>' +
@@ -2030,11 +2029,11 @@
       ? '<div class="quizgen-empty quizgen-search-empty"><div class="quizgen-empty-icon">⌕</div><h3>ไม่พบชุดการเรียน</h3><p>ลองเปลี่ยนคำค้นหา หรือสร้างชุดใหม่ด้วยปุ่ม +</p></div>'
       : '<div class="quizgen-empty quizgen-search-empty" hidden><div class="quizgen-empty-icon">⌕</div><h3>ไม่พบชุดการเรียน</h3><p>ลองเปลี่ยนคำค้นหา หรือสร้างชุดใหม่ด้วยปุ่ม +</p></div>';
     const emptyLibrary = !sets.length && !exams.length
-      ? '<div class="quizgen-empty"><div class="quizgen-empty-icon workspace-icon-tile">' + workspaceIcon('quizgen') + '</div><h3>เริ่มจัดคลังการเรียนของคุณ</h3><p>สร้าง Flashcards สำหรับทบทวน หรือสร้างชุดข้อสอบสำหรับฝึกทำแบบทดสอบ</p><button type="button" class="btn btn-primary" data-action="quizgen-create-toggle">＋ สร้างชุดแรก</button></div>'
+      ? '<div class="quizgen-empty"><div class="quizgen-empty-icon">✦</div><h3>เริ่มจัดคลังการเรียนของคุณ</h3><p>สร้าง Flashcards สำหรับทบทวน หรือสร้างชุดข้อสอบสำหรับฝึกทำแบบทดสอบ</p><button type="button" class="btn btn-primary" data-action="quizgen-create-toggle">＋ สร้างชุดแรก</button></div>'
       : '';
     const createMenu = quizGenCreateMenuOpen
-      ? '<div class="quizgen-create-menu"><button type="button" data-action="quizgen-create-flashcards"><span class="quizgen-menu-icon menu-flashcards workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><span><b>สร้าง Flashcards</b><small>บัตรคำศัพท์และคำอธิบาย</small></span><i>→</i></button>' +
-        '<button type="button" data-action="quizgen-create-exam"><span class="quizgen-menu-icon menu-exam workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><span><b>สร้างชุดข้อสอบ</b><small>ปรนัย ถูก/ผิด จับคู่ และเติมคำ</small></span><i>→</i></button></div>'
+      ? '<div class="quizgen-create-menu"><button type="button" data-action="quizgen-create-flashcards"><span class="quizgen-menu-icon menu-flashcards">▤</span><span><b>สร้าง Flashcards</b><small>บัตรคำศัพท์และคำอธิบาย</small></span><i>→</i></button>' +
+        '<button type="button" data-action="quizgen-create-exam"><span class="quizgen-menu-icon menu-exam">✎</span><span><b>สร้างชุดข้อสอบ</b><small>ปรนัย ถูก/ผิด จับคู่ และเติมคำ</small></span><i>→</i></button></div>'
       : '';
     const createModal = quizGenCreateType
       ? '<div class="quizgen-modal-backdrop" data-quizgen-modal-backdrop><div class="quizgen-create-modal" role="dialog" aria-modal="true" aria-label="สร้างชุดการเรียน">' +
@@ -2047,18 +2046,18 @@
     const examLaunchModal = examLaunchSet
       ? '<div class="quizgen-modal-backdrop quizgen-launch-backdrop" data-exam-launch-backdrop><section class="quizgen-launch-modal" role="dialog" aria-modal="true" aria-labelledby="examLaunchTitle">' +
         '<div class="quizgen-launch-head"><div><span class="quizgen-modal-kicker">READY TO CONTINUE</span><h2 id="examLaunchTitle">' + escapeHTML(examLaunchSet.title) + '</h2><p>' + examLaunchSet.questions.length + ' ข้อสอบ · เลือกรูปแบบการทำข้อสอบ</p></div><button class="quizgen-modal-close" type="button" data-action="exam-launch-close" aria-label="ปิด">×</button></div>' +
-        '<div class="quizgen-launch-options"><button type="button" class="quizgen-launch-option" data-action="exam-launch-practice" data-id="' + escapeHTML(examLaunchSet.id) + '"><span class="quizgen-launch-option-icon launch-practice workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><span><b>โหมดฝึก</b><small>ตอบทีละข้อและดูเฉลยได้ทันทีหลังตอบ</small></span><i>→</i></button>' +
+        '<div class="quizgen-launch-options"><button type="button" class="quizgen-launch-option" data-action="exam-launch-practice" data-id="' + escapeHTML(examLaunchSet.id) + '"><span class="quizgen-launch-option-icon launch-practice">' + sidebarSymbol('quizgen') + '</span><span><b>โหมดฝึก</b><small>ตอบทีละข้อและดูเฉลยได้ทันทีหลังตอบ</small></span><i>→</i></button>' +
         '<div class="quizgen-launch-option timed-option"><span class="quizgen-launch-option-icon launch-timed">◷</span><span class="quizgen-launch-time-copy"><b>สอบจับเวลา</b><small>ทำข้อสอบทั้งหมดก่อนดูคะแนนและเฉลย</small></span><label class="quizgen-launch-duration"><span>เวลาสอบ</span><select id="quizgenExamDuration"><option value="5" ' + (quizGenExamDuration === 5 ? 'selected' : '') + '>5 นาที</option><option value="10" ' + (quizGenExamDuration === 10 ? 'selected' : '') + '>10 นาที</option><option value="15" ' + (quizGenExamDuration === 15 ? 'selected' : '') + '>15 นาที</option><option value="20" ' + (quizGenExamDuration === 20 ? 'selected' : '') + '>20 นาที</option><option value="30" ' + (quizGenExamDuration === 30 ? 'selected' : '') + '>30 นาที</option><option value="45" ' + (quizGenExamDuration === 45 ? 'selected' : '') + '>45 นาที</option><option value="60" ' + (quizGenExamDuration === 60 ? 'selected' : '') + '>60 นาที</option><option value="custom" ' + (quizGenExamDurationCustom ? 'selected' : '') + '>กำหนดเอง</option></select></label>' + (quizGenExamDurationCustom ? '<label class="quizgen-launch-custom-duration"><span>กำหนดเวลา (1–180 นาที)</span><input id="quizgenExamCustomMinutes" type="number" min="1" max="180" step="1" value="' + escapeHTML(String(quizGenExamCustomMinutes)) + '" inputmode="numeric" placeholder="เช่น 75"></label>' : '') + '<button type="button" class="btn btn-primary btn-small" data-action="exam-launch-timed" data-id="' + escapeHTML(examLaunchSet.id) + '">เริ่มสอบ →</button></div></div>' +
         '<p class="quizgen-launch-footnote">โหมดสอบจะยังไม่แสดงเฉลยจนกว่าจะส่งข้อสอบหรือหมดเวลา</p></section></div>'
       : '';
     const filterButton = (key, label) => '<button type="button" class="quizgen-filter-button ' + (quizGenFilter === key ? 'is-active' : '') + '" data-action="quizgen-filter" data-filter="' + key + '">' + label + '</button>';
     const flashcardSection = showFlashcards && (visibleSets.length || !query)
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">REVIEW & REMEMBER</span><h2>Flashcards</h2><p>ชุดบัตรที่สร้างไว้สำหรับทบทวนเนื้อหา</p></div><span class="quizgen-section-count">' + visibleSets.length + ' ชุด</span></div>' +
-        (visibleSets.length ? '<div class="quizgen-library-grid">' + flashcardCards + '</div>' : '<div class="quizgen-section-empty"><span class="workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><div><b>ยังไม่มี Flashcards</b><small>กด + สร้าง เพื่อเพิ่มชุดบัตรแรก</small></div></div>') + '</section>'
+        (visibleSets.length ? '<div class="quizgen-library-grid">' + flashcardCards + '</div>' : '<div class="quizgen-section-empty"><span>▤</span><div><b>ยังไม่มี Flashcards</b><small>กด + สร้าง เพื่อเพิ่มชุดบัตรแรก</small></div></div>') + '</section>'
       : '';
     const examSection = showExams && (visibleExams.length || !query)
       ? '<section class="quizgen-library-section"><div class="quizgen-section-heading"><div><span class="quizgen-section-kicker">PRACTICE & ASSESS</span><h2>ชุดข้อสอบ</h2><p>ข้อสอบที่กำหนดรูปแบบและเฉลยไว้แล้ว</p></div><span class="quizgen-section-count">' + visibleExams.length + ' ชุด</span></div>' +
-        (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' : '<div class="quizgen-section-empty"><span class="workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>'
+        (visibleExams.length ? '<div class="quizgen-library-grid">' + examCards + '</div>' : '<div class="quizgen-section-empty"><span>✎</span><div><b>ยังไม่มีชุดข้อสอบ</b><small>กด + สร้าง เพื่อเพิ่มชุดข้อสอบแรก</small></div></div>') + '</section>'
       : '';
     return '<main class="quizgen-library">' + renderQuizGenTabs('library') + draftPanel + '<header class="quizgen-library-hero"><div><span class="quizgen-library-kicker">YOUR PERSONAL STUDY SPACE</span><h1>คลังการเรียนของฉัน</h1><p>รวมทุกชุด Flashcards และข้อสอบไว้ในที่เดียว พร้อมกลับไปเรียนต่อได้ทันที</p>' +
       '<div class="quizgen-library-stats"><span><b>' + sets.length + '</b> Flashcards</span><i></i><span><b>' + exams.length + '</b> ชุดข้อสอบ</span><i></i><span><b>' + (sets.reduce((sum,set)=>sum+set.cards.length,0) + exams.reduce((sum,set)=>sum+set.questions.length,0)) + '</b> รายการเรียน</span></div></div>' +
@@ -3601,12 +3600,12 @@
             <label>คำอธิบายเฉลย <textarea name="explanation" rows="2" maxlength="500" placeholder="อธิบายเหตุผลของคำตอบ (แนะนำให้ใส่)"></textarea></label>
             <button class="btn btn-primary" type="submit">＋ บันทึกข้อสอบ</button>
           </form></section>
-        <section class="panel"><div class="panel-heading"><div><h3>เริ่มทำแบบทดสอบ</h3><p>เลือกทำทั้งวิชา หรือเจาะจงทีละบท</p></div><span class="panel-icon workspace-icon-tile">${workspaceIcon('quizgen')}</span></div>
+        <section class="panel"><div class="panel-heading"><div><h3>เริ่มทำแบบทดสอบ</h3><p>เลือกทำทั้งวิชา หรือเจาะจงทีละบท</p></div><span class="panel-icon">${sidebarSymbol('quizgen')}</span></div>
           <form id="startQuizForm" class="stack-form">
             <label>รายวิชา <select name="subjectId" id="quizSubjectFilter"><option value="">ทุกวิชา</option>${state.subjects.map((subject) => `<option value="${escapeHTML(subject.id)}">${escapeHTML(subject.name)}</option>`).join('')}</select></label>
             <label>บท / หัวข้อ <select name="topic" id="quizTopicFilter">${topicOptionsHtml()}</select></label>
             <label>จำนวนข้อ <select name="count"><option value="5">5 ข้อ</option><option value="10">10 ข้อ</option><option value="20">20 ข้อ</option></select></label>
-            <div class="quiz-ready"><div class="ready-icon workspace-icon-tile">${workspaceIcon('quizgen')}</div><div><b>${legacyQuestions.length} ข้อพร้อมฝึก</b><small>${questionGroups.length} ชุดตามบท · ${legacyQuestions.filter((question) => question.subjectId).length} ข้อมีการระบุรายวิชา</small></div></div>
+            <div class="quiz-ready"><div class="ready-icon">✦</div><div><b>${legacyQuestions.length} ข้อพร้อมฝึก</b><small>${questionGroups.length} ชุดตามบท · ${legacyQuestions.filter((question) => question.subjectId).length} ข้อมีการระบุรายวิชา</small></div></div>
             <button class="btn btn-primary" type="submit" ${legacyQuestions.length ? '' : 'disabled'}>เริ่มทำแบบทดสอบ →</button>
             ${!legacyQuestions.length ? '<p class="field-hint">เพิ่มข้อสอบอย่างน้อย 1 ข้อ จึงจะเริ่มทำแบบทดสอบได้</p>' : ''}
           </form></section>
@@ -3617,7 +3616,7 @@
       </section>
       <section class="panel bank-panel"><div class="panel-heading"><div><h3>คลังข้อสอบแยกตามบท</h3><p>จัดกลุ่มตามรายวิชาและบท/หัวข้อ · รวม ${legacyQuestions.length} ข้อ</p></div></div>${renderQuestionGroups(questionGroups, 'คลังข้อสอบยังว่างอยู่ เพิ่มคำถามแรกจากแบบฟอร์มด้านบน')}</section>
       <section class="panel recent-panel"><div class="panel-heading"><div><h3>ประวัติการทำแบบทดสอบ</h3><p>คะแนนย้อนหลังของคุณ</p></div></div>
-        ${latest.length ? `<div class="attempt-list">${latest.map((attempt) => `<div class="attempt-row"><div class="attempt-badge workspace-icon-tile">${workspaceIcon('quizgen')}</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ทุกวิชา')} · ${new Date(attempt.createdAt).toLocaleString('th-TH')}</small></div><strong class="score-text">${attempt.score}/${attempt.total} (${attempt.percent}%)</strong></div>`).join('')}</div>` : '<div class="inline-empty">เมื่อทำแบบทดสอบแล้ว คะแนนและประวัติจะปรากฏที่นี่</div>'}
+        ${latest.length ? `<div class="attempt-list">${latest.map((attempt) => `<div class="attempt-row"><div class="attempt-badge">${sidebarSymbol('quizgen')}</div><div class="attempt-info"><b>${escapeHTML(attempt.title || 'แบบทดสอบ')}</b><small>${escapeHTML(attempt.subject || 'ทุกวิชา')} · ${new Date(attempt.createdAt).toLocaleString('th-TH')}</small></div><strong class="score-text">${attempt.score}/${attempt.total} (${attempt.percent}%)</strong></div>`).join('')}</div>` : '<div class="inline-empty">เมื่อทำแบบทดสอบแล้ว คะแนนและประวัติจะปรากฏที่นี่</div>'}
       </section>${renderPdfDraftReview()}`;
   }
 
@@ -3692,7 +3691,7 @@
             const dateLabel = Number(attempt.createdAt)
               ? new Date(Number(attempt.createdAt)).toLocaleString('th-TH') : 'ไม่ระบุวันที่';
             return '<button type="button" class="exam-history-row" data-action="exam-history-open" data-id="' +
-              escapeHTML(attempt.id) + '"><span class="exam-history-icon workspace-icon-tile">' + workspaceIcon('quizgen') + '</span><span class="exam-history-copy"><b>' +
+              escapeHTML(attempt.id) + '"><span class="exam-history-icon">' + sidebarSymbol('quizgen') + '</span><span class="exam-history-copy"><b>' +
               escapeHTML(attempt.title || 'แบบทดสอบ') + '</b><small>' + escapeHTML(attempt.subject || 'ทุกวิชา') +
               ' · ' + escapeHTML(dateLabel) + '</small></span><strong class="score-text">' +
               Number(attempt.score || 0) + '/' + Number(attempt.total || 0) + ' · ' + Number(attempt.percent || 0) +
