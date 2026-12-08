@@ -1807,7 +1807,7 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
       dockBorder: getComputedStyle(dock).borderTopWidth,
       toolbarBackground: getComputedStyle(toolbar).backgroundColor,
       titleButtonBackgrounds: buttons.map((button) => getComputedStyle(button).backgroundColor),
-      toolbarZ: Number(getComputedStyle(toolbar).zIndex),
+      dockZ: Number(getComputedStyle(dock).zIndex),
       canvasZ: Number(getComputedStyle(panel.querySelector('.exam-scratchpad-canvas-wrap')).zIndex)
     };
   });
@@ -1816,7 +1816,7 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   expect(darkScratchpadSurface.dockBorder).toBe('0px');
   expect(darkScratchpadSurface.toolbarBackground).not.toBe('rgb(255, 255, 255)');
   expect(darkScratchpadSurface.titleButtonBackgrounds.every((color) => color !== 'rgb(255, 255, 255)')).toBeTruthy();
-  expect(darkScratchpadSurface.toolbarZ).toBeGreaterThan(darkScratchpadSurface.canvasZ);
+  expect(darkScratchpadSurface.dockZ).toBeGreaterThan(darkScratchpadSurface.canvasZ);
 
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).not.toHaveClass(/is-maximized/);
