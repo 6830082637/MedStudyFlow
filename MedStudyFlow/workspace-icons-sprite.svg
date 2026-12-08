@@ -25,4 +25,17 @@
 </symbol>
   <symbol id="quizgen" viewBox="32.6 549 22 22"><path d="M43.5 551.25L52.25 560L43.5 568.75L34.75 560L43.5 551.25ZM43.5 555.625L39.125 560L43.5 564.375L47.875 560L43.5 555.625Z" stroke-width="2" stroke="#D0CBF6"/>
 </symbol>
+<symbol id="study-recommendations-inherit" viewBox="32.1 340.5 22.8 22.8" fill="currentColor"><path d="M43.5 342.375C45.25 348.5 47 350.25 53.125 352C47 353.75 45.25 355.5 43.5 361.625C41.75 355.5 40 353.75 33.875 352C40 350.25 41.75 348.5 43.5 342.375Z" fill="currentColor"/>
+</symbol>
+<symbol id="subjects-inherit" viewBox="33.7 393.2 20 21.5" fill="currentColor"><path d="M49.625 395.25H37.375C36.4085 395.25 35.625 396.034 35.625 397V411C35.625 411.966 36.4085 412.75 37.375 412.75H49.625C50.5915 412.75 51.375 411.966 51.375 411V397C51.375 396.034 50.5915 395.25 49.625 395.25Z" fill="currentColor"/>
+<path d="M39.125 399.625H47.875M39.125 403.125H46.125" stroke-width="1.6" stroke="var(--sidebar-symbol-cutout, currentColor)"/>
+</symbol>
+<symbol id="study-planner-inherit" viewBox="33.6 445.1 20 22" fill="currentColor"><path d="M49.625 449.875H37.375C36.4085 449.875 35.625 450.659 35.625 451.625V463C35.625 463.966 36.4085 464.75 37.375 464.75H49.625C50.5915 464.75 51.375 463.966 51.375 463V451.625C51.375 450.659 50.5915 449.875 49.625 449.875Z" fill="currentColor"/>
+<path d="M39.125 447.25V452.5M47.875 447.25V452.5M35.625 454.25H51.375" stroke-width="1.7" stroke="var(--sidebar-symbol-cutout, currentColor)"/>
+<path d="M40 458.625H47M40 461.25H44.375" stroke-width="1.5" stroke="var(--sidebar-symbol-cutout, currentColor)"/>
+</symbol>
+<symbol id="labmate-inherit" viewBox="33.6 497.1 20 22" fill="currentColor"><path d="M40 499.25H47V501H45.25V505.375L51.375 515C51.9583 516.167 51.375 516.75 49.625 516.75H37.375C35.625 516.75 35.0417 516.167 35.625 515L41.75 505.375V501H40V499.25ZM42.625 506.25L39.125 512.375H47.875L44.375 506.25V501H42.625V506.25Z" fill="currentColor"/>
+</symbol>
+<symbol id="quizgen-inherit" viewBox="32.6 549 22 22" fill="currentColor"><path fill="none" d="M43.5 551.25L52.25 560L43.5 568.75L34.75 560L43.5 551.25ZM43.5 555.625L39.125 560L43.5 564.375L47.875 560L43.5 555.625Z" stroke-width="2" stroke="currentColor"/>
+</symbol>
 </svg>
