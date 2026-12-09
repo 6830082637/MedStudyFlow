@@ -601,11 +601,13 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
     const card = document.querySelector('.study-flashcard-wrap').getBoundingClientRect();
     return {
       cardCenterX: card.left + card.width / 2,
+      contentCenterX: document.querySelector('.page-content').getBoundingClientRect().left +
+        document.querySelector('.page-content').getBoundingClientRect().width / 2,
       stageCenterY: stage.top + stage.height / 2,
       viewportCenterY: window.innerHeight / 2
     };
   });
-  expect(Math.abs(generalCentering.cardCenterX - 720)).toBeLessThanOrEqual(1);
+  expect(Math.abs(generalCentering.cardCenterX - generalCentering.contentCenterX)).toBeLessThanOrEqual(1);
   expect(Math.abs(generalCentering.stageCenterY - generalCentering.viewportCenterY)).toBeLessThan(70);
   await expect(navigation.locator('[data-action="study-card-prev"]')).toBeDisabled();
   await expect(navigation.locator('[data-action="study-card-next"]')).toBeEnabled();
@@ -647,13 +649,15 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
     const progress = document.querySelector('.study-test-progress').getBoundingClientRect();
     return {
       cardCenterX: card.left + card.width / 2,
+      contentCenterX: document.querySelector('.page-content').getBoundingClientRect().left +
+        document.querySelector('.page-content').getBoundingClientRect().width / 2,
       stageCenterY: stage.top + stage.height / 2,
       viewportCenterY: window.innerHeight / 2,
       progressBottom: progress.bottom,
       cardTop: card.top
     };
   });
-  expect(Math.abs(testCentering.cardCenterX - 720)).toBeLessThanOrEqual(1);
+  expect(Math.abs(testCentering.cardCenterX - testCentering.contentCenterX)).toBeLessThanOrEqual(1);
   expect(Math.abs(testCentering.stageCenterY - testCentering.viewportCenterY)).toBeLessThan(70);
   expect(testCentering.progressBottom).toBeLessThan(testCentering.cardTop);
   await expect(page.locator('.study-flashcard-navigation')).toHaveCount(0);
