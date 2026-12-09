@@ -479,6 +479,15 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
     }
   }
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileLayout = await page.evaluate(() => ({
+    columns: getComputedStyle(document.querySelector('.spaced-rating-actions')).gridTemplateColumns.trim().split(/\\s+/).length,
+    previousPosition: getComputedStyle(document.querySelector('.spaced-study-controls > .btn')).position
+  }));
+  expect(mobileLayout.columns).toBe(2);
+  expect(mobileLayout.previousPosition).toBe('static');
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   await page.locator('[data-action="study-card-flip"]').click();
   await expect(page.locator('[data-action="study-card-rate"][data-rating="good"]')).toBeEnabled();
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
