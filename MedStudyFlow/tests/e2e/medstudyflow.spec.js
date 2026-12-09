@@ -3269,6 +3269,8 @@ test('Supplied Sidebar SVG fills the complete Sidebar in both themes and respons
 
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(() => page.locator('.sidebar-decoration-art-dark').evaluate((image) => getComputedStyle(image).opacity)).toBe('1');
+  await expect.poll(() => page.locator('.sidebar-decoration-art-light').evaluate((image) => getComputedStyle(image).opacity)).toBe('0');
   const dark = await inspectDecoration();
   expect(dark.width).toBe(light.width);
   expect(dark.height).toBe(light.height);
@@ -3764,5 +3766,59 @@ test('Sidebar navigation labels and breadcrumbs use English', async ({ page }) =
       await page.locator(`.nav-item[data-page="${pageId}"]`).click();
       await expect(page.locator('#breadcrumbCurrent')).toHaveText(label);
     }
+  }
+});
+
+test('Sidebar theme crossfades its artwork and honors reduced-motion preferences', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+
+  const lightArtwork = page.locator('#sidebar .sidebar-decoration-art-light');
+  const darkArtwork = page.locator('#sidebar .sidebar-decoration-art-dark');
+  await expect(lightArtwork).toBeAttached();
+  await expect(darkArtwork).toBeAttached();
+  await expect.poll(() => lightArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('1');
+  await expect.poll(() => darkArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('0');
+
+  const readTransitionContract = () => page.evaluate(() => {
+    const read = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return {
+        properties: style.transitionProperty,
+        duration: style.transitionDuration
+      };
+    };
+    return {
+      sidebar: read('#sidebar'),
+      decoration: read('#sidebar .sidebar-decoration'),
+      artwork: read('#sidebar .sidebar-decoration-art-light'),
+      logo: read('#sidebar .brand-mark'),
+      navigation: read('#sidebar .nav-item')
+    };
+  });
+
+  const normal = await readTransitionContract();
+  for (const key of Object.keys(normal)) {
+    expect(normal[key], key).not.toBeNull();
+    expect(normal[key].duration.split(',').map((value) => value.trim())).toContain('420ms');
+  }
+  expect(normal.sidebar.properties).toContain('background-color');
+  expect(normal.artwork.properties).toContain('opacity');
+  expect(normal.logo.properties).toContain('color');
+  expect(normal.navigation.properties).toContain('background-color');
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(() => darkArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('1');
+  await expect.poll(() => lightArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('0');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reduced = await readTransitionContract();
+  for (const key of Object.keys(reduced)) {
+    expect(reduced[key], key).not.toBeNull();
+    expect(reduced[key].duration.split(',').map((value) => value.trim())).toEqual(['0s']);
   }
 });

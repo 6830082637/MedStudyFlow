@@ -4802,20 +4802,83 @@ html.dark .quizgen-launch-option.timed-option .quizgen-launch-duration-select:ho
   background: color-mix(in srgb, var(--primary-soft) 88%, #101827 12%);
 }
 
-/* Display the theme-matched SVG as a real image layer inside the Sidebar.
-   This avoids depending on a CSS background URL while preserving full-frame fit. */
-html:not(.dark) .sidebar-decoration-art-light {
+/* Smooth Light/Dark theme transition for the Sidebar.
+   Keep both fitted SVG layers mounted and crossfade their opacity; the frame,
+   dimensions and stacking order remain unchanged. */
+#sidebar {
+  transition:
+    background-color 420ms cubic-bezier(.22, 1, .36, 1),
+    border-color 420ms cubic-bezier(.22, 1, .36, 1),
+    box-shadow 420ms cubic-bezier(.22, 1, .36, 1),
+    color 420ms cubic-bezier(.22, 1, .36, 1);
+}
+
+#sidebar .sidebar-decoration {
+  transition: opacity 420ms cubic-bezier(.22, 1, .36, 1);
+}
+
+#sidebar .sidebar-decoration-art {
   display: block !important;
+  opacity: 0;
+  transition:
+    opacity 420ms cubic-bezier(.22, 1, .36, 1),
+    filter 420ms cubic-bezier(.22, 1, .36, 1);
+}
+
+html:not(.dark) #sidebar .sidebar-decoration-art-light {
   opacity: 1 !important;
 }
-html:not(.dark) .sidebar-decoration-art-dark {
-  display: none !important;
+
+html:not(.dark) #sidebar .sidebar-decoration-art-dark {
+  opacity: 0 !important;
+  filter: none;
 }
-html.dark .sidebar-decoration-art-light {
-  display: none !important;
+
+html.dark #sidebar .sidebar-decoration-art-light {
+  opacity: 0 !important;
 }
-html.dark .sidebar-decoration-art-dark {
-  display: block !important;
+
+html.dark #sidebar .sidebar-decoration-art-dark {
   opacity: 1 !important;
   filter: saturate(1.5) contrast(1.2) brightness(1.1);
+}
+
+/* Theme colors ease together without animating any layout or sizing values. */
+#sidebar .brand-mark,
+#sidebar .brand-name,
+#sidebar .brand-caption,
+#sidebar .profile-mini,
+#sidebar .avatar,
+#sidebar .profile-name,
+#sidebar .profile-sub,
+#sidebar .nav-label,
+#sidebar .nav-item,
+#sidebar .nav-icon,
+#sidebar .offline-card,
+#sidebar .offline-card strong,
+#sidebar .offline-card small {
+  transition-property: color, background-color, border-color, box-shadow, fill, stroke;
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sidebar,
+  #sidebar .sidebar-decoration,
+  #sidebar .sidebar-decoration-art,
+  #sidebar .brand-mark,
+  #sidebar .brand-name,
+  #sidebar .brand-caption,
+  #sidebar .profile-mini,
+  #sidebar .avatar,
+  #sidebar .profile-name,
+  #sidebar .profile-sub,
+  #sidebar .nav-label,
+  #sidebar .nav-item,
+  #sidebar .nav-icon,
+  #sidebar .offline-card,
+  #sidebar .offline-card strong,
+  #sidebar .offline-card small {
+    transition: none !important;
+  }
 }
