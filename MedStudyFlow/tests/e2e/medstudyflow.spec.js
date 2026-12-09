@@ -3825,3 +3825,72 @@ test('Sidebar theme crossfades its artwork and honors reduced-motion preferences
     expect(reduced[key].duration.split(',').map((value) => value.trim())).toEqual(['0s']);
   }
 });
+
+test('Dark Workspace card blends into Sidebar and the MT avatar crossfades without flashing', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+
+  const workspace = page.locator('#sidebar .profile-mini');
+  const avatar = page.locator('#sidebar .profile-mini .avatar');
+  await expect(workspace).toBeVisible();
+  await expect(avatar).toHaveText('MT');
+
+  const sampleAvatarTransition = () => page.evaluate(async () => {
+    const element = document.querySelector('#sidebar .profile-mini .avatar');
+    if (!element) throw new Error('Workspace avatar was not found');
+    const values = [];
+    for (let frame = 0; frame < 12; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const style = getComputedStyle(element);
+      values.push({
+        backgroundImage: style.backgroundImage,
+        color: style.color
+      });
+    }
+    return values;
+  });
+
+  const lightAvatar = await avatar.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      backgroundImage: style.backgroundImage,
+      transitionProperty: style.transitionProperty,
+      transitionDuration: style.transitionDuration
+    };
+  });
+  expect(lightAvatar.backgroundImage).toContain('238, 242, 255');
+  expect(lightAvatar.transitionProperty).toContain('background-image');
+  expect(lightAvatar.transitionDuration.split(',').map((value) => value.trim())).toContain('420ms');
+
+  // Light -> Dark: the card surface should become a translucent layer over the
+  // sidebar gradient, while the avatar's matching linear gradients interpolate.
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkCard = await workspace.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      backgroundColor: style.backgroundColor,
+      backgroundImage: style.backgroundImage,
+      borderColor: style.borderColor,
+      boxShadow: style.boxShadow
+    };
+  });
+  expect(darkCard.backgroundColor).toBe('rgba(255, 255, 255, 0.035)');
+  expect(darkCard.backgroundImage).toBe('none');
+  expect(darkCard.borderColor).toBe('rgba(198, 160, 232, 0.12)');
+  expect(darkCard.boxShadow).toContain('inset');
+
+  const lightToDarkSamples = await sampleAvatarTransition();
+  expect(new Set(lightToDarkSamples.map((sample) => sample.backgroundImage)).size).toBeGreaterThan(2);
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element).backgroundImage))
+    .toContain('217, 196, 240');
+
+  // Dark -> Light uses the same interpolable gradient pair in reverse.
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  const darkToLightSamples = await sampleAvatarTransition();
+  expect(new Set(darkToLightSamples.map((sample) => sample.backgroundImage)).size).toBeGreaterThan(2);
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element).backgroundImage))
+    .toContain('238, 242, 255');
+});

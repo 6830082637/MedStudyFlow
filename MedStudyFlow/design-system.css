@@ -4882,3 +4882,41 @@ html.dark #sidebar .sidebar-decoration-art-dark {
     transition: none !important;
   }
 }
+
+/* Workspace identity card: let the Dark Sidebar artwork show through softly. */
+html.dark #sidebar .profile-mini {
+  background-color: rgba(255, 255, 255, .035);
+  background-image: none;
+  border-color: rgba(198, 160, 232, .12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);
+}
+
+/* Keep the MT avatar gradients structurally identical across themes.
+   Explicitly transition background-image as well as color so Chromium can
+   interpolate the matching gradients instead of swapping one for a flat fill. */
+#sidebar .profile-mini .avatar {
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  transition-property: background-color, background-image, color, border-color, box-shadow;
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+
+html:not(.dark) #sidebar .profile-mini .avatar {
+  background-color: #EEF2FF;
+  background-image: linear-gradient(145deg, #EEF2FF 0%, #B7C9F1 100%);
+  color: #26356F;
+}
+
+html.dark #sidebar .profile-mini .avatar {
+  background-color: #D9C4F0;
+  background-image: linear-gradient(145deg, #D9C4F0 0%, #8EADEB 100%);
+  color: #172342;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sidebar .profile-mini .avatar {
+    transition: none !important;
+  }
+}
