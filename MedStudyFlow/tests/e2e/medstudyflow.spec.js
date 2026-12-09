@@ -3142,13 +3142,15 @@ test('Theme switching changes colors only, keeps FC Minimal, and Automatic Calen
         const element = document.querySelector(selector);
         return element ? getComputedStyle(element).fontFamily : null;
       }),
-      numericFamily: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily,
+      numericFamily: getComputedStyle(document.querySelector('.data-summary b')).fontFamily,
+      fontSizeAdjust: getComputedStyle(document.body).fontSizeAdjust,
       legacyPreference: localStorage.getItem('mt-studyflow-font'),
       preset: document.documentElement.dataset.fontPreset || null
     };
   });
   for (const family of fontCheck.families) expect(family).toContain('FC Minimal');
   expect(fontCheck.numericFamily).toContain('FC Minimal');
+  expect(fontCheck.fontSizeAdjust).toBe('0.54');
   expect(fontCheck.legacyPreference).toBe(null);
   expect(fontCheck.preset).toBe(null);
 
@@ -3351,12 +3353,14 @@ test('No font selector is shown and FC Minimal remains fixed in Light and Dark M
         const element = document.querySelector(selector);
         return element ? getComputedStyle(element).fontFamily : '';
       }),
-      number: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily
+      number: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily,
+      fontSizeAdjust: getComputedStyle(document.body).fontSizeAdjust
     };
   });
   const lightFonts = await inspectFonts();
   for (const family of lightFonts.ui) expect(family).toContain('FC Minimal');
   expect(lightFonts.number).toContain('FC Minimal');
+  expect(lightFonts.fontSizeAdjust).toBe('0.54');
   await expect(page.locator('#fontPreference')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
 

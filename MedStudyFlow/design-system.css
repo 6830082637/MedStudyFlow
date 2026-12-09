@@ -3584,6 +3584,8 @@ body {
   font-family: var(--font-ui) !important;
   font-size: var(--font-size-body);
   line-height: var(--font-leading-body);
+  /* Match the visual x-height of the previous IBM Plex Sans Thai / Inter stack. */
+  font-size-adjust: 0.54;
 }
 body :not(mjx-container):not(mjx-container *) {
   font-family: var(--font-ui) !important;
@@ -3593,6 +3595,7 @@ body code,
 body kbd,
 body samp {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
+  font-size-adjust: none !important;
 }
 
 /* Keep the branded numeric family for scores and measurement readouts. */
