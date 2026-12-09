@@ -4929,3 +4929,72 @@ html.dark #sidebar .profile-mini .avatar {
     display: none;
   }
 }
+
+
+/* Spaced Flashcards layout refinement: status metadata blends into the page,
+   and the confidence row is centered to the same 720px axis as the card. */
+.study-session-progress {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.study-session-progress > span {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.spaced-current-state {
+  margin: 8px 0 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.spaced-study-controls {
+  display: block;
+  position: relative;
+  width: 100%;
+}
+.spaced-study-controls > .btn {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  margin: 0;
+}
+.spaced-rating-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, 720px);
+  margin: 0 auto;
+}
+.spaced-rating-actions p {
+  grid-column: 1 / -1;
+  margin: 0;
+  line-height: 20px;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .spaced-study-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .spaced-study-controls > .btn {
+    position: static;
+    width: 100%;
+    margin: 0;
+  }
+  .spaced-rating-actions {
+    width: 100%;
+  }
+}

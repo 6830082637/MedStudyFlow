@@ -2192,7 +2192,7 @@
         '<div class="study-session-progress"><span>บัตร ' + (session.index + 1) + ' / ' + session.cards.length + '</span><span>จำได้ดี ' + knownCount + ' ใบ</span></div>' +
         '<div class="spaced-current-state">' + escapeHTML(stateLabel) + '</div>' +
         '<div class="study-card-bookmark-row">' + bookmarkButton + '</div>' +
-        '<div class="study-flashcard-wrap"><button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip"><span class="study-card-side">' + (session.flipped ? 'คำตอบ' : 'คำถาม / คำศัพท์') + '</span><strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong><small>คลิกเพื่อพลิกบัตร</small></button></div>' +
+        '<div class="study-flashcard-wrap"><button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip"><span class="study-card-side">' + (session.flipped ? 'คำตอบ' : 'คำถาม / คำศัพท์') + '</span><strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong></button></div>' +
         '<div class="study-session-controls spaced-study-controls"><button type="button" class="btn btn-outline" data-action="study-card-prev" ' + (session.index === 0 ? 'disabled' : '') + '>← ก่อนหน้า</button>' +
         '<div class="spaced-rating-actions"><p>' + (session.flipped ? 'คุณรู้สึกว่าจำบัตรนี้ได้ระดับไหน?' : 'พลิกบัตรเพื่อเลือกคะแนนความมั่นใจ') + '</p>' + ratingButtons + '</div></div>';
     }

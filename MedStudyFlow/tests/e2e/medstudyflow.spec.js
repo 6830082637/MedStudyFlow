@@ -428,6 +428,54 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   const dueSet = page.locator('.spaced-review-row').filter({ hasText: 'E2E Spaced Review' });
   await dueSet.locator('[data-action="study-set-start"]').click();
   await expect(page.locator('.study-flashcard')).toContainText('Target cell');
+  await expect(page.locator('.study-flashcard')).not.toContainText('คลิกเพื่อพลิกบัตร');
+
+  const captureSpacedLayout = () => page.evaluate(() => {
+    const rect = (selector) => {
+      const item = document.querySelector(selector);
+      const box = item.getBoundingClientRect();
+      return { left: box.left, top: box.top, width: box.width, height: box.height };
+    };
+    const styles = (selector) => {
+      const item = getComputedStyle(document.querySelector(selector));
+      return { background: item.backgroundColor, borderWidth: item.borderTopWidth };
+    };
+    const card = rect('.study-flashcard-wrap');
+    const ratings = rect('.spaced-rating-actions');
+    const previous = rect('.spaced-study-controls > .btn');
+    const scoreButtons = Array.from(document.querySelectorAll('.spaced-rating-button'));
+    const scoreTops = scoreButtons.map((button) => button.getBoundingClientRect().top);
+    return {
+      cardCenter: card.left + card.width / 2,
+      ratingsCenter: ratings.left + ratings.width / 2,
+      cardWidth: card.width,
+      ratingsWidth: ratings.width,
+      previousTop: previous.top,
+      scoreTop: scoreTops[0],
+      scoreRowSpread: Math.max(...scoreTops) - Math.min(...scoreTops),
+      progress: styles('.study-session-progress'),
+      progressLabel: styles('.study-session-progress > span'),
+      currentState: styles('.spaced-current-state')
+    };
+  });
+
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') {
+      await page.locator('#themeToggle').click();
+      await expect(page.locator('html')).toHaveClass(/dark/);
+    } else {
+      await expect(page.locator('html')).not.toHaveClass(/dark/);
+    }
+    const layout = await captureSpacedLayout();
+    expect(layout.ratingsWidth).toBeCloseTo(Math.min(layout.cardWidth, 720), 0);
+    expect(Math.abs(layout.ratingsCenter - layout.cardCenter)).toBeLessThanOrEqual(1);
+    expect(Math.abs(layout.previousTop - layout.scoreTop)).toBeLessThanOrEqual(2);
+    expect(layout.scoreRowSpread).toBeLessThanOrEqual(1);
+    for (const key of ['progress', 'progressLabel', 'currentState']) {
+      expect(layout[key].background).toBe('rgba(0, 0, 0, 0)');
+      expect(layout[key].borderWidth).toBe('0px');
+    }
+  }
 
   await page.locator('[data-action="study-card-flip"]').click();
   await expect(page.locator('[data-action="study-card-rate"][data-rating="good"]')).toBeEnabled();
