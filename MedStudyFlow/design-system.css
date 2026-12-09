@@ -1416,7 +1416,7 @@ body :not(mjx-container):not(mjx-container *) {
 .welcome-row .muted{margin:0;color:var(--text-secondary);font-size:14px}
 .date-chip{flex:none;border:1px solid var(--border);background:var(--surface);color:var(--text-secondary);box-shadow:var(--ds-shadow-sm)}
 .hero-panel{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,.9fr);align-items:center;gap:20px;min-height:238px;overflow:hidden;border:1px solid var(--border);border-radius:20px;background:linear-gradient(116deg,var(--surface) 0%,var(--surface-secondary) 68%,var(--primary-soft) 100%);box-shadow:var(--ds-shadow-card);color:var(--text-primary)}
-.hero-panel:before{content:"";position:absolute;z-index:-1;top:-120px;right:18%;width:300px;height:300px;border:1px solid var(--border-strong);border-radius:50%;opacity:.58}
+.hero-panel:before{content:"";position:absolute;z-index:-1;top:-120px;right:-130px;width:300px;height:300px;border:1px solid var(--border-strong);border-radius:50%;opacity:.58}
 .hero-copy{position:relative;z-index:1}
 .hero-kicker{color:var(--primary-strong);font-size:11px;font-weight:700;letter-spacing:1.8px}
 .hero-copy h2{max-width:540px;margin:10px 0 9px;color:var(--text-primary);font-size:clamp(25px,2.5vw,34px);line-height:1.35;letter-spacing:-.35px}
@@ -4918,5 +4918,14 @@ html.dark #sidebar .profile-mini .avatar {
 @media (prefers-reduced-motion: reduce) {
   #sidebar .profile-mini .avatar {
     transition: none !important;
+  }
+}
+
+
+/* On narrow screens, keep the large hero ring out of the full-width copy area. */
+@media (max-width: 760px) {
+  html:not(.dark) .hero-panel::before,
+  html.dark .hero-panel::before {
+    display: none;
   }
 }

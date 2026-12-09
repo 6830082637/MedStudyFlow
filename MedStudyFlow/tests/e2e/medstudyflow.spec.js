@@ -3007,6 +3007,58 @@ test('Lavender Twilight reference shell matches the supplied dashboard layout', 
 });
 
 
+test('Dashboard hero keeps the largest decorative ring clear of copy', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const readRingGeometry = () => page.evaluate(() => {
+    const hero = document.querySelector('.hero-panel');
+    const copy = document.querySelector('.hero-copy');
+    const ringStyle = getComputedStyle(hero, '::before');
+    const heroRect = hero.getBoundingClientRect();
+    const copyRect = copy.getBoundingClientRect();
+    const borderRight = parseFloat(getComputedStyle(hero).borderRightWidth) || 0;
+    return {
+      display: ringStyle.display,
+      right: ringStyle.right,
+      ringLeft: heroRect.right - borderRight - parseFloat(ringStyle.right) - parseFloat(ringStyle.width),
+      copyRight: copyRect.right
+    };
+  });
+
+  for (const width of [1440, 820, 761]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await readRingGeometry();
+    expect(geometry.display).not.toBe('none');
+    expect(geometry.right).toBe('-130px');
+    expect(geometry.ringLeft).toBeGreaterThan(geometry.copyRight + 12);
+  }
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  for (const width of [1440, 820, 761]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await readRingGeometry();
+    expect(geometry.display).not.toBe('none');
+    expect(geometry.right).toBe('-130px');
+    expect(geometry.ringLeft).toBeGreaterThan(geometry.copyRight + 12);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await readRingGeometry();
+  expect(mobile.display).toBe('none');
+
+  // The orbit around the sparkle and all three labels remain unchanged.
+  await expect(page.locator('.hero-orb span')).toHaveText('✦');
+  await expect(page.locator('.float-note.note-a')).toContainText('Study smart');
+  await expect(page.locator('.float-note.note-b')).toContainText('Lab tools');
+  await expect(page.locator('.float-note.note-c')).toContainText('Practice');
+});
+
+
 test('Theme switching changes colors only, keeps the default application fonts, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(10000);
