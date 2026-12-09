@@ -475,7 +475,13 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
       progressCount: document.querySelectorAll('.study-session-progress').length,
       stateCount: document.querySelectorAll('.spaced-current-state').length,
       toolCount: document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button').length,
-      bookmarkInToolbar: Boolean(document.querySelector('.study-flashcard-toolbar .study-flashcard-bookmark'))
+      bookmarkInToolbar: Boolean(document.querySelector('.study-flashcard-toolbar .study-flashcard-bookmark')),
+      toolRects: [...document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button')].map((button) => {
+        const box = button.getBoundingClientRect();
+        return { left: box.left, top: box.top, width: box.width, height: box.height };
+      }),
+      tooltips: [...document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button')].map((button) => button.dataset.tooltip),
+      toolTitles: [...document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button')].map((button) => button.title)
     };
   });
 
@@ -495,6 +501,13 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
     expect(layout.stateCount).toBe(0);
     expect(layout.toolCount).toBe(5);
     expect(layout.bookmarkInToolbar).toBe(true);
+    expect(Math.max(...layout.toolRects.map((box) => box.top)) - Math.min(...layout.toolRects.map((box) => box.top))).toBeLessThan(1);
+    expect(new Set(layout.toolRects.map((box) => Math.round(box.width))).size).toBe(1);
+    expect(new Set(layout.toolRects.map((box) => Math.round(box.height))).size).toBe(1);
+    const toolGaps = layout.toolRects.slice(1).map((box, index) => box.left - (layout.toolRects[index].left + layout.toolRects[index].width));
+    expect(Math.max(...toolGaps) - Math.min(...toolGaps)).toBeLessThan(1);
+    expect(layout.tooltips).toEqual(['Bookmark', 'Auto-play', 'Shuffle', 'Reset', 'Test Mode']);
+    expect(layout.toolTitles).toEqual(['Bookmark', 'Auto-play', 'Shuffle', 'Reset', 'Test Mode']);
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -511,6 +524,7 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   await page.locator('[data-action="study-test-mode-enter"]').click();
   await expect(page.locator('body')).toHaveClass(/study-test-focus-mode/);
   await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('.topbar')).toBeHidden();
   await expect(page.locator('.study-flashcard-navigation')).toHaveCount(0);
   await expect(page.locator('.study-flashcard-toolbar')).toHaveCount(0);
   await expect(page.locator('.spaced-rating-actions')).toBeVisible();
@@ -519,11 +533,18 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
 
   await page.locator('[data-action="study-test-menu-toggle"]').click();
   await expect(page.locator('#studyTestSessionMenu')).toBeVisible();
+  await expect(page.locator('#studyTestSessionMenu [role="menuitem"]')).toHaveCount(3);
+  await expect(page.locator('#studyTestSessionMenu')).not.toContainText('ออกจากชุดทบทวน');
   await page.locator('[data-action="study-test-theme-toggle"]').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect(page.locator('#studyTestSessionMenu')).toBeVisible();
+  await page.locator('[data-action="study-test-fullscreen-toggle"]').click();
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+  await page.locator('[data-action="study-test-menu-toggle"]').click();
   await page.locator('[data-action="study-test-return-general"]').click();
+  await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
   await expect(page.locator('body')).not.toHaveClass(/study-test-focus-mode/);
+  await expect(page.locator('.topbar')).toBeVisible();
   await expect(page.locator('.study-flashcard-toolbar')).toHaveCount(1);
   await page.locator('[data-action="study-test-mode-enter"]').click();
   await page.locator('.study-flashcard').click();
@@ -578,14 +599,17 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
   await expect(navigation.locator('[data-action="study-card-prev"]')).toBeDisabled();
   await expect(navigation.locator('[data-action="study-card-next"]')).toBeEnabled();
 
-  const firstCardBeforeShuffle = (await page.locator('.study-flashcard strong').textContent()).trim();
-  await page.locator('[data-action="study-card-shuffle"]').click();
-  await expect(page.locator('.study-flashcard strong')).not.toHaveText(firstCardBeforeShuffle);
-  await page.locator('[data-action="study-card-shuffle"]').click();
-  await expect(navigation).toContainText('1/2');
-
   await page.locator('[data-action="study-card-next"]').click();
   await expect(navigation).toContainText('2/2');
+  const secondCardBeforeShuffle = (await page.locator('.study-flashcard strong').textContent()).trim();
+  await page.locator('[data-action="study-card-shuffle"]').click();
+  await expect(navigation).toContainText('2/2');
+  await expect(page.locator('.study-flashcard strong')).not.toHaveText(secondCardBeforeShuffle);
+  const reorderedCardBeforeSecondShuffle = (await page.locator('.study-flashcard strong').textContent()).trim();
+  await page.locator('[data-action="study-card-shuffle"]').click();
+  await expect(navigation).toContainText('2/2');
+  await expect(page.locator('.study-flashcard strong')).not.toHaveText(reorderedCardBeforeSecondShuffle);
+
   await page.locator('[data-action="study-card-reset"]').click();
   await expect(navigation).toContainText('1/2');
   await page.locator('[data-action="study-card-next"]').click();

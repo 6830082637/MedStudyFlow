@@ -2196,15 +2196,20 @@
   function shuffleStudySessionCards(session = activeStudySession) {
     if (!session || session.mode !== 'flashcards' || session.testMode || session.cards.length < 2) return;
     stopStudyAutoPlay(session);
-    const currentFirstId = String(session.cards[0]?.id ?? '');
+    const previousOrder = session.cards.map((card) => String(card.id ?? ''));
+    const currentIndex = Number.isInteger(session.index) ? session.index : 0;
+    const wasFlipped = Boolean(session.flipped);
     const shuffled = shuffleStudyItems([...session.cards]);
-    if (String(shuffled[0]?.id ?? '') === currentFirstId) {
-      const replacementIndex = 1 + Math.floor(Math.random() * (shuffled.length - 1));
-      [shuffled[0], shuffled[replacementIndex]] = [shuffled[replacementIndex], shuffled[0]];
+    const orderUnchanged = shuffled.every((card, index) => String(card.id ?? '') === previousOrder[index]);
+    if (orderUnchanged) {
+      const firstSwapIndex = Math.floor(Math.random() * shuffled.length);
+      let secondSwapIndex = Math.floor(Math.random() * (shuffled.length - 1));
+      if (secondSwapIndex >= firstSwapIndex) secondSwapIndex += 1;
+      [shuffled[firstSwapIndex], shuffled[secondSwapIndex]] = [shuffled[secondSwapIndex], shuffled[firstSwapIndex]];
     }
     session.cards = shuffled;
-    session.index = 0;
-    session.flipped = false;
+    session.index = Math.min(Math.max(currentIndex, 0), shuffled.length - 1);
+    session.flipped = wasFlipped;
     render();
   }
 
@@ -2222,8 +2227,7 @@
         ? '<div id="studyTestSessionMenu" class="exam-session-menu" role="menu">' +
           '<button type="button" role="menuitem" data-action="study-test-theme-toggle" aria-pressed="' + (currentTheme === 'dark' ? 'true' : 'false') + '">' + themeLabel + '</button>' +
           '<button type="button" role="menuitem" data-action="study-test-fullscreen-toggle">' + (document.fullscreenElement ? 'ย่อหน้าจอ' : 'เต็มจอ') + '</button>' +
-          '<button type="button" role="menuitem" data-action="study-test-return-general">กลับสู่ General Mode</button>' +
-          '<button type="button" role="menuitem" data-action="study-session-exit">ออกจากชุดทบทวน</button></div>'
+          '<button type="button" role="menuitem" data-action="study-test-return-general">กลับสู่ General Mode</button></div>'
         : '') +
       '</div>';
   }
@@ -2258,28 +2262,27 @@
       const bookmarkLabel = cardBookmark?.isBookmarked ? 'นำ Bookmark ออก' : 'เพิ่ม Bookmark';
       const bookmarkButton = '<button type="button" class="study-flashcard-tool-button study-flashcard-bookmark ' +
         (cardBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(card.id) +
-        '" aria-label="' + bookmarkLabel + '" data-tooltip="' + bookmarkLabel + '" title="' + bookmarkLabel + '" aria-pressed="' + Boolean(cardBookmark?.isBookmarked) + '">' +
+        '" aria-label="' + bookmarkLabel + '" data-tooltip="Bookmark" title="Bookmark" aria-pressed="' + Boolean(cardBookmark?.isBookmarked) + '">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.6 8.8 20.5 9.7 16.2 13.9 17.2 19.8 12 17 6.8 19.8 7.8 13.9 3.5 9.7 9.4 8.8 12 3.5Z" ' +
         (cardBookmark?.isBookmarked ? 'fill="currentColor" stroke="currentColor"' : 'fill="none" stroke="currentColor"') +
         ' stroke-width="1.65" stroke-linejoin="round"/></svg></button>';
       const autoPlayButton = '<button type="button" class="study-flashcard-tool-button ' + (session.autoPlay ? 'is-active' : '') +
         '" data-action="study-auto-play-toggle" aria-label="' + (session.autoPlay ? 'หยุดเล่นอัตโนมัติ' : 'เล่นอัตโนมัติ') +
-        '" data-tooltip="' + (session.autoPlay ? 'หยุด Auto-play' : 'Auto-play · 5 วินาทีต่อด้าน') + '" title="' +
-        (session.autoPlay ? 'หยุด Auto-play' : 'Auto-play · 5 วินาทีต่อด้าน') + '" aria-pressed="' + Boolean(session.autoPlay) + '">' +
+        '" data-tooltip="Auto-play" title="Auto-play" aria-pressed="' + Boolean(session.autoPlay) + '">' +
         (session.autoPlay
           ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM15 5h3v14h-3z" fill="currentColor"/></svg>'
           : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4.8v14.4L19 12 7.5 4.8Z" fill="currentColor"/></svg>') +
         '</button>';
       const shuffleButton = '<button type="button" class="study-flashcard-tool-button" data-action="study-card-shuffle" aria-label="สุ่มลำดับ Flashcard" ' +
-        'data-tooltip="Shuffle · สุ่มลำดับบัตรใหม่" title="Shuffle · สุ่มลำดับบัตรใหม่">' +
+        'data-tooltip="Shuffle" title="Shuffle">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
         '<path d="m16 3 5 0 0 5"/><path d="M4 20 21 3"/><path d="m21 16 0 5-5 0"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg></button>';
       const resetButton = '<button type="button" class="study-flashcard-tool-button" data-action="study-card-reset" aria-label="กลับไปบัตรใบแรก" ' +
-        'data-tooltip="Reset · กลับไปบัตรใบแรก" title="Reset · กลับไปบัตรใบแรก">' +
+        'data-tooltip="Reset" title="Reset">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
         '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg></button>';
       const testModeButton = '<button type="button" class="study-flashcard-tool-button" data-action="study-test-mode-enter" aria-label="เข้าสู่ Test Mode" ' +
-        'data-tooltip="Test Mode · โหมดทบทวนจริงจัง" title="Test Mode · โหมดทบทวนจริงจัง">' +
+        'data-tooltip="Test Mode" title="Test Mode">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
         '<path d="M8 4h8a2 2 0 0 1 2 2v14H6V6a2 2 0 0 1 2-2Z"/><path d="M9 4.5v-1h6v1"/><path d="m9 12 2 2 4-4"/></svg></button>';
       const answerLabel = session.flipped ? '<span class="study-card-side">คำตอบ</span>' : '';
@@ -4228,6 +4231,7 @@
       }
     } else if (action === 'study-test-return-general') {
       if (activeStudySession?.mode === 'flashcards' && activeStudySession.testMode) {
+        if (document.fullscreenElement) toggleExamFullscreen();
         activeStudySession.testMode = false;
         activeStudySession.testMenuOpen = false;
         activeStudySession.flipped = false;
