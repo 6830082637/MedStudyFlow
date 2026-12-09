@@ -717,7 +717,8 @@ test('Cloud autosync preserves an active Flashcard review and syncs its schedule
   await openQuizGen(page);
   const card = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Spaced Cloud Review' });
   await card.locator('[data-action="study-set-start"]').click();
-  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await page.locator('.study-flashcard').click();
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toBeVisible();
 
@@ -1629,7 +1630,8 @@ test('Smart Flashcard Recommendations rank by exam weaknesses, Again lapses, and
   await target.locator('[data-action="flashcard-recommendation-start"]').click();
   await expect(page.locator('.study-flashcard')).toContainText(repeatedPrompt);
   await expect(page.locator('.study-flashcard')).not.toContainText('Target cells have a central bullseye appearance.');
-  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await page.locator('.study-flashcard').click();
   await expect(page.locator('.study-flashcard')).toContainText('A red blood cell with a bullseye-like central appearance.');
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toContainText('ทบทวนแล้ว 1 ใบ');
@@ -1885,10 +1887,11 @@ test('saved Flashcard review opens only the selected card and clears Mark for Re
 
   const savedCard = page.locator('.saved-question-card').filter({ hasText: 'What is a target cell?' });
   await savedCard.locator('[data-action="saved-question-open"]').click();
-  await expect(page.locator('.study-session-progress')).toContainText('บัตร 1 / 1');
+  await expect(page.locator('.study-flashcard-navigation')).toContainText('1/1');
   await expect(page.locator('#pageContent')).not.toContainText('This second flashcard must not appear');
 
-  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await page.locator('.study-flashcard').click();
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toBeVisible();
 
@@ -2076,6 +2079,7 @@ test('Flashcard confidence rating buttons align on one row', async ({ page }) =>
   if (await page.locator('.study-flashcard').count() === 0) {
     await page.locator('[data-action="study-set-start-all"]').click();
   }
+  await page.locator('[data-action="study-test-mode-enter"]').click();
   const ratings = ['again', 'hard', 'good', 'easy'].map((rating) =>
     page.locator('[data-action="study-card-rate"][data-rating="' + rating + '"]')
   );
