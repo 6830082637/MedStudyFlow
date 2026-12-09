@@ -411,6 +411,8 @@ test('Flashcards can be created, reviewed, and are retained after reload', async
 
 test('Spaced Repetition schedules reviewed cards and persists the next due date', async ({ page }) => {
   await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
   await page.goto('/');
   await openQuizGen(page);
 
