@@ -3007,7 +3007,7 @@ test('Lavender Twilight reference shell matches the supplied dashboard layout', 
 });
 
 
-test('Theme switching changes colors only, keeps FC Minimal, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
+test('Theme switching changes colors only, keeps the default application fonts, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(10000);
   await preparePage(page);
@@ -3142,27 +3142,25 @@ test('Theme switching changes colors only, keeps FC Minimal, and Automatic Calen
         const element = document.querySelector(selector);
         return element ? getComputedStyle(element).fontFamily : null;
       }),
-      numericFamily: getComputedStyle(document.querySelector('.data-summary b')).fontFamily,
-      fontSizeAdjust: getComputedStyle(document.body).fontSizeAdjust,
+      numericFamily: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily,
       legacyPreference: localStorage.getItem('mt-studyflow-font'),
       preset: document.documentElement.dataset.fontPreset || null
     };
   });
-  for (const family of fontCheck.families) expect(family).toContain('FC Minimal');
-  expect(fontCheck.numericFamily).toContain('FC Minimal');
-  expect(fontCheck.fontSizeAdjust).toBe('0.54');
+  for (const family of fontCheck.families) expect(family).toContain('IBM Plex Sans Thai');
+  expect(fontCheck.numericFamily).toContain('Inter');
   expect(fontCheck.legacyPreference).toBe(null);
   expect(fontCheck.preset).toBe(null);
 
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
-    .toContain('FC Minimal');
+    .toContain('IBM Plex Sans Thai');
   await page.reload();
   await page.locator('.nav-item[data-page="settings"]').click();
   await expect(page.locator('#fontPreference')).toHaveCount(0);
   expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
-    .toContain('FC Minimal');
+    .toContain('IBM Plex Sans Thai');
   expect(await page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
 
   await page.locator('.nav-item[data-page="planner"]').click();
@@ -3311,40 +3309,18 @@ test('Supplied Sidebar SVG fills the complete Sidebar in both themes and respons
 
 
 
-test('No font selector is shown and FC Minimal remains fixed in Light and Dark Mode', async ({ page }) => {
+test('No font selector is shown and the existing platform typeface remains fixed in Light and Dark Mode', async ({ page }) => {
   await preparePage(page);
   await page.addInitScript(() => {
     localStorage.setItem('mt-studyflow-theme', 'light');
     localStorage.setItem('mt-studyflow-font', 'prompt');
   });
   await page.goto('/');
-  const fontLoadCheck = await page.evaluate(async () => {
-    const specs = [
-      '400 16px "FC Minimal"',
-      '700 16px "FC Minimal"',
-      'italic 400 16px "FC Minimal"',
-      'italic 700 16px "FC Minimal"'
-    ];
-    const loadedFaces = await Promise.all(specs.map((spec) => document.fonts.load(spec)));
-    const fontFiles = [
-      'fc-minimal-regular.woff2',
-      'fc-minimal-bold.woff2',
-      'fc-minimal-italic.woff2',
-      'fc-minimal-bold-italic.woff2'
-    ];
-    const fileResponses = await Promise.all(fontFiles.map(async (file) => {
-      const response = await fetch(`./assets/fonts/${file}`);
-      return response.ok;
-    }));
-    return {
-      loadedFaceCounts: loadedFaces.map((faces) => faces.length),
-      fileResponses
-    };
-  });
-  expect(fontLoadCheck.loadedFaceCounts.every((count) => count > 0)).toBe(true);
-  expect(fontLoadCheck.fileResponses.every(Boolean)).toBe(true);
   await page.evaluate(async () => {
-    await document.fonts.ready;
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 900))
+    ]);
   });
   const inspectFonts = () => page.evaluate(() => {
     const selectors = ['body','.brand-name','.nav-item','.welcome-row h1','.hero-copy h2','.btn-primary'];
@@ -3353,22 +3329,20 @@ test('No font selector is shown and FC Minimal remains fixed in Light and Dark M
         const element = document.querySelector(selector);
         return element ? getComputedStyle(element).fontFamily : '';
       }),
-      number: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily,
-      fontSizeAdjust: getComputedStyle(document.body).fontSizeAdjust
+      number: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily
     };
   });
   const lightFonts = await inspectFonts();
-  for (const family of lightFonts.ui) expect(family).toContain('FC Minimal');
-  expect(lightFonts.number).toContain('FC Minimal');
-  expect(lightFonts.fontSizeAdjust).toBe('0.54');
+  for (const family of lightFonts.ui) expect(family).toContain('IBM Plex Sans Thai');
+  expect(lightFonts.number).toContain('Inter');
   await expect(page.locator('#fontPreference')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
 
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   const darkFonts = await inspectFonts();
-  for (const family of darkFonts.ui) expect(family).toContain('FC Minimal');
-  expect(darkFonts.number).toContain('FC Minimal');
+  for (const family of darkFonts.ui) expect(family).toContain('IBM Plex Sans Thai');
+  expect(darkFonts.number).toContain('Inter');
 });
 
 test('Sidebar logo, text, spacing and navigation geometry match between Light and Dark modes', async ({ page }) => {

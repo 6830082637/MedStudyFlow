@@ -1,1 +1,1 @@
-FC Vision Rounded was supplied as an optional reference font in an earlier design discussion. It is not loaded or bundled in the current Lavender Twilight UI implementation. FC Minimal, supplied later by the application owner, is the typeface now used by the application.
+FC Vision Rounded was supplied as an optional reference font in an earlier design discussion. It is NOT loaded or bundled in the current Lavender Twilight UI implementation. The approved Master Prompt specifies IBM Plex Sans Thai and Inter for the application UI.

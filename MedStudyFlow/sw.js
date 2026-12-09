@@ -1,13 +1,9 @@
-const CACHE_NAME = 'mt-studyflow-v66';
+const CACHE_NAME = 'mt-studyflow-v65';
 const APP_FILES = [
   './',
   './index.html',
   './styles.css',
   './design-system.css',
-  './assets/fonts/fc-minimal-regular.woff2',
-  './assets/fonts/fc-minimal-bold.woff2',
-  './assets/fonts/fc-minimal-italic.woff2',
-  './assets/fonts/fc-minimal-bold-italic.woff2',
   './appearance.js',
   './mt-studyflow-logo.svg',
   './workspace-icons-sprite.svg',
