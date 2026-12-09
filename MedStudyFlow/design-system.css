@@ -4999,3 +4999,127 @@ html.dark #sidebar .profile-mini .avatar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* Spaced Flashcards — on-card navigation, icon-only bookmark and wider ratings. */
+.study-flashcard-wrap {
+  position: relative;
+}
+.study-flashcard {
+  padding: 54px 52px;
+}
+.study-flashcard-navigation {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.study-flashcard-navigation button {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font: 500 20px/1 Inter, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background .15s ease, color .15s ease, opacity .15s ease;
+}
+.study-flashcard-navigation button:hover:not(:disabled) {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+.study-flashcard-navigation button:disabled {
+  opacity: .3;
+  cursor: not-allowed;
+}
+.study-flashcard-navigation button:focus-visible,
+.study-flashcard-bookmark:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.study-flashcard-navigation span {
+  min-width: 34px;
+  color: var(--text-secondary);
+  font: 600 .82rem/1 Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.study-flashcard-bookmark {
+  position: absolute;
+  z-index: 6;
+  top: 10px;
+  right: 12px;
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 50%;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-secondary);
+  font: 400 21px/1 Inter, sans-serif;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.study-flashcard-bookmark:hover {
+  background: var(--surface-secondary) !important;
+  color: var(--text-primary);
+}
+.study-flashcard-bookmark.is-active {
+  color: #bd8b22;
+}
+.spaced-study-controls {
+  display: block;
+  position: relative;
+  width: 100%;
+  margin: 16px auto 0;
+}
+.spaced-rating-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: min(calc(720px + 8cm), 100%);
+  max-width: calc(720px + 8cm);
+  margin: 0 auto;
+}
+.spaced-rating-button {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .study-flashcard {
+    min-height: 260px;
+    padding: 52px 22px;
+  }
+  .study-flashcard-navigation {
+    top: 9px;
+    gap: 6px;
+  }
+  .study-flashcard-bookmark {
+    top: 7px;
+    right: 7px;
+    width: 34px;
+    height: 34px;
+  }
+  .spaced-rating-actions {
+    width: 100%;
+    max-width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

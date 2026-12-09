@@ -2170,10 +2170,6 @@
       if (session.finished) return renderStudySessionResult();
       const card = session.cards[session.index];
       if (!card) return '';
-      const knownCount = session.knownIds.length;
-      const reviewState = SpacedRepetition.getState(card.options);
-      const stateLabel = reviewState.isNew ? 'บัตรใหม่ · เริ่มจำได้จากการทบทวนครั้งแรก'
-        : 'ทบทวนแล้ว ' + reviewState.reviewCount + ' ครั้ง · รอบถัดไป ' + formatSpacedDueDate(reviewState.dueAt);
       const ratings = [
         ['again', 'Again', 'อีก 10 นาที'],
         ['hard', 'Hard', 'ช่วงสั้น'],
@@ -2185,16 +2181,25 @@
         (!session.flipped ? 'disabled' : '') + '><b>' + label + '</b><small>' + description + '</small></button>'
       ).join('');
       const cardBookmark = getQuestionBookmark(card.id);
-      const bookmarkButton = '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' +
+      const bookmarkLabel = cardBookmark?.isBookmarked ? 'นำ Bookmark ออก' : 'เพิ่ม Bookmark';
+      const bookmarkButton = '<button type="button" class="study-flashcard-bookmark ' +
         (cardBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(card.id) +
-        '" aria-pressed="' + Boolean(cardBookmark?.isBookmarked) + '">' + (cardBookmark?.isBookmarked ? '★ บันทึกแล้ว' : '☆ Bookmark') + '</button>';
-      return '<div class="page-heading"><div><div class="eyebrow">SPACED FLASHCARDS</div><h1>' + escapeHTML(session.title) + '</h1><p class="muted">พลิกบัตร แล้วให้คะแนนความมั่นใจเพื่อกำหนดเวลาทบทวนครั้งถัดไป</p></div>' + goBack + '</div>' +
-        '<div class="study-session-progress"><span>บัตร ' + (session.index + 1) + ' / ' + session.cards.length + '</span><span>จำได้ดี ' + knownCount + ' ใบ</span></div>' +
-        '<div class="spaced-current-state">' + escapeHTML(stateLabel) + '</div>' +
-        '<div class="study-card-bookmark-row">' + bookmarkButton + '</div>' +
-        '<div class="study-flashcard-wrap"><button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip"><span class="study-card-side">' + (session.flipped ? 'คำตอบ' : 'คำถาม / คำศัพท์') + '</span><strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong></button></div>' +
-        '<div class="study-session-controls spaced-study-controls"><button type="button" class="btn btn-outline" data-action="study-card-prev" ' + (session.index === 0 ? 'disabled' : '') + '>← ก่อนหน้า</button>' +
-        '<div class="spaced-rating-actions"><p>' + (session.flipped ? 'คุณรู้สึกว่าจำบัตรนี้ได้ระดับไหน?' : 'พลิกบัตรเพื่อเลือกคะแนนความมั่นใจ') + '</p>' + ratingButtons + '</div></div>';
+        '" aria-label="' + bookmarkLabel + '" title="' + bookmarkLabel + '" aria-pressed="' + Boolean(cardBookmark?.isBookmarked) + '">' +
+        (cardBookmark?.isBookmarked ? '★' : '☆') + '</button>';
+      const answerLabel = session.flipped ? '<span class="study-card-side">คำตอบ</span>' : '';
+      return '<div class="page-heading"><div><div class="eyebrow">SPACED FLASHCARDS</div><h1>' + escapeHTML(session.title) + '</h1></div>' + goBack + '</div>' +
+        '<div class="study-flashcard-wrap">' +
+          '<div class="study-flashcard-navigation" role="group" aria-label="นำทางบัตร">' +
+            '<button type="button" class="study-flashcard-nav-button" data-action="study-card-prev" aria-label="บัตรก่อนหน้า" ' + (session.index === 0 ? 'disabled' : '') + '>←</button>' +
+            '<span aria-live="polite">' + (session.index + 1) + '/' + session.cards.length + '</span>' +
+            '<button type="button" class="study-flashcard-nav-button" data-action="study-card-next" aria-label="บัตรถัดไป" ' + (session.index >= session.cards.length - 1 ? 'disabled' : '') + '>→</button>' +
+          '</div>' +
+          '<button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip">' + answerLabel + '<strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong></button>' +
+          bookmarkButton +
+        '</div>' +
+        '<div class="study-session-controls spaced-study-controls"><div class="spaced-rating-actions"><p>' +
+          (session.flipped ? 'คุณรู้สึกว่าจำบัตรนี้ได้ระดับไหน?' : 'พลิกบัตรเพื่อเลือกคะแนนความมั่นใจ') +
+          '</p>' + ratingButtons + '</div></div>';
     }
     if (session.mode === 'matching') {
       if (session.matchedIds.length === session.cards.length) {
@@ -4059,6 +4064,10 @@
     } else if (action === 'study-card-prev') {
       if (activeStudySession?.mode === 'flashcards' && activeStudySession.index > 0) {
         activeStudySession.index -= 1; activeStudySession.flipped = false; render();
+      }
+    } else if (action === 'study-card-next') {
+      if (activeStudySession?.mode === 'flashcards' && activeStudySession.index < activeStudySession.cards.length - 1) {
+        activeStudySession.index += 1; activeStudySession.flipped = false; render();
       }
     } else if (action === 'study-card-rate') {
       const session = activeStudySession;

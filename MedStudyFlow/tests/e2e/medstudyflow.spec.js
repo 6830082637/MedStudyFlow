@@ -430,7 +430,25 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   const dueSet = page.locator('.spaced-review-row').filter({ hasText: 'E2E Spaced Review' });
   await dueSet.locator('[data-action="study-set-start"]').click();
   await expect(page.locator('.study-flashcard')).toContainText('Target cell');
-  await expect(page.locator('.study-flashcard')).not.toContainText('คลิกเพื่อพลิกบัตร');
+
+  await expect(page.locator('.page-heading')).not.toContainText('พลิกบัตร แล้วให้คะแนนความมั่นใจเพื่อกำหนดเวลาทบทวนครั้งถัดไป');
+  await expect(page.locator('.study-session-progress')).toHaveCount(0);
+  await expect(page.locator('.spaced-current-state')).toHaveCount(0);
+  await expect(page.locator('.study-flashcard')).not.toContainText('คำถาม / คำศัพท์');
+  await expect(page.locator('.study-card-bookmark-row')).toHaveCount(0);
+  await expect(page.locator('.spaced-study-controls > .btn')).toHaveCount(0);
+  await expect(page.locator('.study-flashcard-navigation')).toContainText('1/1');
+  await expect(page.locator('[data-action="study-card-prev"]')).toBeDisabled();
+  await expect(page.locator('[data-action="study-card-next"]')).toBeDisabled();
+
+  const bookmark = page.locator('.study-flashcard-bookmark');
+  await expect(bookmark).toContainText(/^[☆★]$/);
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'true');
+  await expect(bookmark).toContainText('★');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
 
   const captureSpacedLayout = () => page.evaluate(() => {
     const rect = (selector) => {
@@ -438,26 +456,26 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
       const box = item.getBoundingClientRect();
       return { left: box.left, top: box.top, width: box.width, height: box.height };
     };
-    const styles = (selector) => {
-      const item = getComputedStyle(document.querySelector(selector));
-      return { background: item.backgroundColor, borderWidth: item.borderTopWidth };
-    };
     const card = rect('.study-flashcard-wrap');
     const ratings = rect('.spaced-rating-actions');
-    const previous = rect('.spaced-study-controls > .btn');
+    const controls = rect('.spaced-study-controls');
+    const navigation = rect('.study-flashcard-navigation');
+    const question = rect('.study-flashcard strong');
     const scoreButtons = Array.from(document.querySelectorAll('.spaced-rating-button'));
     const scoreTops = scoreButtons.map((button) => button.getBoundingClientRect().top);
     return {
       cardCenter: card.left + card.width / 2,
       ratingsCenter: ratings.left + ratings.width / 2,
+      navigationCenter: navigation.left + navigation.width / 2,
+      questionCenter: question.left + question.width / 2,
       cardWidth: card.width,
       ratingsWidth: ratings.width,
-      previousTop: previous.top,
-      scoreTop: scoreTops[0],
+      controlsWidth: controls.width,
+      scoreButtonWidth: scoreButtons[0].getBoundingClientRect().width,
       scoreRowSpread: Math.max(...scoreTops) - Math.min(...scoreTops),
-      progress: styles('.study-session-progress'),
-      progressLabel: styles('.study-session-progress > span'),
-      currentState: styles('.spaced-current-state')
+      progressCount: document.querySelectorAll('.study-session-progress').length,
+      currentStateCount: document.querySelectorAll('.spaced-current-state').length,
+      bookmarkInsideCard: Boolean(document.querySelector('.study-flashcard-wrap .study-flashcard-bookmark'))
     };
   });
 
@@ -469,23 +487,27 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
       await expect(page.locator('html')).not.toHaveClass(/dark/);
     }
     const layout = await captureSpacedLayout();
-    expect(layout.ratingsWidth).toBeCloseTo(Math.min(layout.cardWidth, 720), 0);
     expect(Math.abs(layout.ratingsCenter - layout.cardCenter)).toBeLessThanOrEqual(1);
-    expect(Math.abs(layout.previousTop - layout.scoreTop)).toBeLessThanOrEqual(2);
+    expect(Math.abs(layout.navigationCenter - layout.cardCenter)).toBeLessThanOrEqual(1);
+    expect(Math.abs(layout.questionCenter - layout.cardCenter)).toBeLessThanOrEqual(1);
+    expect(layout.ratingsWidth).toBeCloseTo(Math.min(layout.controlsWidth, 720 + 8 * 96 / 2.54), 0);
+    expect(layout.scoreButtonWidth).toBeCloseTo((layout.ratingsWidth - 24) / 4, 0);
+    expect(layout.scoreButtonWidth).toBeGreaterThan(layout.cardWidth / 4 + 30);
     expect(layout.scoreRowSpread).toBeLessThanOrEqual(1);
-    for (const key of ['progress', 'progressLabel', 'currentState']) {
-      expect(layout[key].background).toBe('rgba(0, 0, 0, 0)');
-      expect(layout[key].borderWidth).toBe('0px');
-    }
+    expect(layout.progressCount).toBe(0);
+    expect(layout.currentStateCount).toBe(0);
+    expect(layout.bookmarkInsideCard).toBe(true);
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileLayout = await page.evaluate(() => ({
     columns: getComputedStyle(document.querySelector('.spaced-rating-actions')).gridTemplateColumns.trim().split(' ').filter(Boolean).length,
-    previousPosition: getComputedStyle(document.querySelector('.spaced-study-controls > .btn')).position
+    navigationPosition: getComputedStyle(document.querySelector('.study-flashcard-navigation')).position,
+    bookmarkPosition: getComputedStyle(document.querySelector('.study-flashcard-bookmark')).position
   }));
   expect(mobileLayout.columns).toBe(2);
-  expect(mobileLayout.previousPosition).toBe('static');
+  expect(mobileLayout.navigationPosition).toBe('absolute');
+  expect(mobileLayout.bookmarkPosition).toBe('absolute');
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.locator('[data-action="study-card-flip"]').click();
@@ -513,6 +535,55 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
   await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
 });
+
+
+test('Spaced Flashcards card navigation and icon bookmark stay on the card', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('E2E Spaced Navigation');
+  await page.locator('#studySetImportForm select[name="delimiter"]').selectOption('pipe');
+  await page.locator('#studySetRawText').fill('Target cell|RBC with a central bullseye appearance\nNeutrophil|WBC with a multilobed nucleus');
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  await expect(page.locator('.study-draft-panel')).toContainText('2 บัตร');
+  await page.locator('[data-action="study-set-save"]').click();
+
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('2');
+  const dueSet = page.locator('.spaced-review-row').filter({ hasText: 'E2E Spaced Navigation' });
+  await dueSet.locator('[data-action="study-set-start"]').click();
+
+  const navigation = page.locator('.study-flashcard-navigation');
+  await expect(navigation).toContainText('1/2');
+  await expect(navigation.locator('[data-action="study-card-prev"]')).toBeDisabled();
+  await expect(navigation.locator('[data-action="study-card-next"]')).toBeEnabled();
+
+  await navigation.locator('[data-action="study-card-next"]').click();
+  await expect(navigation).toContainText('2/2');
+  await expect(page.locator('.study-flashcard')).toContainText('Neutrophil');
+  await expect(navigation.locator('[data-action="study-card-prev"]')).toBeEnabled();
+  await expect(navigation.locator('[data-action="study-card-next"]')).toBeDisabled();
+
+  await navigation.locator('[data-action="study-card-prev"]').click();
+  await expect(navigation).toContainText('1/2');
+  await expect(page.locator('.study-flashcard')).toContainText('Target cell');
+
+  const bookmark = page.locator('.study-flashcard-bookmark');
+  await expect(bookmark).toContainText(/^[☆★]$/);
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'true');
+  await expect(bookmark).toContainText('★');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+
+  await page.locator('.study-flashcard').click();
+  await expect(page.locator('.study-flashcard')).toContainText('RBC with a central bullseye appearance');
+});
+
 
 test('typed exam submission is saved and reviewable from Exam History after reload', async ({ page }) => {
   await preparePage(page);
