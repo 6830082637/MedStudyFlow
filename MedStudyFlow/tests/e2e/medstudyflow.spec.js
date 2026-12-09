@@ -596,6 +596,17 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
 
   const navigation = page.locator('.study-flashcard-navigation');
   await expect(navigation).toContainText('1/2');
+  const generalCentering = await page.evaluate(() => {
+    const stage = document.querySelector('.study-flashcard-stage').getBoundingClientRect();
+    const card = document.querySelector('.study-flashcard-wrap').getBoundingClientRect();
+    return {
+      cardCenterX: card.left + card.width / 2,
+      stageCenterY: stage.top + stage.height / 2,
+      viewportCenterY: window.innerHeight / 2
+    };
+  });
+  expect(Math.abs(generalCentering.cardCenterX - 720)).toBeLessThanOrEqual(1);
+  expect(Math.abs(generalCentering.stageCenterY - generalCentering.viewportCenterY)).toBeLessThan(70);
   await expect(navigation.locator('[data-action="study-card-prev"]')).toBeDisabled();
   await expect(navigation.locator('[data-action="study-card-next"]')).toBeEnabled();
 
@@ -618,21 +629,40 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
   await expect(navigation).toContainText('1/2');
 
   const bookmark = page.locator('.study-flashcard-bookmark');
-  await expect(bookmark).toContainText(/^[☆★]$/);
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'none');
   await bookmark.click();
   await expect(bookmark).toHaveAttribute('aria-pressed', 'true');
-  await expect(bookmark).toContainText('★');
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'currentColor');
   await bookmark.click();
   await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'none');
 
   await page.locator('[data-action="study-test-mode-enter"]').click();
   await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('.study-test-progress')).toHaveText('1/2');
+  await expect(page.locator('.study-test-progress [role="progressbar"]')).toHaveAttribute('aria-valuenow', '1');
+  const testCentering = await page.evaluate(() => {
+    const stage = document.querySelector('.study-flashcard-stage').getBoundingClientRect();
+    const card = document.querySelector('.study-flashcard-wrap').getBoundingClientRect();
+    const progress = document.querySelector('.study-test-progress').getBoundingClientRect();
+    return {
+      cardCenterX: card.left + card.width / 2,
+      stageCenterY: stage.top + stage.height / 2,
+      viewportCenterY: window.innerHeight / 2,
+      progressBottom: progress.bottom,
+      cardTop: card.top
+    };
+  });
+  expect(Math.abs(testCentering.cardCenterX - 720)).toBeLessThanOrEqual(1);
+  expect(Math.abs(testCentering.stageCenterY - testCentering.viewportCenterY)).toBeLessThan(70);
+  expect(testCentering.progressBottom).toBeLessThan(testCentering.cardTop);
   await expect(page.locator('.study-flashcard-navigation')).toHaveCount(0);
   await expect(page.locator('.study-flashcard-toolbar')).toHaveCount(0);
   await expect(page.locator('[data-action="study-test-menu-toggle"]')).toBeVisible();
   await page.locator('[data-action="study-test-menu-toggle"]').click();
   await page.locator('[data-action="study-test-return-general"]').click();
   await expect(page.locator('.study-flashcard-navigation')).toBeVisible();
+  await expect(page.locator('.study-test-progress')).toHaveCount(0);
 
   await page.locator('.study-flashcard').click();
   await expect(page.locator('.study-flashcard')).toContainText('RBC with a central bullseye appearance');
@@ -649,7 +679,7 @@ test('Spaced Flashcard Auto-play alternates question and answer every five secon
   await page.locator('[data-action="quizgen-create-flashcards"]').click();
   await page.locator('#studySetTitle').fill('E2E Auto Play');
   await page.locator('#studySetImportForm select[name="delimiter"]').selectOption('pipe');
-  await page.locator('#studySetRawText').fill('Target cell|RBC with a central bullseye appearance\\nNeutrophil|WBC with a multilobed nucleus');
+  await page.locator('#studySetRawText').fill('Target cell|RBC with a central bullseye appearance\nNeutrophil|WBC with a multilobed nucleus');
   await page.locator('#studySetImportForm button[type="submit"]').click();
   await page.locator('[data-action="study-set-save"]').click();
   await page.locator('[data-action="quizgen-view"][data-view="review"]').click();

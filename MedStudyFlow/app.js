@@ -475,6 +475,7 @@
     try {
       document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
       document.body.classList.toggle('study-test-focus-mode', currentPage === 'quizgen' && Boolean(activeStudySession?.mode === 'flashcards' && activeStudySession?.testMode));
+      document.body.classList.toggle('study-flashcard-session-active', currentPage === 'quizgen' && Boolean(activeStudySession?.mode === 'flashcards'));
       document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
       const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
       const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
@@ -2290,6 +2291,13 @@
       const heading = '<div class="page-heading spaced-flashcard-heading"><div><div class="eyebrow">SPACED FLASHCARDS' +
         (session.testMode ? ' · TEST MODE' : '') + '</div><h1>' + escapeHTML(session.title) + '</h1></div>' +
         (session.testMode ? testMenu : goBack) + '</div>';
+      const currentCardNumber = session.index + 1;
+      const cardProgressPercent = Math.round(currentCardNumber / session.cards.length * 100);
+      const testProgress = session.testMode
+        ? '<div class="study-test-progress"><div class="study-test-progress-label">' + currentCardNumber + '/' + session.cards.length +
+          '</div><div class="study-test-progress-track" role="progressbar" aria-label="Flashcard progress" aria-valuemin="1" aria-valuemax="' +
+          session.cards.length + '" aria-valuenow="' + currentCardNumber + '"><span style="width:' + cardProgressPercent + '%"></span></div></div>'
+        : '';
       const cardMarkup = '<div class="study-flashcard-wrap">' +
         (session.testMode ? '' :
           '<div class="study-flashcard-navigation" role="group" aria-label="นำทางบัตร">' +
@@ -2308,7 +2316,8 @@
         '<div class="study-flashcard-toolbar" role="group" aria-label="Flashcard controls">' +
           bookmarkButton + autoPlayButton + shuffleButton + resetButton + testModeButton +
         '</div>';
-      return heading + cardMarkup + generalToolbar + testRatings;
+      return '<main class="quizgen-library study-flashcard-session ' + (session.testMode ? 'is-test-mode' : 'is-general-mode') + '">' +
+        heading + '<section class="study-flashcard-stage">' + testProgress + cardMarkup + generalToolbar + testRatings + '</section></main>';
     }
     if (session.mode === 'matching') {
       if (session.matchedIds.length === session.cards.length) {
