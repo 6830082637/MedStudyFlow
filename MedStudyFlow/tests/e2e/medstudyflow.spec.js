@@ -3213,14 +3213,16 @@ test('QuizGen matches page width, retains Dashboard block spacing, and uses read
 test('QuizGen hero orbit stays behind tabs and library content in both themes and viewport sizes', async ({ page }) => {
   await preparePage(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
   await page.goto('/');
   await openQuizGen(page);
 
   for (const theme of ['light', 'dark']) {
-    await page.evaluate((value) => localStorage.setItem('mt-studyflow-theme', value), theme);
-    await page.reload();
-    await openQuizGen(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const currentTheme = await page.evaluate(() => document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    if (currentTheme !== theme) {
+      await page.locator('#themeToggle').click();
+      await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^((?!dark).)*$/);
+    }
 
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
