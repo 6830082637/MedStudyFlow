@@ -5403,3 +5403,38 @@ html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .s
     font-size: 13px;
   }
 }
+
+
+/* Keep the QuizGen decorative orbit inside its Hero stacking layer:
+   the circle remains visible over the Hero surface but never covers tabs,
+   search/filter controls, empty states, or the study library cards. */
+.quizgen-library-hero {
+  isolation: isolate;
+}
+.quizgen-library-hero::after {
+  z-index: 0;
+}
+.quizgen-library-hero > div:first-child {
+  position: relative;
+  z-index: 1;
+}
+.quizgen-library-hero .quizgen-create-wrap {
+  position: relative;
+  z-index: 5;
+}
+.quizgen-section-tabs {
+  position: relative;
+  z-index: 2;
+}
+.quizgen-library > .quizgen-library-toolbar,
+.quizgen-library > .quizgen-library-section,
+.quizgen-library > .quizgen-empty {
+  position: relative;
+  z-index: 1;
+}
+
+/* Center the Test Mode item count above its progress track. */
+.study-test-progress-label {
+  width: 100%;
+  text-align: center;
+}

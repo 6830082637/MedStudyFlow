@@ -648,6 +648,7 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
   await page.locator('[data-action="study-test-mode-enter"]').click();
   await expect(page.locator('#sidebar')).toBeHidden();
   await expect(page.locator('.study-test-progress')).toHaveText('1/2');
+  await expect(page.locator('.study-test-progress-label')).toHaveCSS('text-align', 'center');
   await expect(page.locator('.study-test-progress [role="progressbar"]')).toHaveAttribute('aria-valuenow', '1');
   const testCentering = await page.evaluate(() => {
     const stage = document.querySelector('.study-flashcard-stage').getBoundingClientRect();
@@ -3206,6 +3207,84 @@ test('QuizGen matches page width, retains Dashboard block spacing, and uses read
   });
   expect(dashboardGap.marginTop).toBe('20px');
   expect(dashboardGap.actualGap).toBeGreaterThanOrEqual(18);
+});
+
+
+test('QuizGen hero orbit stays behind tabs and library content in both themes and viewport sizes', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await openQuizGen(page);
+
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => localStorage.setItem('mt-studyflow-theme', value), theme);
+    await page.reload();
+    await openQuizGen(page);
+
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const layers = await page.evaluate(() => {
+        const hero = document.querySelector('.quizgen-library-hero');
+        const circle = getComputedStyle(hero, '::after');
+        const tabs = document.querySelector('.quizgen-section-tabs');
+        const toolbar = document.querySelector('.quizgen-library-toolbar');
+        const librarySection = document.querySelector('.quizgen-library-section');
+        const emptyState = document.querySelector('.quizgen-library > .quizgen-empty');
+        const copy = hero.querySelector(':scope > div:first-child');
+        return {
+          theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+          heroIsolation: getComputedStyle(hero).isolation,
+          circle: {
+            position: circle.position,
+            zIndex: circle.zIndex,
+            top: circle.top,
+            right: circle.right,
+            width: circle.width,
+            height: circle.height,
+            borderRadius: circle.borderRadius,
+            pointerEvents: circle.pointerEvents
+          },
+          copyZIndex: getComputedStyle(copy).zIndex,
+          tabs: { position: getComputedStyle(tabs).position, zIndex: getComputedStyle(tabs).zIndex },
+          toolbar: { position: getComputedStyle(toolbar).position, zIndex: getComputedStyle(toolbar).zIndex },
+          section: librarySection ? {
+            position: getComputedStyle(librarySection).position,
+            zIndex: getComputedStyle(librarySection).zIndex
+          } : null,
+          empty: emptyState ? {
+            position: getComputedStyle(emptyState).position,
+            zIndex: getComputedStyle(emptyState).zIndex
+          } : null,
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth
+        };
+      });
+
+      expect(layers.theme).toBe(theme);
+      expect(layers.heroIsolation).toBe('isolate');
+      expect(layers.circle).toEqual({
+        position: 'absolute',
+        zIndex: '0',
+        top: '-65px',
+        right: '125px',
+        width: '230px',
+        height: '230px',
+        borderRadius: '50%',
+        pointerEvents: 'none'
+      });
+      expect(layers.copyZIndex).toBe('1');
+      expect(layers.tabs).toEqual({ position: 'relative', zIndex: '2' });
+      expect(layers.toolbar).toEqual({ position: 'relative', zIndex: '1' });
+      if (layers.section) {
+        expect(layers.section).toEqual({ position: 'relative', zIndex: '1' });
+      }
+      if (layers.empty) {
+        expect(layers.empty).toEqual({ position: 'relative', zIndex: '1' });
+      }
+      expect(layers.documentWidth).toBeLessThanOrEqual(layers.viewportWidth + 1);
+    }
+  }
 });
 
 
