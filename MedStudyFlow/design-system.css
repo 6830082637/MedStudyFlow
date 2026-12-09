@@ -5438,3 +5438,14 @@ html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .s
   width: 100%;
   text-align: center;
 }
+
+
+/* The "no cards due" heading remains visible as plain page content.
+   Remove only the outer .spaced-no-due surface; keep the inner
+   .spaced-empty "ทบทวนครบแล้ว" panel exactly as it is. */
+.quizgen-library.spaced-no-due {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}

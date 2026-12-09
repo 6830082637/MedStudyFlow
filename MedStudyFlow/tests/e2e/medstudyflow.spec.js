@@ -571,6 +571,30 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
   await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
   await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
+
+  // Starting a fully scheduled set shows the no-due page: its heading text
+  // stays visible, but the outer heading shell has no surface of its own.
+  await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="library"]').click();
+  const fullyScheduledSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'E2E Spaced Review' });
+  await fullyScheduledSet.locator('[data-action="study-set-start"]').click();
+  await expect(page.locator('.spaced-no-due')).toBeVisible();
+  await expect(page.locator('.spaced-no-due .eyebrow')).toHaveText('SPACED REPETITION');
+  await expect(page.locator('.spaced-no-due h1')).toHaveText('E2E Spaced Review');
+  await expect(page.locator('.spaced-no-due .muted')).toHaveText('ไม่มีบัตรที่ถึงกำหนดทบทวนในขณะนี้');
+  await expect(page.locator('.spaced-empty')).toBeVisible();
+  const noDueShell = await page.locator('.spaced-no-due').evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      borderTopWidth: style.borderTopWidth,
+      borderTopStyle: style.borderTopStyle,
+      boxShadow: style.boxShadow
+    };
+  });
+  expect(noDueShell.background).toBe('rgba(0, 0, 0, 0)');
+  expect(noDueShell.borderTopWidth).toBe('0px');
+  expect(noDueShell.boxShadow).toBe('none');
+  await expect(page.locator('.spaced-empty h2')).toHaveText('ทบทวนครบแล้ว');
 });
 
 
