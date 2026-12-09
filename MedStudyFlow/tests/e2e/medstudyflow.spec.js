@@ -596,6 +596,12 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
 
   const navigation = page.locator('.study-flashcard-navigation');
   await expect(navigation).toContainText('1/2');
+  const initialCardSizing = await page.evaluate(() => ({
+    maxWidth: getComputedStyle(document.querySelector('.study-flashcard-wrap')).maxWidth,
+    minHeight: getComputedStyle(document.querySelector('.study-flashcard')).minHeight
+  }));
+  expect(initialCardSizing.maxWidth).toBe('1080px');
+  expect(initialCardSizing.minHeight).toBe('465px');
   const generalCentering = await page.evaluate(() => {
     const stage = document.querySelector('.study-flashcard-stage').getBoundingClientRect();
     const card = document.querySelector('.study-flashcard-wrap').getBoundingClientRect();
@@ -668,8 +674,24 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
   await expect(page.locator('.study-flashcard-navigation')).toBeVisible();
   await expect(page.locator('.study-test-progress')).toHaveCount(0);
 
+  // Dark Mode rating fills must remain dark and distinct after revealing the answer.
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await page.locator('[data-action="study-test-mode-enter"]').click();
   await page.locator('.study-flashcard').click();
   await expect(page.locator('.study-flashcard')).toContainText('RBC with a central bullseye appearance');
+  const darkRatingColors = await page.locator('.spaced-rating-button').evaluateAll((buttons) =>
+    buttons.map((button) => getComputedStyle(button).backgroundColor)
+  );
+  expect(darkRatingColors).toEqual([
+    'rgb(59, 38, 53)',
+    'rgb(61, 51, 37)',
+    'rgb(32, 58, 52)',
+    'rgb(38, 55, 82)'
+  ]);
+  const darkRatingTextColors = await page.locator('.spaced-rating-button').evaluateAll((buttons) =>
+    buttons.map((button) => getComputedStyle(button).color)
+  );
+  expect(new Set(darkRatingTextColors).size).toBe(4);
 });
 
 

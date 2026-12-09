@@ -2308,7 +2308,7 @@
         '<button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip">' +
         answerLabel + '<strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong></button></div>';
       const testRatings = session.testMode
-        ? '<div class="study-session-controls spaced-study-controls"><div class="spaced-rating-actions"><p>' +
+        ? '<div class="study-session-controls spaced-study-controls' + (session.flipped ? ' is-answer-visible' : '') + '"><div class="spaced-rating-actions"><p>' +
           (session.flipped ? 'คุณรู้สึกว่าจำบัตรนี้ได้ระดับไหน?' : 'พลิกบัตรเพื่อเลือกคะแนนความมั่นใจ') +
           '</p>' + ratingButtons + '</div></div>'
         : '';
