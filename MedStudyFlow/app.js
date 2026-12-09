@@ -432,6 +432,7 @@
     return `<option value="">เลือกวิชา (ไม่บังคับ)</option>${state.subjects.map((subject) => `<option value="${escapeHTML(subject.id)}" ${subject.id === selected ? 'selected' : ''}>${escapeHTML(subject.name)}</option>`).join('')}`;
   }
   function goTo(page) {
+    if (page !== 'quizgen' && activeStudySession) stopStudyAutoPlay(activeStudySession);
     // Leaving QuizGen should pause an unfinished exam, not keep the exam UI active.
     // The saved draft remains available through the Dashboard resume action.
     if (page !== 'quizgen' && activeExamSession) {
@@ -473,6 +474,7 @@
     const container = $('#pageContent');
     try {
       document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
+      document.body.classList.toggle('study-test-focus-mode', currentPage === 'quizgen' && Boolean(activeStudySession?.mode === 'flashcards' && activeStudySession?.testMode));
       document.body.classList.toggle('exam-scratchpad-maximized', currentPage === 'quizgen' && Boolean(activeExamSession?.scratchpadOpen && activeExamSession?.scratchpadMaximized));
       const legacyDetailsOpen = container.querySelector('.legacy-quiz-details')?.open || false;
       const pages = { dashboard: renderDashboard, analytics: renderAnalytics, recommendations: renderStudyRecommendations, subjects: renderSubjects, planner: renderPlanner, labmate: renderLabMate, quizgen: renderQuizGen, settings: renderSettings };
@@ -494,7 +496,7 @@
       }
     } catch (error) {
       console.error('MT StudyFlow could not render the current page:', error);
-      document.body.classList.remove('exam-focus-mode', 'exam-scratchpad-maximized', 'exam-annotation-drawing');
+      document.body.classList.remove('exam-focus-mode', 'study-test-focus-mode', 'exam-scratchpad-maximized', 'exam-annotation-drawing');
       container.innerHTML = `<section class="panel app-render-error" role="alert">
         <div class="eyebrow">PAGE RENDER ERROR</div>
         <h1>ไม่สามารถแสดงหน้านี้ได้</h1>
@@ -2067,6 +2069,7 @@
       emptyLibrary + emptySearch + flashcardSection + examSection + '</main>' + createModal + examLaunchModal;
   }
     function startStudyMode(setId, mode, options = {}) {
+    stopStudyAutoPlay(activeStudySession);
     const set = getStudySets().find((item) => item.id === setId);
     if (!set || !set.cards.length) { toast('ไม่พบชุดการเรียนนี้'); return; }
     const allSetCards = [...set.cards];
@@ -2096,7 +2099,9 @@
           savedQuestionReview: Boolean(options.savedQuestionReview),
           index: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
           flipped: false, knownIds: [],
-          reviewedCount: 0, includeAll, dueAtStart: stats.due
+          reviewedCount: 0, includeAll, dueAtStart: stats.due,
+          testMode: Boolean(options.testMode), testMenuOpen: false,
+          autoPlay: false, autoPlayTimerId: null
         };
       }
       render();
@@ -2154,6 +2159,75 @@
     session.result = result;
     session.resultSaved = true;
   }
+  function stopStudyAutoPlay(session = activeStudySession) {
+    if (!session) return;
+    if (session.autoPlayTimerId !== null && session.autoPlayTimerId !== undefined) {
+      window.clearInterval(session.autoPlayTimerId);
+    }
+    session.autoPlayTimerId = null;
+    session.autoPlay = false;
+  }
+
+  function toggleStudyAutoPlay(session = activeStudySession) {
+    if (!session || session.mode !== 'flashcards' || session.testMode) return;
+    if (session.autoPlay) {
+      stopStudyAutoPlay(session);
+      render();
+      return;
+    }
+    session.autoPlay = true;
+    session.flipped = false;
+    session.autoPlayTimerId = window.setInterval(() => {
+      if (activeStudySession !== session || !session.autoPlay || session.testMode) {
+        stopStudyAutoPlay(session);
+        return;
+      }
+      if (!session.flipped) {
+        session.flipped = true;
+      } else {
+        session.index = (session.index + 1) % session.cards.length;
+        session.flipped = false;
+      }
+      render();
+    }, 5000);
+    render();
+  }
+
+  function shuffleStudySessionCards(session = activeStudySession) {
+    if (!session || session.mode !== 'flashcards' || session.testMode || session.cards.length < 2) return;
+    stopStudyAutoPlay(session);
+    const currentFirstId = String(session.cards[0]?.id ?? '');
+    const shuffled = shuffleStudyItems([...session.cards]);
+    if (String(shuffled[0]?.id ?? '') === currentFirstId) {
+      const replacementIndex = 1 + Math.floor(Math.random() * (shuffled.length - 1));
+      [shuffled[0], shuffled[replacementIndex]] = [shuffled[replacementIndex], shuffled[0]];
+    }
+    session.cards = shuffled;
+    session.index = 0;
+    session.flipped = false;
+    render();
+  }
+
+  function renderStudyTestSessionMenu(session) {
+    const currentTheme = window.MedStudyFlowAppearance?.getResolvedTheme?.() ||
+      (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    const themeLabel = nextTheme === 'dark' ? '☾ Dark Mode' : '☀ Light Mode';
+    return '<div class="exam-session-actions study-test-session-actions">' +
+      '<button type="button" class="exam-session-menu-toggle" data-action="study-test-menu-toggle" aria-label="เมนู Test Mode" aria-expanded="' +
+      Boolean(session.testMenuOpen) + '" aria-haspopup="true" title="เมนู Test Mode">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.7"/>' +
+      '<path d="M7.4 9.5h9.2L12 15.3z" fill="currentColor"/></svg></button>' +
+      (session.testMenuOpen
+        ? '<div id="studyTestSessionMenu" class="exam-session-menu" role="menu">' +
+          '<button type="button" role="menuitem" data-action="study-test-theme-toggle" aria-pressed="' + (currentTheme === 'dark' ? 'true' : 'false') + '">' + themeLabel + '</button>' +
+          '<button type="button" role="menuitem" data-action="study-test-fullscreen-toggle">' + (document.fullscreenElement ? 'ย่อหน้าจอ' : 'เต็มจอ') + '</button>' +
+          '<button type="button" role="menuitem" data-action="study-test-return-general">กลับสู่ General Mode</button>' +
+          '<button type="button" role="menuitem" data-action="study-session-exit">ออกจากชุดทบทวน</button></div>'
+        : '') +
+      '</div>';
+  }
+
   function renderStudySession() {
     const session = activeStudySession;
     if (!session) return '';
@@ -2182,24 +2256,56 @@
       ).join('');
       const cardBookmark = getQuestionBookmark(card.id);
       const bookmarkLabel = cardBookmark?.isBookmarked ? 'นำ Bookmark ออก' : 'เพิ่ม Bookmark';
-      const bookmarkButton = '<button type="button" class="study-flashcard-bookmark ' +
+      const bookmarkButton = '<button type="button" class="study-flashcard-tool-button study-flashcard-bookmark ' +
         (cardBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(card.id) +
-        '" aria-label="' + bookmarkLabel + '" title="' + bookmarkLabel + '" aria-pressed="' + Boolean(cardBookmark?.isBookmarked) + '">' +
-        (cardBookmark?.isBookmarked ? '★' : '☆') + '</button>';
+        '" aria-label="' + bookmarkLabel + '" data-tooltip="' + bookmarkLabel + '" title="' + bookmarkLabel + '" aria-pressed="' + Boolean(cardBookmark?.isBookmarked) + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.6 8.8 20.5 9.7 16.2 13.9 17.2 19.8 12 17 6.8 19.8 7.8 13.9 3.5 9.7 9.4 8.8 12 3.5Z" ' +
+        (cardBookmark?.isBookmarked ? 'fill="currentColor" stroke="currentColor"' : 'fill="none" stroke="currentColor"') +
+        ' stroke-width="1.65" stroke-linejoin="round"/></svg></button>';
+      const autoPlayButton = '<button type="button" class="study-flashcard-tool-button ' + (session.autoPlay ? 'is-active' : '') +
+        '" data-action="study-auto-play-toggle" aria-label="' + (session.autoPlay ? 'หยุดเล่นอัตโนมัติ' : 'เล่นอัตโนมัติ') +
+        '" data-tooltip="' + (session.autoPlay ? 'หยุด Auto-play' : 'Auto-play · 5 วินาทีต่อด้าน') + '" title="' +
+        (session.autoPlay ? 'หยุด Auto-play' : 'Auto-play · 5 วินาทีต่อด้าน') + '" aria-pressed="' + Boolean(session.autoPlay) + '">' +
+        (session.autoPlay
+          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM15 5h3v14h-3z" fill="currentColor"/></svg>'
+          : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4.8v14.4L19 12 7.5 4.8Z" fill="currentColor"/></svg>') +
+        '</button>';
+      const shuffleButton = '<button type="button" class="study-flashcard-tool-button" data-action="study-card-shuffle" aria-label="สุ่มลำดับ Flashcard" ' +
+        'data-tooltip="Shuffle · สุ่มลำดับบัตรใหม่" title="Shuffle · สุ่มลำดับบัตรใหม่">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="m16 3 5 0 0 5"/><path d="M4 20 21 3"/><path d="m21 16 0 5-5 0"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg></button>';
+      const resetButton = '<button type="button" class="study-flashcard-tool-button" data-action="study-card-reset" aria-label="กลับไปบัตรใบแรก" ' +
+        'data-tooltip="Reset · กลับไปบัตรใบแรก" title="Reset · กลับไปบัตรใบแรก">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg></button>';
+      const testModeButton = '<button type="button" class="study-flashcard-tool-button" data-action="study-test-mode-enter" aria-label="เข้าสู่ Test Mode" ' +
+        'data-tooltip="Test Mode · โหมดทบทวนจริงจัง" title="Test Mode · โหมดทบทวนจริงจัง">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M8 4h8a2 2 0 0 1 2 2v14H6V6a2 2 0 0 1 2-2Z"/><path d="M9 4.5v-1h6v1"/><path d="m9 12 2 2 4-4"/></svg></button>';
       const answerLabel = session.flipped ? '<span class="study-card-side">คำตอบ</span>' : '';
-      return '<div class="page-heading"><div><div class="eyebrow">SPACED FLASHCARDS</div><h1>' + escapeHTML(session.title) + '</h1></div>' + goBack + '</div>' +
-        '<div class="study-flashcard-wrap">' +
+      const testMenu = session.testMode ? renderStudyTestSessionMenu(session) : '';
+      const heading = '<div class="page-heading spaced-flashcard-heading"><div><div class="eyebrow">SPACED FLASHCARDS' +
+        (session.testMode ? ' · TEST MODE' : '') + '</div><h1>' + escapeHTML(session.title) + '</h1></div>' +
+        (session.testMode ? testMenu : goBack) + '</div>';
+      const cardMarkup = '<div class="study-flashcard-wrap">' +
+        (session.testMode ? '' :
           '<div class="study-flashcard-navigation" role="group" aria-label="นำทางบัตร">' +
             '<button type="button" class="study-flashcard-nav-button" data-action="study-card-prev" aria-label="บัตรก่อนหน้า" ' + (session.index === 0 ? 'disabled' : '') + '>←</button>' +
             '<span aria-live="polite">' + (session.index + 1) + '/' + session.cards.length + '</span>' +
             '<button type="button" class="study-flashcard-nav-button" data-action="study-card-next" aria-label="บัตรถัดไป" ' + (session.index >= session.cards.length - 1 ? 'disabled' : '') + '>→</button>' +
-          '</div>' +
-          '<button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip">' + answerLabel + '<strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong></button>' +
-          bookmarkButton +
-        '</div>' +
-        '<div class="study-session-controls spaced-study-controls"><div class="spaced-rating-actions"><p>' +
+          '</div>') +
+        '<button type="button" class="study-flashcard ' + (session.flipped ? 'is-flipped' : '') + '" data-action="study-card-flip">' +
+        answerLabel + '<strong>' + escapeHTML(session.flipped ? card.explanation : card.prompt) + '</strong></button></div>';
+      const testRatings = session.testMode
+        ? '<div class="study-session-controls spaced-study-controls"><div class="spaced-rating-actions"><p>' +
           (session.flipped ? 'คุณรู้สึกว่าจำบัตรนี้ได้ระดับไหน?' : 'พลิกบัตรเพื่อเลือกคะแนนความมั่นใจ') +
-          '</p>' + ratingButtons + '</div></div>';
+          '</p>' + ratingButtons + '</div></div>'
+        : '';
+      const generalToolbar = session.testMode ? '' :
+        '<div class="study-flashcard-toolbar" role="group" aria-label="Flashcard controls">' +
+          bookmarkButton + autoPlayButton + shuffleButton + resetButton + testModeButton +
+        '</div>';
+      return heading + cardMarkup + generalToolbar + testRatings;
     }
     if (session.mode === 'matching') {
       if (session.matchedIds.length === session.cards.length) {
@@ -3796,6 +3902,11 @@
       $('#examSessionMenu')?.remove();
       $('[data-action="exam-session-menu-toggle"]')?.setAttribute('aria-expanded', 'false');
     }
+    if (activeStudySession?.testMode && activeStudySession.testMenuOpen && !event.target.closest('.study-test-session-actions')) {
+      activeStudySession.testMenuOpen = false;
+      $('#studyTestSessionMenu')?.remove();
+      $('[data-action="study-test-menu-toggle"]')?.setAttribute('aria-expanded', 'false');
+    }
     const actionButton = event.target.closest('[data-action]');
     if (!actionButton) return;
     const { action, id } = actionButton.dataset;
@@ -4060,19 +4171,72 @@
     } else if (action === 'study-set-start-all') {
       startStudyMode(id, 'flashcards', { includeAll: true });
     } else if (action === 'study-card-flip') {
-      if (activeStudySession?.mode === 'flashcards') { activeStudySession.flipped = !activeStudySession.flipped; render(); }
+      if (activeStudySession?.mode === 'flashcards') {
+        stopStudyAutoPlay(activeStudySession);
+        activeStudySession.flipped = !activeStudySession.flipped;
+        render();
+      }
     } else if (action === 'study-card-prev') {
-      if (activeStudySession?.mode === 'flashcards' && activeStudySession.index > 0) {
+      if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode && activeStudySession.index > 0) {
+        stopStudyAutoPlay(activeStudySession);
         activeStudySession.index -= 1; activeStudySession.flipped = false; render();
       }
     } else if (action === 'study-card-next') {
-      if (activeStudySession?.mode === 'flashcards' && activeStudySession.index < activeStudySession.cards.length - 1) {
+      if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode && activeStudySession.index < activeStudySession.cards.length - 1) {
+        stopStudyAutoPlay(activeStudySession);
         activeStudySession.index += 1; activeStudySession.flipped = false; render();
+      }
+    } else if (action === 'study-auto-play-toggle') {
+      toggleStudyAutoPlay(activeStudySession);
+    } else if (action === 'study-card-shuffle') {
+      shuffleStudySessionCards(activeStudySession);
+    } else if (action === 'study-card-reset') {
+      if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode) {
+        stopStudyAutoPlay(activeStudySession);
+        activeStudySession.index = 0;
+        activeStudySession.flipped = false;
+        render();
+      }
+    } else if (action === 'study-test-mode-enter') {
+      if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode) {
+        stopStudyAutoPlay(activeStudySession);
+        activeStudySession.testMode = true;
+        activeStudySession.testMenuOpen = false;
+        render();
+      }
+    } else if (action === 'study-test-menu-toggle') {
+      if (activeStudySession?.mode === 'flashcards' && activeStudySession.testMode) {
+        activeStudySession.testMenuOpen = !activeStudySession.testMenuOpen;
+        render();
+      }
+    } else if (action === 'study-test-theme-toggle') {
+      const appearance = window.MedStudyFlowAppearance;
+      const currentTheme = appearance?.getResolvedTheme?.() ||
+        (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+      const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      if (appearance?.setPreference) appearance.setPreference(nextTheme);
+      else document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+      if (activeStudySession?.testMode) {
+        activeStudySession.testMenuOpen = true;
+        render();
+      }
+    } else if (action === 'study-test-fullscreen-toggle') {
+      toggleExamFullscreen();
+      if (activeStudySession?.testMode) {
+        activeStudySession.testMenuOpen = false;
+        render();
+      }
+    } else if (action === 'study-test-return-general') {
+      if (activeStudySession?.mode === 'flashcards' && activeStudySession.testMode) {
+        activeStudySession.testMode = false;
+        activeStudySession.testMenuOpen = false;
+        activeStudySession.flipped = false;
+        render();
       }
     } else if (action === 'study-card-rate') {
       const session = activeStudySession;
       const rating = actionButton.dataset.rating || '';
-      if (session?.mode === 'flashcards' && session.flipped && SpacedRepetition.RATINGS.includes(rating)) {
+      if (session?.mode === 'flashcards' && session.testMode && session.flipped && SpacedRepetition.RATINGS.includes(rating)) {
         const card = session.cards[session.index];
         if (card) {
           const scheduled = SpacedRepetition.rate(card.options, rating, Date.now());
@@ -4104,12 +4268,14 @@
         render();
       }
     } else if (action === 'study-session-exit') {
+      stopStudyAutoPlay(activeStudySession);
       activeStudySession = null; render();
     } else if (action === 'study-session-restart') {
       if (activeStudySession) startStudyMode(activeStudySession.setId, 'flashcards', {
         includeAll: Boolean(activeStudySession.includeAll),
         cardIds: activeStudySession.cardIds || undefined,
-        startCardId: activeStudySession.cardIds?.[0] || undefined
+        startCardId: activeStudySession.cardIds?.[0] || undefined,
+        testMode: Boolean(activeStudySession.testMode)
       });
     } else if (action === 'exam-set-remove-draft') {
       const index = Number(id);
@@ -4301,7 +4467,7 @@
       if (confirm('ต้องการออกจากแบบทดสอบหรือไม่? คำตอบที่เลือกจะไม่ถูกบันทึก')) { activeQuiz = null; render(); }
     } else if (action === 'clear-data') {
       if (confirm('ยืนยันล้างรายวิชา งาน ข้อสอบ และประวัติทั้งหมดหรือไม่? แนะนำให้ Export ก่อน')) {
-        clearExamTimer(); clearExamDraft(); state = structuredClone(defaultState); activeStudySession = null; studySetDraft = null; activeExamSession = null; examSetDraft = null; viewingAttemptId = ''; attemptReviewVisible = false; saveState(); goTo('dashboard'); toast('ล้างข้อมูลแล้ว');
+        clearExamTimer(); clearExamDraft(); stopStudyAutoPlay(activeStudySession); state = structuredClone(defaultState); activeStudySession = null; studySetDraft = null; activeExamSession = null; examSetDraft = null; viewingAttemptId = ''; attemptReviewVisible = false; saveState(); goTo('dashboard'); toast('ล้างข้อมูลแล้ว');
       }
     }
   });

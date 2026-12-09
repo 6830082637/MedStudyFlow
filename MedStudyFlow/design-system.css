@@ -5123,3 +5123,98 @@ html.dark #sidebar .profile-mini .avatar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* Spaced Flashcards — General Mode toolbar and immersive Test Mode. */
+.study-flashcard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 18px auto 0;
+  width: min(100%, 720px);
+}
+.study-flashcard-tool-button {
+  position: relative;
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 50%;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color .15s ease, background .15s ease, transform .15s ease;
+}
+.study-flashcard-tool-button svg { display: block; width: 22px; height: 22px; }
+.study-flashcard-tool-button:hover,
+.study-flashcard-tool-button:focus-visible {
+  background: var(--surface-secondary) !important;
+  color: var(--text-primary);
+}
+.study-flashcard-tool-button:active { transform: scale(.94); }
+.study-flashcard-tool-button.is-active { color: var(--primary-strong); }
+.study-flashcard-tool-button.is-active:hover { color: var(--primary); }
+.study-flashcard-tool-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.study-flashcard-tool-button[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-elevated, var(--surface));
+  color: var(--text-primary);
+  box-shadow: var(--ds-shadow-card);
+  font: 600 11px/1.4 var(--font-ui, sans-serif);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 3px);
+  transition: opacity .12s ease, transform .12s ease, visibility .12s ease;
+}
+.study-flashcard-tool-button:hover::after,
+.study-flashcard-tool-button:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+.study-flashcard-heading .study-test-session-actions { flex: 0 0 auto; margin-left: auto; }
+.study-test-session-actions .exam-session-menu-toggle { width: 38px; height: 38px; }
+body.study-test-focus-mode .sidebar,
+body.study-test-focus-mode #mobileMenu { display: none !important; }
+body.study-test-focus-mode .app-shell,
+body.study-test-focus-mode .main-area {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 100vh;
+  margin-left: 0 !important;
+}
+body.study-test-focus-mode .page-content {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 26px clamp(15px, 4vw, 48px) 48px;
+}
+body.study-test-focus-mode .study-flashcard { padding: 34px 52px; }
+body.study-test-focus-mode .study-session-controls { margin-top: 18px; }
+@media (max-width: 560px) {
+  .study-flashcard-toolbar { gap: 9px; margin-top: 14px; }
+  .study-flashcard-tool-button { width: 38px; height: 38px; flex-basis: 38px; }
+  body.study-test-focus-mode .page-content { padding: 18px 12px 32px; }
+  body.study-test-focus-mode .study-flashcard { min-height: 260px; padding: 34px 22px; }
+}
