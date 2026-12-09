@@ -1957,9 +1957,12 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   const sidebarDecoration = page.locator('#sidebar > .sidebar-decoration');
-  await expect.poll(() => sidebarDecoration.evaluate((node) => getComputedStyle(node).backgroundImage))
-    .toContain('sidebar-background-dark.svg');
-  expect(await sidebarDecoration.evaluate((node) => getComputedStyle(node).backgroundSize)).toBe('100% 100%');
+  const darkSidebarArtwork = sidebarDecoration.locator('.sidebar-decoration-art-dark');
+  const lightSidebarArtwork = sidebarDecoration.locator('.sidebar-decoration-art-light');
+  await expect.poll(() => darkSidebarArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('1');
+  await expect.poll(() => lightSidebarArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('0');
+  expect(await darkSidebarArtwork.evaluate((image) => getComputedStyle(image).position)).toBe('absolute');
+  expect(await darkSidebarArtwork.evaluate((image) => getComputedStyle(image).objectFit)).toBe('fill');
   expect(await page.evaluate(async () => (await fetch('./sidebar-background-dark.svg')).ok)).toBeTruthy();
   await page.locator('.quizgen-launch-head h2').hover();
   const darkIdleTimedFill = await readFill(timedLaunchOption);
