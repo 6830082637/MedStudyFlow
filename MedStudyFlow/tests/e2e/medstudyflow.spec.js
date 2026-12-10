@@ -1349,6 +1349,14 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   const activeDraft = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(activeDraft).toContainText('E2E Multi Draft Two');
   await expect(activeDraft).toHaveClass(/is-collapsed/);
+  await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]')).toHaveCount(1);
+  await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]').first()).toHaveCSS('visibility', 'hidden');
+  await expect(activeDraft).toHaveCSS('transition-property', /opacity.*transform/);
+  await expect(restoredCenter).not.toContainText('YOUR SAVED EXAMS');
+  await expect(restoredCenter).not.toContainText('ข้อสอบที่ทำค้างไว้');
+  await expect(restoredCenter).not.toContainText('บันทึกไว้ 2 ชุด');
+  await expect(restoredCenter).not.toContainText('บันทึกในเครื่อง · Cloud Sync');
+  await expect(restoredCenter).not.toContainText('เลื่อน Mouse Wheel หรือปัดขึ้นลง');
   await expect(feedStage).toHaveCSS('overflow', 'hidden');
 
   // Expanding the active draft and scrolling down collapses it before the next
@@ -1362,6 +1370,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(firstActive).toHaveClass(/is-collapsed/);
   await expect(firstActive.locator('.draft-card-content')).toBeHidden();
   await page.waitForTimeout(600);
+  await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]').first()).toHaveCSS('visibility', 'hidden');
 
   // Navigate back up, open the details and resume the selected draft.
   await feedStage.hover();
