@@ -2381,6 +2381,7 @@
     examDraftFeedWheelLocked = true;
     clearTimeout(examDraftFeedUnlockTimer);
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const wasCollapsed = examDraftCenterCollapsed;
     const transitionMs = 500;
     const leaveClass = direction > 0 ? 'is-sliding-out-up' : 'is-sliding-out-down';
     const enterClass = direction > 0 ? 'is-sliding-in-from-bottom' : 'is-sliding-in-from-top';
@@ -2396,44 +2397,52 @@
       currentCard.classList.remove('is-sliding-out', 'is-sliding-out-up', 'is-sliding-out-down', 'is-sliding-out-now');
       nextCard.classList.remove('is-sliding-in', 'is-sliding-in-from-bottom', 'is-sliding-in-from-top', 'is-sliding-in-now');
       examDraftActiveId = nextCard.dataset.draftId || '';
-      examDraftCenterCollapsed = true;
+      // Preserve the current view mode. When expanded, the incoming card is
+      // expanded before it enters, so both complete Draft blocks slide past.
+      examDraftCenterCollapsed = wasCollapsed;
       syncExamDraftFeedLayout();
       unlockFeed();
     };
 
-    const beginSlide = () => {
-      // Start with the current card centered and the adjacent card just outside
-      // the viewport. Both cards then travel together in the same scroll step.
-      currentCard.classList.add('is-sliding-out', leaveClass);
-      nextCard.classList.add('is-sliding-in', enterClass);
-      void currentCard.offsetWidth;
-      void nextCard.offsetWidth;
-
-      if (reducedMotion) {
-        finishMove();
-        return;
+    // Prepare the incoming card in the same collapsed/expanded state as the
+    // current card while keeping it inert until the transition has completed.
+    if (!wasCollapsed) {
+      nextCard.classList.remove('is-collapsed');
+      const nextContent = nextCard.querySelector('.draft-card-content');
+      const nextSummary = nextCard.querySelector('.collapsed-summary');
+      const nextToggle = nextCard.querySelector('[data-action="exam-draft-toggle"]');
+      if (nextContent) {
+        nextContent.hidden = false;
+        nextContent.inert = true;
+        nextContent.setAttribute('aria-hidden', 'true');
       }
-
-      window.requestAnimationFrame(() => {
-        currentCard.classList.add('is-sliding-out-now');
-        nextCard.classList.add('is-sliding-in-now');
-        examDraftFeedUnlockTimer = window.setTimeout(finishMove, transitionMs);
-      });
-    };
-
-    if (!examDraftCenterCollapsed) {
-      // Preserve the established behavior: minimize the active draft first,
-      // then let the complete compact card move to the adjacent feed position.
-      examDraftCenterCollapsed = true;
-      syncExamDraftFeedLayout();
-      if (reducedMotion) beginSlide();
-      else examDraftFeedUnlockTimer = window.setTimeout(beginSlide, 220);
-    } else {
-      beginSlide();
+      if (nextSummary) nextSummary.setAttribute('aria-hidden', 'true');
+      if (nextToggle) {
+        nextToggle.setAttribute('aria-expanded', 'true');
+        nextToggle.setAttribute('aria-label', 'ย่อข้อสอบฉบับร่าง');
+        nextToggle.title = 'ย่อ';
+      }
     }
+
+    // Start with the current card centered and the adjacent card just outside
+    // the slot. Both full cards travel together in the same scroll step.
+    currentCard.classList.add('is-sliding-out', leaveClass);
+    nextCard.classList.add('is-sliding-in', enterClass);
+    void currentCard.offsetWidth;
+    void nextCard.offsetWidth;
+
+    if (reducedMotion) {
+      finishMove();
+      return true;
+    }
+
+    window.requestAnimationFrame(() => {
+      currentCard.classList.add('is-sliding-out-now');
+      nextCard.classList.add('is-sliding-in-now');
+      examDraftFeedUnlockTimer = window.setTimeout(finishMove, transitionMs);
+    });
     return true;
   }
-
   function handleExamDraftFeedWheel(event) {
     const stage = event.target?.closest?.('.exam-draft-feed-stage');
     if (!stage || Math.abs(event.deltaY) < 12) return;
