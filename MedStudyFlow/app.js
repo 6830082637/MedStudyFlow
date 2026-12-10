@@ -71,6 +71,8 @@
   let examDraftActiveId = '';
   let examDraftFeedWheelLocked = false;
   let examDraftFeedUnlockTimer = null;
+  let examDraftFeedTouchStartY = null;
+  let examDraftFeedTouchActive = false;
   let examDraftDetailsOpen = new Set();
   let examAnnotationResizeObservers = [];
   let pendingCloudRender = false;
@@ -2419,17 +2421,6 @@
     moveExamDraftFeed(direction);
   }
 
-  function handleExamDraftFeedTouch(stage, event) {
-    if (!stage || !event.changedTouches?.length) return;
-    const endY = event.changedTouches[0].clientY;
-    const startY = Number(stage.dataset.touchStartY);
-    stage.dataset.touchStartY = '';
-    if (!Number.isFinite(startY)) return;
-    const delta = startY - endY;
-    if (Math.abs(delta) < 44) return;
-    moveExamDraftFeed(delta > 0 ? 1 : -1);
-  }
-
   function renderExamDraftCenter() {
     const drafts = getExamDraftSyncRecords();
     if (!drafts.length) {
@@ -2543,7 +2534,7 @@
       '<div class="exam-draft-feed-stage" role="region" tabindex="0" aria-label="รายการข้อสอบฉบับร่าง เลื่อนเมาส์ขึ้นหรือลงเพื่อเปลี่ยนชุด">' +
       '<div class="exam-draft-feed-track">' + draftItems + '</div></div>' +
       '<div class="edc-feed-footer"><span class="edc-feed-counter" aria-live="polite">DRAFT 1 / ' + drafts.length + '</span>' +
-      '<span class="edc-feed-hint">' + (drafts.length > 1 ? 'เลื่อน Mouse Wheel เพื่อดูฉบับร่างชุดอื่น' : 'ฉบับร่างของคุณพร้อมกลับมาทำต่อ') + '</span>' + dots + '</div></section>';
+      '<span class="edc-feed-hint">' + (drafts.length > 1 ? 'เลื่อน Mouse Wheel หรือปัดขึ้นลงเพื่อดูฉบับร่างชุดอื่น' : 'ฉบับร่างของคุณพร้อมกลับมาทำต่อ') + '</span>' + dots + '</div></section>';
   }
 
   function renderExamDraftCenter() {
@@ -4564,12 +4555,34 @@
   document.addEventListener('wheel', handleExamDraftFeedWheel, { passive: false });
   document.addEventListener('touchstart', (event) => {
     const stage = event.target?.closest?.('.exam-draft-feed-stage');
-    if (!stage || !event.touches?.length) return;
-    stage.dataset.touchStartY = String(event.touches[0].clientY);
+    if (!stage || !event.touches?.length || event.touches.length !== 1) {
+      examDraftFeedTouchActive = false;
+      examDraftFeedTouchStartY = null;
+      return;
+    }
+    examDraftFeedTouchActive = true;
+    examDraftFeedTouchStartY = event.touches[0].clientY;
   }, { passive: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!examDraftFeedTouchActive || examDraftFeedTouchStartY === null || !event.touches?.length) return;
+    const delta = examDraftFeedTouchStartY - event.touches[0].clientY;
+    if (Math.abs(delta) < 12) return;
+    const cards = getExamDraftFeedCards();
+    const currentIndex = cards.findIndex((card) => card.dataset.draftId === String(examDraftActiveId || ''));
+    const direction = delta > 0 ? 1 : -1;
+    const canMove = currentIndex + direction >= 0 && currentIndex + direction < cards.length;
+    if (canMove) event.preventDefault();
+  }, { passive: false });
   document.addEventListener('touchend', (event) => {
-    const stage = event.target?.closest?.('.exam-draft-feed-stage');
-    if (stage) handleExamDraftFeedTouch(stage, event);
+    if (!examDraftFeedTouchActive || examDraftFeedTouchStartY === null || !event.changedTouches?.length) return;
+    const delta = examDraftFeedTouchStartY - event.changedTouches[0].clientY;
+    examDraftFeedTouchActive = false;
+    examDraftFeedTouchStartY = null;
+    if (Math.abs(delta) >= 44) moveExamDraftFeed(delta > 0 ? 1 : -1);
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => {
+    examDraftFeedTouchActive = false;
+    examDraftFeedTouchStartY = null;
   }, { passive: true });
   document.addEventListener('click', (event) => {
     if (!sidebar.classList.contains('open')) return;
