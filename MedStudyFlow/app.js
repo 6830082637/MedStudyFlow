@@ -67,7 +67,10 @@
   let quizGenExamLaunchId = '';
   let quizGenExamDuration = 30;
   let quizGenExamDurationCustom = false;
-  let examDraftCenterCollapsed = false;
+  let examDraftCenterCollapsed = true;
+  let examDraftActiveId = '';
+  let examDraftFeedWheelLocked = false;
+  let examDraftFeedUnlockTimer = null;
   let examDraftDetailsOpen = new Set();
   let examAnnotationResizeObservers = [];
   let pendingCloudRender = false;
@@ -818,6 +821,9 @@
         catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
       }
       container.innerHTML = (pages[currentPage] || renderDashboard)();
+      if (container.querySelector('.exam-draft-feed-stage')) {
+        window.requestAnimationFrame(() => syncExamDraftFeedLayout({ animate: false }));
+      }
       if (currentPage === 'planner') queueMyCourseVilleStatusRefresh();
       typesetQuizGenMath(container);
       const legacyDetails = container.querySelector('.legacy-quiz-details');
@@ -2286,6 +2292,259 @@
       '</main>';
   }
 
+
+
+  function getExamDraftFeedCards() {
+    return Array.from(document.querySelectorAll('.exam-draft-feed-track .exam-draft-item'));
+  }
+
+  function syncExamDraftFeedLayout(options = {}) {
+    const center = document.querySelector('.exam-draft-center');
+    if (!center) return;
+    const stage = center.querySelector('.exam-draft-feed-stage');
+    const track = center.querySelector('.exam-draft-feed-track');
+    const cards = track ? Array.from(track.querySelectorAll('.exam-draft-item')) : [];
+    if (!stage || !track || !cards.length) return;
+
+    let activeCard = cards.find((card) => card.dataset.draftId === String(examDraftActiveId || ''));
+    if (!activeCard) {
+      activeCard = cards[0];
+      examDraftActiveId = activeCard.dataset.draftId || '';
+      examDraftCenterCollapsed = true;
+    }
+
+    cards.forEach((card) => {
+      const isActive = card === activeCard;
+      const content = card.querySelector('.draft-card-content');
+      const summary = card.querySelector('.collapsed-summary');
+      const toggle = card.querySelector('[data-action="exam-draft-toggle"]');
+      const collapsed = !isActive || examDraftCenterCollapsed;
+      card.classList.toggle('is-active', isActive);
+      card.classList.toggle('is-collapsed', collapsed);
+      card.setAttribute('aria-hidden', String(!isActive));
+      card.inert = !isActive;
+      if (content) {
+        content.hidden = collapsed;
+        content.inert = collapsed;
+        content.setAttribute('aria-hidden', String(collapsed));
+      }
+      if (summary) summary.setAttribute('aria-hidden', String(!collapsed));
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.setAttribute('aria-label', collapsed ? 'ขยายข้อสอบฉบับร่าง' : 'ย่อข้อสอบฉบับร่าง');
+        toggle.title = collapsed ? 'ขยาย' : 'ย่อ';
+      }
+    });
+
+    const stageHeight = Math.ceil(activeCard.getBoundingClientRect().height + 28);
+    const offsetTop = Math.max(0, activeCard.offsetTop);
+    if (options.animate === false) {
+      stage.style.transition = 'none';
+      track.style.transition = 'none';
+    } else {
+      stage.style.removeProperty('transition');
+      track.style.removeProperty('transition');
+    }
+    stage.style.height = stageHeight + 'px';
+    track.style.transform = 'translate3d(0, -' + offsetTop + 'px, 0)';
+
+    const counter = center.querySelector('.edc-feed-counter');
+    if (counter) {
+      const activeIndex = cards.indexOf(activeCard) + 1;
+      counter.textContent = 'DRAFT ' + activeIndex + ' / ' + cards.length;
+      counter.setAttribute('aria-label', 'Draft ' + activeIndex + ' จาก ' + cards.length + ' ชุด');
+    }
+    const dots = center.querySelectorAll('.edc-feed-dot');
+    const activeIndex = cards.indexOf(activeCard);
+    dots.forEach((dot, index) => {
+      dot.classList.toggle('is-active', index === activeIndex);
+      dot.setAttribute('aria-current', index === activeIndex ? 'true' : 'false');
+    });
+
+    if (options.animate === false) {
+      window.requestAnimationFrame(() => {
+        stage.style.removeProperty('transition');
+        track.style.removeProperty('transition');
+      });
+    }
+  }
+
+  function setExamDraftCardExpanded(draftId, expanded) {
+    if (String(draftId || '') !== String(examDraftActiveId || '')) return;
+    examDraftCenterCollapsed = !expanded;
+    syncExamDraftFeedLayout();
+  }
+
+  function moveExamDraftFeed(direction) {
+    if (examDraftFeedWheelLocked) return false;
+    const cards = getExamDraftFeedCards();
+    if (cards.length < 2) return false;
+    const currentIndex = cards.findIndex((card) => card.dataset.draftId === String(examDraftActiveId || ''));
+    const nextIndex = Math.max(0, Math.min(cards.length - 1, (currentIndex < 0 ? 0 : currentIndex) + direction));
+    if (nextIndex === currentIndex) return false;
+
+    examDraftFeedWheelLocked = true;
+    const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const collapseDelay = !examDraftCenterCollapsed && !reducedMotion ? 260 : 0;
+    const completeMove = () => {
+      examDraftActiveId = cards[nextIndex].dataset.draftId || '';
+      examDraftCenterCollapsed = true;
+      syncExamDraftFeedLayout();
+      clearTimeout(examDraftFeedUnlockTimer);
+      examDraftFeedUnlockTimer = window.setTimeout(() => {
+        examDraftFeedWheelLocked = false;
+      }, reducedMotion ? 30 : 540);
+    };
+
+    if (!examDraftCenterCollapsed) {
+      examDraftCenterCollapsed = true;
+      syncExamDraftFeedLayout();
+    }
+    if (collapseDelay) window.setTimeout(completeMove, collapseDelay);
+    else completeMove();
+    return true;
+  }
+
+  function handleExamDraftFeedWheel(event) {
+    const stage = event.target?.closest?.('.exam-draft-feed-stage');
+    if (!stage || Math.abs(event.deltaY) < 12) return;
+    if (event.target?.closest?.('button, a, input, select, textarea, [contenteditable="true"]')) return;
+    const direction = event.deltaY > 0 ? 1 : -1;
+    const cards = getExamDraftFeedCards();
+    const currentIndex = cards.findIndex((card) => card.dataset.draftId === String(examDraftActiveId || ''));
+    const canMove = currentIndex + direction >= 0 && currentIndex + direction < cards.length;
+    if (!canMove) return;
+    event.preventDefault();
+    if (examDraftFeedWheelLocked) return;
+    moveExamDraftFeed(direction);
+  }
+
+  function handleExamDraftFeedTouch(stage, event) {
+    if (!stage || !event.changedTouches?.length) return;
+    const endY = event.changedTouches[0].clientY;
+    const startY = Number(stage.dataset.touchStartY);
+    stage.dataset.touchStartY = '';
+    if (!Number.isFinite(startY)) return;
+    const delta = startY - endY;
+    if (Math.abs(delta) < 44) return;
+    moveExamDraftFeed(delta > 0 ? 1 : -1);
+  }
+
+  function renderExamDraftCenter() {
+    const drafts = getExamDraftSyncRecords();
+    if (!drafts.length) {
+      examDraftActiveId = '';
+      examDraftCenterCollapsed = true;
+      return '';
+    }
+    if (!drafts.some((record) => String(record.id) === String(examDraftActiveId || ''))) {
+      examDraftActiveId = String(drafts[0].id);
+      examDraftCenterCollapsed = true;
+    }
+
+    const draftItems = drafts.map((record) => {
+      const draft = record.draft;
+      const total = draft.questions.length;
+      const answered = (Array.isArray(draft.answerStatus) ? draft.answerStatus : []).filter(Boolean).length;
+      const progress = total ? Math.round((answered / total) * 100) : 0;
+      const savedAt = Number(record.updatedAt || draft.savedAt || record.createdAt) || 0;
+      const savedLabel = savedAt
+        ? new Date(savedAt).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : 'ยังไม่มีข้อมูลเวลาบันทึก';
+      const modeLabel = draft.mode === 'timed' ? 'Timed Exam' : 'Practice Mode';
+      const timeLabel = draft.mode === 'timed'
+        ? (Number(draft.deadlineAt) <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((Number(draft.deadlineAt) - Date.now()) / 1000))))
+        : 'ข้อปัจจุบัน ' + (Math.max(0, Number(draft.index) || 0) + 1) + ' / ' + total;
+      const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
+      const subjectLabel = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา' ? draftSubject : 'ไม่ระบุรายวิชา';
+      const title = draft.title || 'ข้อสอบที่ทำค้างไว้';
+      const id = escapeHTML(record.id);
+      const detailsOpen = examDraftDetailsOpen.has(record.id);
+      const startedLabel = Number(draft.startedAt) ? new Date(Number(draft.startedAt)).toLocaleString('th-TH') : 'ไม่ระบุ';
+      const durationDetail = draft.mode === 'timed' ? (Number(draft.durationMinutes) || 0) + ' นาที' : 'ไม่จำกัดเวลา';
+      const deadlineDetail = draft.mode === 'timed' && Number(draft.deadlineAt)
+        ? new Date(Number(draft.deadlineAt)).toLocaleString('th-TH') : 'ไม่มี';
+      const detailMarkup = detailsOpen
+        ? '<div class="exam-draft-detail edc-detail"><span><b>รายวิชา</b>' + escapeHTML(subjectLabel) + '</span>' +
+          '<span><b>ชุดข้อสอบ</b>' + escapeHTML(draft.setId || 'ไม่ระบุ') + '</span>' +
+          '<span><b>จำนวนข้อ</b>' + total + ' ข้อ</span>' +
+          '<span><b>รูปแบบเวลา</b>' + escapeHTML(durationDetail) + '</span>' +
+          '<span><b>เริ่มทำเมื่อ</b>' + escapeHTML(startedLabel) + '</span>' +
+          '<span><b>กำหนดหมดเวลา</b>' + escapeHTML(deadlineDetail) + '</span></div>' : '';
+      const artId = 'edc-' + String(record.id).replace(/[^a-zA-Z0-9_-]/g, '');
+      const titleSafe = escapeHTML(title);
+      const subjectSafe = escapeHTML(subjectLabel);
+      const modeIcon = draft.mode === 'timed'
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2.5"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="8" r="2.5"/><path d="M2.8 19c.4-3.2 2.2-5 5.2-5s4.8 1.8 5.2 5M14 14.4c3.9-.6 6.5 1.1 6.9 4.6"/></svg>';
+      const savedIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h3M8 16.5h2"/></svg>';
+      const progressIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M6.5 16V10M12 16V5M17.5 16v-8"/></svg>';
+      const timeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>';
+      const docIcon = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 10.5h19l11 11v17"/><path d="M37 10.5v12h11"/><path d="M24 31h13M24 39h9"/><path d="M18 10.5v39a4 4 0 0 0 4 4h10"/><circle cx="43.5" cy="45" r="10.5"/><path d="M43.5 39v6.5l4.2 2.5"/></svg>';
+      const illustration = '<svg viewBox="0 0 420 250" role="presentation" aria-hidden="true">' +
+        '<defs><linearGradient id="' + artId + '-orbit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--edc-art-blue)"/><stop offset=".48" stop-color="var(--edc-art-purple)"/><stop offset="1" stop-color="var(--edc-art-blue)"/></linearGradient>' +
+        '<linearGradient id="' + artId + '-paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--edc-art-paper)"/><stop offset="1" stop-color="var(--edc-art-paper-end)"/></linearGradient>' +
+        '<linearGradient id="' + artId + '-clock" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--edc-art-clock)"/><stop offset="1" stop-color="var(--edc-art-clock-end)"/></linearGradient>' +
+        '<filter id="' + artId + '-shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="8"/></filter></defs>' +
+        '<ellipse cx="215" cy="128" rx="170" ry="61" transform="rotate(-13 215 128)" fill="none" stroke="url(#' + artId + '-orbit)" stroke-width="3.2" opacity=".78"/>' +
+        '<ellipse cx="215" cy="128" rx="130" ry="82" transform="rotate(19 215 128)" fill="none" stroke="var(--edc-art-line)" stroke-width="1.5" opacity=".75"/>' +
+        '<ellipse cx="215" cy="128" rx="174" ry="61" transform="rotate(-13 215 128)" fill="none" stroke="var(--edc-art-glow)" stroke-width="12" opacity=".16" filter="url(#' + artId + '-shadow)"/>' +
+        '<path d="M80 116l4 10 10 4-10 4-4 10-4-10-10-4 10-4zM328 40l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="var(--edc-art-star)"/>' +
+        '<circle cx="57" cy="72" r="2.5" fill="var(--edc-art-star)"/><circle cx="360" cy="175" r="2" fill="var(--edc-art-star)"/>' +
+        '<g transform="translate(150 25) rotate(8 75 85)"><rect x="8" y="10" width="148" height="178" rx="18" fill="var(--edc-art-glow)" opacity=".28" filter="url(#' + artId + '-shadow)"/>' +
+        '<rect x="10" y="5" width="148" height="178" rx="17" fill="url(#' + artId + '-paper)" stroke="var(--edc-art-paper-border)" stroke-width="1.5"/>' +
+        '<rect x="31" y="34" width="16" height="16" rx="5" fill="var(--edc-art-check-bg)"/><path d="m35 42 4 4 7-9" fill="none" stroke="var(--edc-art-check)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<rect x="57" y="36" width="73" height="7" rx="3.5" fill="var(--edc-art-paper-line)"/><rect x="57" y="49" width="53" height="5" rx="2.5" fill="var(--edc-art-paper-line)" opacity=".65"/>' +
+        '<rect x="31" y="75" width="16" height="16" rx="5" fill="var(--edc-art-check-bg)"/><path d="m35 83 4 4 7-9" fill="none" stroke="var(--edc-art-check)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<rect x="57" y="77" width="78" height="7" rx="3.5" fill="var(--edc-art-paper-line)"/><rect x="57" y="90" width="48" height="5" rx="2.5" fill="var(--edc-art-paper-line)" opacity=".65"/>' +
+        '<rect x="31" y="116" width="16" height="16" rx="5" fill="var(--edc-art-check-bg)"/><path d="m35 124 4 4 7-9" fill="none" stroke="var(--edc-art-check)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<rect x="57" y="118" width="68" height="7" rx="3.5" fill="var(--edc-art-paper-line)"/><rect x="57" y="131" width="58" height="5" rx="2.5" fill="var(--edc-art-paper-line)" opacity=".65"/></g>' +
+        '<g transform="translate(267 123)"><circle cx="47" cy="47" r="47" fill="var(--edc-art-glow)" opacity=".34" filter="url(#' + artId + '-shadow)"/>' +
+        '<circle cx="47" cy="47" r="43" fill="url(#' + artId + '-clock)" stroke="var(--edc-art-clock-border)" stroke-width="3"/>' +
+        '<circle cx="47" cy="47" r="33" fill="none" stroke="var(--edc-art-clock-inner)" stroke-width="1.2" opacity=".55"/><path d="M47 25v23l17 9" fill="none" stroke="var(--edc-art-clock-hand)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
+
+      return '<article class="exam-draft-item draft-card is-collapsed" data-draft-id="' + id + '">' +
+        '<div class="card-aura aura-one" aria-hidden="true"></div><div class="card-aura aura-two" aria-hidden="true"></div>' +
+        '<button class="minimize-toggle" type="button" data-action="exam-draft-toggle" data-draft-id="' + id + '" aria-expanded="false" aria-label="ขยายข้อสอบฉบับร่าง" title="ขยาย">' +
+        '<svg class="minimize-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg><svg class="expand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' +
+        '<div class="collapsed-summary" aria-hidden="true"><div class="collapsed-draft-icon">' + docIcon + '</div>' +
+        '<div class="collapsed-copy"><span class="collapsed-eyebrow">EXAM DRAFT CENTER</span><strong>' + titleSafe + ' <span>·</span> ' + subjectSafe + '</strong></div>' +
+        '<span class="collapsed-status"><span></span> บันทึกฉบับร่าง</span></div>' +
+        '<div class="draft-card-content" hidden aria-hidden="true" inert>' +
+        '<div class="hero-row"><div class="hero-copy"><div class="hero-heading-row"><div class="draft-icon">' + docIcon +
+        '</div><div class="heading-divider" aria-hidden="true"></div><div class="heading-copy"><div class="eyebrow">EXAM DRAFT CENTER</div>' +
+        '<h1>' + titleSafe + '</h1><p class="exam-subtitle">' + subjectSafe + ' <span class="subtitle-separator">·</span> บันทึกไว้แล้ว กลับมาทำต่อได้ทุกเมื่อ</p>' +
+        '<div class="exam-tags"><span class="tag">' + modeIcon + escapeHTML(modeLabel) + '</span>' +
+        '<span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM8 9h8M8 13h5"/></svg>' + total + ' Questions</span></div></div></div></div>' +
+        '<div class="hero-illustration" aria-hidden="true">' + illustration + '</div></div>' +
+        '<div class="meta-panel" aria-label="รายละเอียดฉบับร่าง">' +
+        '<div class="meta-item"><div class="meta-icon">' + savedIcon + '</div><div class="meta-copy"><span class="meta-label">บันทึกล่าสุด</span><strong>' + escapeHTML(savedLabel) + '</strong></div></div>' +
+        '<div class="meta-item"><div class="meta-icon">' + progressIcon + '</div><div class="meta-copy"><span class="meta-label">ความคืบหน้า</span><strong>' + answered + ' <small>/ ' + total + ' ข้อ</small></strong>' +
+        '<div class="mini-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '"><span style="width:' + progress + '%"></span></div></div></div>' +
+        '<div class="meta-item"><div class="meta-icon">' + timeIcon + '</div><div class="meta-copy"><span class="meta-label">' + (draft.mode === 'timed' ? 'เวลาสอบที่เหลือ' : 'ตำแหน่งล่าสุด') + '</span><strong class="time-value">' + escapeHTML(timeLabel) + '</strong></div></div></div>' +
+        '<div class="edc-detail-toolbar"><button type="button" class="edc-detail-toggle" data-action="exam-draft-details-toggle" data-draft-id="' + id + '" aria-expanded="' + detailsOpen + '">' +
+        (detailsOpen ? 'ซ่อนรายละเอียดเพิ่มเติม' : 'รายละเอียดเพิ่มเติม') + '</button></div>' + detailMarkup +
+        '<div class="action-row"><button class="btn edc-btn-primary" type="button" data-action="exam-session-resume" data-draft-id="' + id + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11l3 3v12H5z"/><path d="M8 4.5v6h8v-6M8.5 19.5v-6h7v6"/></svg><span>ทำข้อสอบต่อ</span>' +
+        '<svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button>' +
+        '<button class="btn edc-btn-secondary" type="button" data-action="exam-draft-discard" data-draft-id="' + id + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg><span>ลบร่าง</span></button></div>' +
+        '<footer class="draft-notice"><span class="notice-rule"></span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5M12 7.3h.01"/></svg>' +
+        '<p>ฉบับร่างยังไม่ถูกนับเป็นผลสอบจนกว่าจะส่งข้อสอบ</p><span class="notice-rule"></span></footer></div></article>';
+    }).join('');
+
+    const dots = drafts.length > 1
+      ? '<div class="edc-feed-dots" aria-hidden="true">' + drafts.map((record) =>
+        '<span class="edc-feed-dot' + (String(record.id) === String(examDraftActiveId) ? ' is-active' : '') + '"></span>'
+      ).join('') + '</div>' : '';
+    return '<section class="exam-draft-center" aria-label="Exam Draft Center">' +
+      '<div class="edc-feed-heading"><div><span class="edc-feed-kicker">YOUR SAVED EXAMS</span><strong>ข้อสอบที่ทำค้างไว้</strong>' +
+      '<span class="edc-feed-count">บันทึกไว้ ' + drafts.length + ' ชุด</span></div><span class="exam-draft-local-pill">บันทึกในเครื่อง · Cloud Sync</span></div>' +
+      '<div class="exam-draft-feed-stage" role="region" tabindex="0" aria-label="รายการข้อสอบฉบับร่าง เลื่อนเมาส์ขึ้นหรือลงเพื่อเปลี่ยนชุด">' +
+      '<div class="exam-draft-feed-track">' + draftItems + '</div></div>' +
+      '<div class="edc-feed-footer"><span class="edc-feed-counter" aria-live="polite">DRAFT 1 / ' + drafts.length + '</span>' +
+      '<span class="edc-feed-hint">' + (drafts.length > 1 ? 'เลื่อน Mouse Wheel เพื่อดูฉบับร่างชุดอื่น' : 'ฉบับร่างของคุณพร้อมกลับมาทำต่อ') + '</span>' + dots + '</div></section>';
+  }
 
   function renderExamDraftCenter() {
     const drafts = getExamDraftSyncRecords();
@@ -4302,6 +4561,16 @@
     const isOpen = sidebar.classList.toggle('open');
     mobileMenuButton.setAttribute('aria-expanded', String(isOpen));
   });
+  document.addEventListener('wheel', handleExamDraftFeedWheel, { passive: false });
+  document.addEventListener('touchstart', (event) => {
+    const stage = event.target?.closest?.('.exam-draft-feed-stage');
+    if (!stage || !event.touches?.length) return;
+    stage.dataset.touchStartY = String(event.touches[0].clientY);
+  }, { passive: true });
+  document.addEventListener('touchend', (event) => {
+    const stage = event.target?.closest?.('.exam-draft-feed-stage');
+    if (stage) handleExamDraftFeedTouch(stage, event);
+  }, { passive: true });
   document.addEventListener('click', (event) => {
     if (!sidebar.classList.contains('open')) return;
     if (event.target.closest('#sidebar, #mobileMenu')) return;
@@ -4456,8 +4725,10 @@
       render();
       if (attemptReviewVisible) window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (action === 'exam-draft-toggle') {
-      examDraftCenterCollapsed = !examDraftCenterCollapsed;
-      render();
+      const draftId = String(actionButton.dataset.draftId || '');
+      if (draftId === String(examDraftActiveId || '')) {
+        setExamDraftCardExpanded(draftId, examDraftCenterCollapsed);
+      }
     } else if (action === 'exam-draft-details-toggle') {
       const draftId = String(actionButton.dataset.draftId || '');
       if (examDraftDetailsOpen.has(draftId)) examDraftDetailsOpen.delete(draftId);
