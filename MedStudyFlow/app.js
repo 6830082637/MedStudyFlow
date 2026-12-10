@@ -2340,6 +2340,12 @@
       }
     });
 
+    const counter = center.querySelector('.edc-draft-counter');
+    if (counter) {
+      const activeIndex = Math.max(0, cards.indexOf(activeCard));
+      counter.textContent = 'DRAFT ' + (activeIndex + 1) + ' / ' + cards.length;
+    }
+
     // Only the active card contributes to the panel height. Inactive drafts
     // stay hidden and do not occupy any space in the page layout.
     const stageHeight = Math.max(1, Math.ceil(
@@ -2473,6 +2479,7 @@
       examDraftCenterCollapsed = true;
     }
 
+    const currentDraftIndex = Math.max(0, drafts.findIndex((record) => String(record.id) === String(examDraftActiveId || '')));
     const draftItems = drafts.map((record) => {
       const draft = record.draft;
       const total = draft.questions.length;
@@ -2490,18 +2497,6 @@
       const subjectLabel = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา' ? draftSubject : 'ไม่ระบุรายวิชา';
       const title = draft.title || 'ข้อสอบฉบับร่าง';
       const id = escapeHTML(record.id);
-      const detailsOpen = examDraftDetailsOpen.has(record.id);
-      const startedLabel = Number(draft.startedAt) ? new Date(Number(draft.startedAt)).toLocaleString('th-TH') : 'ไม่ระบุ';
-      const durationDetail = draft.mode === 'timed' ? (Number(draft.durationMinutes) || 0) + ' นาที' : 'ไม่จำกัดเวลา';
-      const deadlineDetail = draft.mode === 'timed' && Number(draft.deadlineAt)
-        ? new Date(Number(draft.deadlineAt)).toLocaleString('th-TH') : 'ไม่มี';
-      const detailMarkup = detailsOpen
-        ? '<div class="exam-draft-detail edc-detail"><span><b>รายวิชา</b>' + escapeHTML(subjectLabel) + '</span>' +
-          '<span><b>ชุดข้อสอบ</b>' + escapeHTML(draft.setId || 'ไม่ระบุ') + '</span>' +
-          '<span><b>จำนวนข้อ</b>' + total + ' ข้อ</span>' +
-          '<span><b>รูปแบบเวลา</b>' + escapeHTML(durationDetail) + '</span>' +
-          '<span><b>เริ่มทำเมื่อ</b>' + escapeHTML(startedLabel) + '</span>' +
-          '<span><b>กำหนดหมดเวลา</b>' + escapeHTML(deadlineDetail) + '</span></div>' : '';
       const artId = 'edc-' + String(record.id).replace(/[^a-zA-Z0-9_-]/g, '');
       const titleSafe = escapeHTML(title);
       const subjectSafe = escapeHTML(subjectLabel);
@@ -2553,8 +2548,6 @@
         '<div class="meta-item"><div class="meta-icon">' + progressIcon + '</div><div class="meta-copy"><span class="meta-label">ความคืบหน้า</span><strong>' + answered + ' <small>/ ' + total + ' ข้อ</small></strong>' +
         '<div class="mini-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '"><span style="width:' + progress + '%"></span></div></div></div>' +
         '<div class="meta-item"><div class="meta-icon">' + timeIcon + '</div><div class="meta-copy"><span class="meta-label">' + (draft.mode === 'timed' ? 'เวลาสอบที่เหลือ' : 'ตำแหน่งล่าสุด') + '</span><strong class="time-value">' + escapeHTML(timeLabel) + '</strong></div></div></div>' +
-        '<div class="edc-detail-toolbar"><button type="button" class="edc-detail-toggle" data-action="exam-draft-details-toggle" data-draft-id="' + id + '" aria-expanded="' + detailsOpen + '">' +
-        (detailsOpen ? 'ซ่อนรายละเอียดเพิ่มเติม' : 'รายละเอียดเพิ่มเติม') + '</button></div>' + detailMarkup +
         '<div class="action-row"><button class="btn edc-btn-primary" type="button" data-action="exam-session-resume" data-draft-id="' + id + '">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11l3 3v12H5z"/><path d="M8 4.5v6h8v-6M8.5 19.5v-6h7v6"/></svg><span>ทำข้อสอบต่อ</span>' +
         '<svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button>' +
@@ -2563,7 +2556,8 @@
         '</div></article>';
     }).join('');
 
-    return '<aside class="panel exam-draft-center exam-draft-floating" aria-label="Exam Draft Center">' +
+    return '<aside class="exam-draft-center exam-draft-floating" aria-label="Exam Draft Center">' +
+      '<div class="edc-draft-counter" aria-live="polite" aria-atomic="true">DRAFT ' + (currentDraftIndex + 1) + ' / ' + drafts.length + '</div>' +
       '<div class="exam-draft-feed-stage" role="region" tabindex="0" aria-label="Exam Draft Center">' +
       '<div class="exam-draft-feed-track">' + draftItems + '</div></div></aside>';
   }
@@ -4715,11 +4709,6 @@
       if (draftId === String(examDraftActiveId || '')) {
         setExamDraftCardExpanded(draftId, examDraftCenterCollapsed);
       }
-    } else if (action === 'exam-draft-details-toggle') {
-      const draftId = String(actionButton.dataset.draftId || '');
-      if (examDraftDetailsOpen.has(draftId)) examDraftDetailsOpen.delete(draftId);
-      else examDraftDetailsOpen.add(draftId);
-      render();
     } else if (action === 'exam-session-resume') {
       resumeSavedExam(actionButton.dataset.draftId || '');
     } else if (action === 'question-bookmark-toggle') {
