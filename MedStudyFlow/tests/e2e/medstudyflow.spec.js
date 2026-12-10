@@ -2623,6 +2623,8 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await page.locator('[data-action="exam-session-menu-toggle"]').click();
   await page.locator('[data-action="exam-theme-toggle"]').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('.exam-page-heading h1').click();
+  await expect(page.locator('#examSessionMenu')).toHaveCount(0);
   await page.locator('[data-action="exam-question-picker-open"]').click();
   await expect(page.locator('.exam-question-picker-modal .exam-navigation-legend')).toBeVisible();
   const darkAppearance = await readExamAppearance();
