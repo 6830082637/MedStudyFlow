@@ -1389,6 +1389,9 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   expect(expandedHeight).toBeGreaterThan(compactHeight + 100);
   await expect(activeDraft.locator('[data-action="exam-session-resume"]')).toBeVisible();
   await expect(activeDraft.locator('[data-action="exam-draft-discard"]')).toBeVisible();
+  await expect(activeDraft.locator('.draft-card-main')).toHaveCSS('overflow-y', 'auto');
+  await expect(activeDraft.locator('.draft-card-content')).toHaveCSS('display', 'flex');
+  await expect(activeDraft.locator('.action-row')).toHaveCSS('flex-shrink', '0');
   await feedStage.hover();
   await page.mouse.wheel(0, 520);
   const outgoingToFirst = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
@@ -1412,6 +1415,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(firstActive.locator('.draft-card-content')).toBeHidden();
   await expect.poll(visibleDraftCount).toBe(1);
   await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]').first()).toHaveCSS('visibility', 'hidden');
+  await expect(restoredCenter.locator('.exam-draft-item.is-previous')).toHaveCount(0);
   // Let the incoming slide finish and release the navigation lock before reversing.
   await page.waitForTimeout(450);
 
