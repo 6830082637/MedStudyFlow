@@ -2923,6 +2923,51 @@
   }
 
 
+
+  // A timed draft can expire while its browser is closed. Reconcile those
+  // deadlines when local or Cloud data is loaded, and use the draft UUID as an
+  // idempotency key so the same attempt is never recorded twice.
+  function autoSubmitExpiredExamDrafts() {
+    const now = Date.now();
+    const expired = readExamDraftRecords().filter((record) =>
+      record.draft?.mode === 'timed' &&
+      Number(record.draft.deadlineAt) > 0 &&
+      Number(record.draft.deadlineAt) <= now
+    );
+    if (!expired.length) return 0;
+
+    const originalSession = activeExamSession;
+    let submittedCount = 0;
+
+    expired.forEach((record) => {
+      const existingAttempt = state.attempts.find((attempt) => String(attempt.id) === String(record.id));
+      if (existingAttempt) {
+        clearExamDraft(record.id);
+        return;
+      }
+
+      const isActiveDraft = originalSession && !originalSession.reviewOnly &&
+        String(originalSession.draftId || '') === String(record.id);
+      const session = isActiveDraft ? originalSession : readSavedExamDraft(record.id);
+      if (!session || session.mode !== 'timed' || Number(session.deadlineAt) > now) return;
+
+      const previousSession = activeExamSession;
+      activeExamSession = session;
+      session.finishReason = 'time-up';
+      saveExamSessionResult();
+
+      submittedCount += 1;
+      if (!isActiveDraft) activeExamSession = previousSession;
+    });
+
+    activeExamSession = originalSession;
+    if (submittedCount > 0) {
+      if (currentPage === 'quizgen') render();
+      toast('ระบบส่งข้อสอบจับเวลาที่หมดอายุแล้ว ' + submittedCount + ' ชุด และบันทึกผลสอบให้อัตโนมัติ');
+    }
+    return submittedCount;
+  }
+
   function toggleExamFullscreen() {
     if (document.fullscreenElement) {
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
@@ -5246,12 +5291,14 @@
         quizGenExamLaunchId = '';
       }
       render();
+      autoSubmitExpiredExamDrafts();
       if (activeExamSession?.mode === 'timed' && !activeExamSession.finished && !activeExamSession.timerId && currentPage === 'quizgen') startExamTimer();
     }
   };
 
   $('#todayLabel').textContent = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
   render();
+  autoSubmitExpiredExamDrafts();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', async () => {
       try {

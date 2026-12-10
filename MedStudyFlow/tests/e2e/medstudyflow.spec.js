@@ -1397,7 +1397,7 @@ test('Cloud Sync stores and restores multiple independent exam drafts across dev
   }
 });
 
-test('expired timed exam draft is auto-submitted once when resumed after its deadline', async ({ page }) => {
+test('expired timed exam drafts are submitted once when the app reopens', async ({ page }) => {
   await preparePage(page);
   const question = {
     id: '30000000-0000-4000-8000-000000000031',
@@ -1425,15 +1425,29 @@ test('expired timed exam draft is auto-submitted once when resumed after its dea
       id, createdAt: examDraft.startedAt, updatedAt: examDraft.savedAt, version: 1, draft: examDraft
     }]));
   }, { item: question, examDraft: draft, id: draftId });
+
   await page.goto('/');
-  await openQuizGen(page);
-  const center = page.locator('.exam-draft-center');
-  await expect(center).toContainText('หมดเวลาแล้ว');
-  await center.locator('[data-action="exam-session-resume"]').click();
-  await expect(page.locator('.study-result-panel')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.length || 0)).toBe(1);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]').length)).toBe(0);
-  await expect(page.locator('.study-result-panel')).toBeVisible();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.length || 0
+  )).toBe(1);
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]').length
+  )).toBe(0);
+  const savedAttempt = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.[0] || null
+  );
+  expect(savedAttempt.id).toBe(draftId);
+  expect(savedAttempt.details[0].sessionMeta.finishReason).toBe('time-up');
+  expect(savedAttempt.percent).toBe(100);
+
+  // A second reload must not duplicate the completed attempt.
+  await page.reload();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.length || 0
+  )).toBe(1);
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]').length
+  )).toBe(0);
 });
 
 
@@ -1466,8 +1480,7 @@ test('Cloud draft compare-and-swap refuses to overwrite a write arriving after t
   const cloudDraft = await page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts[0]?.draft);
   expect(cloudDraft.answers[0]).toBe(0);
 
-  await page.locator('#cloudAccountButton').click();
-  await expect(page.locator('#cloudMessage')).toContainText('ตรวจพบการแก้ไขร่างข้อสอบจากอุปกรณ์อื่นระหว่างบันทึก');
+  await expect(page.locator('#cloudStatusLine')).toContainText('ตรวจพบการแก้ไขร่างข้อสอบจากอุปกรณ์อื่นระหว่างบันทึก');
 });
 
 test('first login requires an explicit choice when local and Cloud exam drafts differ', async ({ page }) => {
