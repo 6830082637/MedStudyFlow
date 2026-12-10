@@ -819,7 +819,9 @@
         // Reapply edits/deletions made during the network request, then repeat the sync pass.
         const reconciled = reconcileConcurrentChanges(latestCloud, syncStartState, liveLocal);
         baseline = latestCloud;
-        bridge.replaceState(reconciled.state, { preserveStudySession: true });
+        if (stable(reconciled.state) !== stable(bridge.getState())) {
+          bridge.replaceState(reconciled.state, { preserveStudySession: true });
+        }
         if (reconciled.hasConcurrentChanges) queued = true;
       } while (queued);
 
