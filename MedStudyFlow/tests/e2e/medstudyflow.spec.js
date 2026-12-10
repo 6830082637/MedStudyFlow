@@ -1367,6 +1367,9 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(restoredCenter.locator('.exam-draft-detail')).toHaveCount(0);
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 2 / 2');
   await expect(feedStage).toHaveCSS('overflow', 'visible');
+  await expect(restoredCenter).not.toHaveClass(/panel/);
+  await expect(feedStage).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(restoredCenter.locator('.exam-draft-feed-track')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(restoredCenter).toHaveCSS('position', 'fixed');
   await expect(restoredCenter).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(restoredCenter).toHaveCSS('border-top-width', '0px');
@@ -1382,6 +1385,10 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   // Expanding first also verifies that the full design is collapsed, not clipped.
   await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
   await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
+  const expandedHeight = await activeDraft.evaluate((node) => Math.round(node.getBoundingClientRect().height));
+  expect(expandedHeight).toBeGreaterThan(compactHeight + 100);
+  await expect(activeDraft.locator('[data-action="exam-session-resume"]')).toBeVisible();
+  await expect(activeDraft.locator('[data-action="exam-draft-discard"]')).toBeVisible();
   await feedStage.hover();
   await page.mouse.wheel(0, 520);
   const outgoingToFirst = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
@@ -1390,6 +1397,11 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   const incomingFirst = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
   await expect(incomingFirst).toHaveAttribute('aria-hidden', 'true');
   await expect.poll(visibleDraftCount).toBeLessThanOrEqual(1);
+  // The entire card travels beyond the stage edge; it is not clipped by a white viewport.
+  await page.waitForTimeout(330);
+  const outgoingOffset = await outgoingToFirst.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42);
+  expect(Math.abs(outgoingOffset)).toBeGreaterThan(compactHeight * 0.8);
+  await expect(incomingFirst).toHaveAttribute('aria-hidden', 'true');
 
   const firstActive = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(firstActive).toContainText('E2E Multi Draft One');
@@ -1407,6 +1419,9 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   const outgoingToSecond = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(outgoingToSecond).toContainText('E2E Multi Draft One');
   await expect(outgoingToSecond).toHaveClass(/is-leaving-down/);
+  await page.waitForTimeout(330);
+  const reverseOffset = await outgoingToSecond.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42);
+  expect(Math.abs(reverseOffset)).toBeGreaterThan(compactHeight * 0.8);
   const incomingSecond = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
   await expect(incomingSecond).toHaveAttribute('aria-hidden', 'true');
   const second = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
