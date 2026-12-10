@@ -5587,9 +5587,15 @@ html.dark #sidebar .profile-mini .avatar::after { opacity: 1; }
   --edc-art-glow: #9F6DD5;
   --edc-art-line: #9D91DA;
   --edc-art-star: #A27DD4;
+  position: relative;
   width: 100%;
   min-width: 0;
   margin: 0 0 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--edc-text);
 }
 html.dark .exam-draft-center,
@@ -5689,6 +5695,7 @@ html.dark .exam-draft-center,
 }
 .exam-draft-item {
   position: relative;
+  display: block;
   isolation: isolate;
   flex: 0 0 auto;
   width: 100%;
