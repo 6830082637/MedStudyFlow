@@ -73,7 +73,6 @@
   let examDraftFeedUnlockTimer = null;
   let examDraftFeedTouchStartY = null;
   let examDraftFeedTouchActive = false;
-  let examDraftDetailsOpen = new Set();
   let examAnnotationResizeObservers = [];
   let pendingCloudRender = false;
   let pendingCloudRenderTimer = null;
@@ -608,7 +607,6 @@
   function clearAllExamDrafts() {
     try {
       writeExamDraftRecords([]);
-      examDraftDetailsOpen.clear();
       notifyExamDraftCloudChange();
     } catch (error) {
       console.warn('Could not clear all saved exam drafts:', error);
@@ -4740,7 +4738,6 @@
           activeExamSession = null;
         }
         clearExamDraft(draftId);
-        examDraftDetailsOpen.delete(draftId);
         toast('ลบร่างข้อสอบแล้ว');
         render();
       }
