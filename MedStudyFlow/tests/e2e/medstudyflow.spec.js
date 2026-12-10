@@ -1361,6 +1361,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(firstActive).toContainText('E2E Multi Draft One');
   await expect(firstActive).toHaveClass(/is-collapsed/);
   await expect(firstActive.locator('.draft-card-content')).toBeHidden();
+  await page.waitForTimeout(600);
 
   // Navigate back up, open the details and resume the selected draft.
   await feedStage.hover();
