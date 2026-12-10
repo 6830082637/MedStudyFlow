@@ -5404,9 +5404,10 @@
     replaceState(nextState, options = {}) {
       const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
       const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
-      const preserveQuizGenUi = Boolean(options.preserveStudySession && currentPage === 'quizgen');
-      const preserveQuizGenCreateFlow = preserveQuizGenUi &&
+      const preserveQuizGenCreateFlow = currentPage === 'quizgen' &&
         (quizGenCreateMenuOpen || Boolean(quizGenCreateType));
+      const preserveQuizGenUi = Boolean(options.preserveStudySession && currentPage === 'quizgen') ||
+        preserveQuizGenCreateFlow;
       if (preserveQuizGenCreateFlow && quizGenCreateType === 'flashcards') {
         const form = $('#studySetImportForm');
         if (form) {
