@@ -3865,11 +3865,11 @@ html.dark .sidebar::after {
 html:not(.dark) .sidebar > .sidebar-decoration,
 html.dark .sidebar > .sidebar-decoration {
   position: absolute;
-  inset: 0;
+  inset: 0 -1px 0 0;
   z-index: 0;
   display: block;
   overflow: hidden;
-  width: 100%;
+  width: auto;
   height: 100%;
   margin: 0;
   padding: 0;
@@ -5448,4 +5448,32 @@ html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .s
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
+}
+
+
+/* Let the breadcrumb shrink before the right-side theme/avatar controls on narrow screens. */
+@media (max-width: 430px) {
+  html:not(.dark) .topbar .breadcrumb,
+  html.dark .topbar .breadcrumb {
+    flex: 1 1 0%;
+    min-width: 0;
+    gap: 6px;
+  }
+  html:not(.dark) .topbar .breadcrumb > span,
+  html.dark .topbar .breadcrumb > span,
+  html:not(.dark) .topbar .breadcrumb > b,
+  html.dark .topbar .breadcrumb > b { flex: 0 0 auto; }
+  html:not(.dark) .topbar .breadcrumb > strong,
+  html.dark .topbar .breadcrumb > strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html:not(.dark) .topbar .topbar-right,
+  html.dark .topbar .topbar-right {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
 }

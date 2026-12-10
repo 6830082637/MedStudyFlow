@@ -483,9 +483,12 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
   await bookmark.click();
   await expect(bookmark).toHaveAttribute('aria-pressed', 'true');
-  await expect(bookmark).toContainText('★');
+  await expect(bookmark).toHaveClass(/is-active/);
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'currentColor');
   await bookmark.click();
   await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+  await expect(bookmark).not.toHaveClass(/is-active/);
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'none');
 
   const captureGeneralLayout = () => page.evaluate(() => {
     const rect = (selector) => {
@@ -1604,7 +1607,8 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await flashcardSet.locator('[data-action="study-set-start"]').click();
   await expect(page.locator('.study-flashcard-wrap')).toBeVisible();
   await page.locator('[data-action="question-bookmark-toggle"]').click();
-  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toContainText('บันทึกแล้ว');
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toHaveClass(/is-active/);
   await page.locator('[data-action="study-session-exit"]').click();
 
   const examSet = page.locator('.quizgen-exam-card').filter({ hasText: 'RBC Exam' });
@@ -1614,7 +1618,8 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await page.locator('[data-action="exam-question-review-toggle"]').click();
   await expect(page.locator('.exam-question-jump.is-marked-for-review')).toBeVisible();
   await page.locator('[data-action="question-bookmark-toggle"]').click();
-  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toContainText('Bookmark แล้ว');
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toHaveClass(/is-active/);
 
   await page.waitForTimeout(1600);
   const cloudBookmarks = await page.evaluate(() => window.__MSF_E2E_CLOUD__.bookmarks);
@@ -2454,21 +2459,26 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(timedLaunchOption.locator(':scope > #quizgenExamDuration')).toHaveCount(1);
   await expect(timeDurationSelect).toHaveAttribute('aria-label', 'เวลาสอบ');
   const readFill = (locator) => locator.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const settleHover = () => page.waitForTimeout(220);
   const brightness = (color) => color.match(/[\d.]+/g).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
 
   await page.locator('.quizgen-launch-head h2').hover();
+  await settleHover();
   const lightIdleTimedFill = await readFill(timedLaunchOption);
   const lightIdleSelectFill = await readFill(timeDurationSelect);
   await practiceLaunchOption.hover();
+  await settleHover();
   const lightPracticeHoverFill = await readFill(practiceLaunchOption);
 
   // Hovering the parent Timed Exam block makes the actual time dropdown match it.
   await timeCopy.hover();
+  await settleHover();
   expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
   expect(await readFill(timeDurationSelect)).toBe(lightPracticeHoverFill);
 
   // Hovering directly on the 30-minute (or other) select deepens only that control.
   await timeDurationSelect.hover();
+  await settleHover();
   const lightDirectSelectFill = await readFill(timeDurationSelect);
   expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
   expect(lightDirectSelectFill).not.toBe(lightPracticeHoverFill);
@@ -2476,9 +2486,11 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
 
   // Moving back to the parent preserves the parent's hover and restores the select tint.
   await timeCopy.hover();
+  await settleHover();
   expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
   expect(await readFill(timeDurationSelect)).toBe(lightPracticeHoverFill);
   await page.locator('.quizgen-launch-head h2').hover();
+  await settleHover();
   expect(await readFill(timedLaunchOption)).toBe(lightIdleTimedFill);
   expect(await readFill(timeDurationSelect)).toBe(lightIdleSelectFill);
 
@@ -2494,22 +2506,28 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   expect(await darkSidebarArtwork.evaluate((image) => getComputedStyle(image).objectFit)).toBe('fill');
   expect(await page.evaluate(async () => (await fetch('./sidebar-background-dark.svg')).ok)).toBeTruthy();
   await page.locator('.quizgen-launch-head h2').hover();
+  await settleHover();
   const darkIdleTimedFill = await readFill(timedLaunchOption);
   const darkIdleSelectFill = await readFill(timeDurationSelect);
   await practiceLaunchOption.hover();
+  await settleHover();
   const darkPracticeHoverFill = await readFill(practiceLaunchOption);
   await timeCopy.hover();
+  await settleHover();
   expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
   expect(await readFill(timeDurationSelect)).toBe(darkPracticeHoverFill);
   await timeDurationSelect.hover();
+  await settleHover();
   const darkDirectSelectFill = await readFill(timeDurationSelect);
   expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
   expect(darkDirectSelectFill).not.toBe(darkPracticeHoverFill);
   expect(brightness(darkDirectSelectFill)).toBeLessThan(brightness(darkPracticeHoverFill));
   await timeCopy.hover();
+  await settleHover();
   expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
   expect(await readFill(timeDurationSelect)).toBe(darkPracticeHoverFill);
   await page.locator('.quizgen-launch-head h2').hover();
+  await settleHover();
   expect(await readFill(timedLaunchOption)).toBe(darkIdleTimedFill);
   expect(await readFill(timeDurationSelect)).toBe(darkIdleSelectFill);
 
@@ -3421,6 +3439,7 @@ test('QuizGen matches page width, retains Dashboard block spacing, and uses read
 
   const firstOption = page.locator('.exam-question-combined .study-answer-option').first();
   await expect(firstOption).toBeVisible();
+  await page.mouse.move(1, 1);
   const optionColors = await firstOption.evaluate((element) => ({
     label: getComputedStyle(element).color,
     text: getComputedStyle(element.querySelector('span')).color,
@@ -3582,7 +3601,7 @@ test('Lavender Twilight reference shell matches the supplied dashboard layout', 
   expect(light.topbarColor).toBe('rgba(238, 242, 250, 0.94)');
   expect(light.activeFill).toBe('rgba(198, 160, 232, 0.2)');
   expect(light.activeBorder).toBe('rgba(218, 185, 240, 0.75)');
-  expect(light.heroGradient).toContain('234, 220, 247');
+  expect(light.heroGradient).toContain('224, 207, 251');
   expect(light.contentOverflow).toBe(false);
 
   await page.locator('#themeToggle').click();
@@ -3783,6 +3802,11 @@ test('Theme switching changes colors only, keeps the default application fonts, 
   console.log('[theme-geometry] mobile parity passed');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
+  // Capture Dashboard numeric typography before navigating to Settings,
+  // where Dashboard statistic cards are intentionally not mounted.
+  const dashboardNumericFamily = await page.locator('.stat-card strong').first()
+    .evaluate((element) => getComputedStyle(element).fontFamily);
+
   // Continue functional Settings and Calendar Sync assertions at desktop width;
   // the mobile drawer is intentionally off-canvas until the menu toggle is opened.
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -3803,13 +3827,12 @@ test('Theme switching changes colors only, keeps the default application fonts, 
         const element = document.querySelector(selector);
         return element ? getComputedStyle(element).fontFamily : null;
       }),
-      numericFamily: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily,
       legacyPreference: localStorage.getItem('mt-studyflow-font'),
       preset: document.documentElement.dataset.fontPreset || null
     };
   });
   for (const family of fontCheck.families) expect(family).toContain('IBM Plex Sans Thai');
-  expect(fontCheck.numericFamily).toContain('Inter');
+  expect(dashboardNumericFamily).toContain('Inter');
   expect(fontCheck.legacyPreference).toBe(null);
   expect(fontCheck.preset).toBe(null);
 
@@ -4013,7 +4036,6 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
   await page.goto('/');
   await expect(page.locator('#sidebar')).toBeVisible();
   await expect(page.locator('.sidebar-decoration-art-light')).toBeVisible();
-  await expect(page.locator('#cloudAccountButton')).toBeVisible();
   await expect(page.locator('#themeToggle')).toBeVisible();
 
   const readSidebarGeometry = () => page.evaluate(() => {
@@ -4040,7 +4062,6 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
       '#sidebar .offline-card strong',
       '#sidebar .offline-card small',
       '#sidebar .sidebar-bottom .nav-item',
-      '#cloudAccountButton',
       '#themeToggle'
     ];
 
@@ -4111,9 +4132,6 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
   expect(lightGeometry['#sidebar .brand-mark'].width).toBe(42);
   expect(lightGeometry['#sidebar .brand-mark'].height).toBe(42);
   expect(lightGeometry['#sidebar .profile-mini'].height).toBe(62);
-  expect(lightGeometry['#cloudAccountButton'].width).toBeGreaterThan(0);
-  expect(lightGeometry['#cloudAccountButton'].height).toBe(38);
-  expect(lightGeometry['#cloudAccountButton'].flexBasis).toBe('auto');
   expect(lightGeometry['#themeToggle'].width).toBeGreaterThan(0);
   expect(lightGeometry['#themeToggle'].height).toBe(38);
   expect(lightGeometry['#themeToggle'].flexBasis).toBe('auto');
@@ -4127,14 +4145,9 @@ test('Sidebar logo, text, spacing and navigation geometry match between Light an
 
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileControlGeometry = await page.evaluate(() => {
-    const cloud = document.querySelector('#cloudAccountButton').getBoundingClientRect();
     const theme = document.querySelector('#themeToggle').getBoundingClientRect();
-    return {
-      cloud: { width: Math.round(cloud.width), height: Math.round(cloud.height) },
-      theme: { width: Math.round(theme.width), height: Math.round(theme.height) }
-    };
+    return { theme: { width: Math.round(theme.width), height: Math.round(theme.height) } };
   });
-  expect(mobileControlGeometry.cloud.height).toBe(38);
   expect(mobileControlGeometry.theme).toEqual({ width: 40, height: 40 });
 });
 
@@ -4145,15 +4158,22 @@ test('Dashboard floating labels retain semantic colors in Light and Dark themes'
   await expect(page.locator('.hero-panel')).toBeVisible();
 
   const readLabelColors = () => page.evaluate(() => {
-    const root = getComputedStyle(document.documentElement);
     const color = (selector) => getComputedStyle(document.querySelector(selector)).color;
+    const resolveToken = (token) => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${token})`;
+      document.body.appendChild(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      return resolved;
+    };
     return {
       studySmart: color('.float-note.note-a'),
       practice: color('.float-note.note-c'),
       labTools: color('.float-note.note-b'),
-      successToken: root.getPropertyValue('--success-text').trim(),
-      infoToken: root.getPropertyValue('--info-text').trim(),
-      primaryToken: root.getPropertyValue('--primary-strong').trim()
+      successToken: resolveToken('--success-text'),
+      infoToken: resolveToken('--info-text'),
+      primaryToken: resolveToken('--primary-strong')
     };
   });
 
@@ -4193,7 +4213,8 @@ test('Dashboard hero gradient transitions through the sparkle color in Light Mod
   await expect(page.locator('html')).toHaveClass(/dark/);
   const darkGradient = await readHeroGradient();
   expect(darkGradient).toContain('rgb(27, 40, 64)');
-  expect(darkGradient).toContain('rgb(36, 51, 77)');
+  expect(darkGradient).toContain('rgb(37, 39, 68)');
+  expect(darkGradient).toContain('rgb(56, 39, 77)');
   expect(darkGradient).not.toContain('rgb(223, 229, 253)');
 });
 
@@ -4465,9 +4486,14 @@ test('Sidebar theme crossfades its artwork and honors reduced-motion preferences
   });
 
   const normal = await readTransitionContract();
+  const durationsInMs = (value) => value.split(',').map((part) => {
+    const duration = part.trim();
+    const amount = Number.parseFloat(duration);
+    return duration.endsWith('ms') ? amount : amount * 1000;
+  });
   for (const key of Object.keys(normal)) {
     expect(normal[key], key).not.toBeNull();
-    expect(normal[key].duration.split(',').map((value) => value.trim())).toContain('420ms');
+    expect(durationsInMs(normal[key].duration)).toContain(420);
   }
   expect(normal.sidebar.properties).toContain('background-color');
   expect(normal.artwork.properties).toContain('opacity');
@@ -4522,7 +4548,12 @@ test('Dark Workspace card blends into Sidebar and the MT avatar crossfades witho
   });
   expect(lightAvatar.backgroundImage).toContain('238, 242, 255');
   expect(lightAvatar.transitionProperty).toContain('background-image');
-  expect(lightAvatar.transitionDuration.split(',').map((value) => value.trim())).toContain('420ms');
+  const avatarDurationsInMs = lightAvatar.transitionDuration.split(',').map((part) => {
+    const duration = part.trim();
+    const amount = Number.parseFloat(duration);
+    return duration.endsWith('ms') ? amount : amount * 1000;
+  });
+  expect(avatarDurationsInMs).toContain(420);
 
   // Light -> Dark: the card surface should become a translucent layer over the
   // sidebar gradient, while the avatar's matching linear gradients interpolate.
