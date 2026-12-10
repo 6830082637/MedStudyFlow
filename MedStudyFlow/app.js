@@ -2342,8 +2342,8 @@
 
     // Only the active card contributes to the panel height. Inactive drafts
     // stay hidden and do not occupy any space in the page layout.
-    const stageHeight = Math.max(70, Math.ceil(
-      activeCard.getBoundingClientRect().height || activeCard.scrollHeight || 70
+    const stageHeight = Math.max(1, Math.ceil(
+      activeCard.getBoundingClientRect().height || activeCard.scrollHeight || (examDraftCenterCollapsed ? 56 : 70)
     ));
     stage.style.height = stageHeight + 'px';
     track.style.height = stageHeight + 'px';
@@ -2379,46 +2379,74 @@
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const leaveDirection = direction > 0 ? 'is-leaving-up' : 'is-leaving-down';
     const enterDirection = direction > 0 ? 'is-entering-from-bottom' : 'is-entering-from-top';
+    const transitionMs = 380;
 
-    const finishMove = () => {
-      currentCard?.classList.remove('is-leaving', 'is-leaving-up', 'is-leaving-down');
-      nextCard.classList.remove('is-entering', 'is-entering-now', 'is-entering-from-bottom', 'is-entering-from-top');
-      syncExamDraftFeedLayout();
+    const unlockFeed = () => {
       examDraftFeedUnlockTimer = window.setTimeout(() => {
         examDraftFeedWheelLocked = false;
         examDraftFeedUnlockTimer = null;
-      }, 30);
+      }, 40);
     };
 
-    const beginMove = () => {
-      currentCard?.classList.add('is-leaving', leaveDirection);
+    const finishEnter = () => {
+      nextCard.classList.remove('is-entering', 'is-entering-now', 'is-entering-from-bottom', 'is-entering-from-top');
+      syncExamDraftFeedLayout();
+      unlockFeed();
+    };
+
+    const beginEnter = () => {
+      // Keep the incoming card hidden until the outgoing card has fully left.
+      // Apply its start-state before making it the active card.
       nextCard.classList.add('is-entering', enterDirection);
       examDraftActiveId = nextCard.dataset.draftId || '';
       examDraftCenterCollapsed = true;
       syncExamDraftFeedLayout();
 
       if (reducedMotion) {
-        finishMove();
+        finishEnter();
         return;
       }
 
-      // Commit the incoming card's starting frame before fading/sliding it in.
       void nextCard.offsetWidth;
-      window.requestAnimationFrame(() => nextCard.classList.add('is-entering-now'));
-      examDraftFeedUnlockTimer = window.setTimeout(finishMove, 420);
+      window.requestAnimationFrame(() => {
+        nextCard.classList.add('is-entering-now');
+        examDraftFeedUnlockTimer = window.setTimeout(finishEnter, transitionMs);
+      });
+    };
+
+    const finishLeave = () => {
+      currentCard?.classList.remove('is-leaving', 'is-leaving-up', 'is-leaving-down');
+      beginEnter();
+    };
+
+    const beginLeave = () => {
+      if (!currentCard) {
+        beginEnter();
+        return;
+      }
+
+      // The active ID deliberately remains unchanged while this card exits.
+      // Inactive drafts remain visibility:hidden and cannot overlap it.
+      currentCard.classList.add('is-leaving', leaveDirection);
+      if (reducedMotion) {
+        finishLeave();
+        return;
+      }
+      examDraftFeedUnlockTimer = window.setTimeout(finishLeave, transitionMs);
     };
 
     if (!examDraftCenterCollapsed) {
+      // Collapse the full design first; only the collapsed card participates
+      // in the directional transition and no expanded content is clipped.
       examDraftCenterCollapsed = true;
       syncExamDraftFeedLayout();
-      if (reducedMotion) beginMove();
-      else window.setTimeout(beginMove, 180);
+      if (reducedMotion) beginLeave();
+      else examDraftFeedUnlockTimer = window.setTimeout(beginLeave, 240);
     } else {
-      beginMove();
+      beginLeave();
     }
     return true;
   }
-
   function handleExamDraftFeedWheel(event) {
     const stage = event.target?.closest?.('.exam-draft-feed-stage');
     if (!stage || Math.abs(event.deltaY) < 12) return;
@@ -2532,8 +2560,7 @@
         '<svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button>' +
         '<button class="btn edc-btn-secondary" type="button" data-action="exam-draft-discard" data-draft-id="' + id + '">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg><span>ลบร่าง</span></button></div>' +
-        '<footer class="draft-notice"><span class="notice-rule"></span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5M12 7.3h.01"/></svg>' +
-        '<p>ฉบับร่างยังไม่ถูกนับเป็นผลสอบจนกว่าจะส่งข้อสอบ</p><span class="notice-rule"></span></footer></div></article>';
+        '</div></article>';
     }).join('');
 
     return '<aside class="panel exam-draft-center exam-draft-floating" aria-label="Exam Draft Center">' +
