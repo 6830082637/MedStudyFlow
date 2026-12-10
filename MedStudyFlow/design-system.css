@@ -6928,3 +6928,193 @@ html.dark .exam-draft-item,
     min-height: 43px;
   }
 }
+
+
+/* Exam Draft Center — TikTok-style adjacent-card feed and pinned actions */
+/* The outer positioning element, stage and track are transparent. The Draft
+   card itself is the only visible surface. The stage intentionally does not
+   clip the moving cards: the full card leaves/enters the slot. */
+.exam-draft-center.exam-draft-floating,
+.exam-draft-center .exam-draft-feed-stage,
+.exam-draft-center .exam-draft-feed-track {
+  overflow: visible !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+  contain: none !important;
+}
+.exam-draft-center .exam-draft-feed-stage {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+}
+.exam-draft-center .exam-draft-feed-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  transform: none !important;
+}
+.exam-draft-center .exam-draft-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  transition:
+    transform .5s cubic-bezier(.22,.72,.24,1),
+    opacity .44s ease,
+    border-radius .22s ease,
+    padding .22s ease,
+    box-shadow .22s ease;
+  will-change: transform, opacity;
+}
+.exam-draft-center .exam-draft-item.is-previous {
+  visibility: hidden;
+  opacity: 0;
+  transform: translate3d(0, -110%, 0);
+  pointer-events: none;
+}
+.exam-draft-center .exam-draft-item.is-next {
+  visibility: hidden;
+  opacity: 0;
+  transform: translate3d(0, 110%, 0);
+  pointer-events: none;
+}
+
+/* TikTok-like movement: during one wheel/swipe step, the current card and its
+   adjacent card are visible together. They travel in opposite directions. */
+.exam-draft-center .exam-draft-item.is-sliding-out,
+.exam-draft-center .exam-draft-item.is-sliding-in {
+  visibility: visible;
+  pointer-events: none;
+}
+.exam-draft-center .exam-draft-item.is-sliding-out {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+.exam-draft-center .exam-draft-item.is-sliding-out.is-sliding-out-up.is-sliding-out-now {
+  opacity: 0;
+  transform: translate3d(0, -110%, 0);
+}
+.exam-draft-center .exam-draft-item.is-sliding-out.is-sliding-out-down.is-sliding-out-now {
+  opacity: 0;
+  transform: translate3d(0, 110%, 0);
+}
+.exam-draft-center .exam-draft-item.is-sliding-in {
+  opacity: 0;
+}
+.exam-draft-center .exam-draft-item.is-sliding-in.is-sliding-in-from-bottom {
+  transform: translate3d(0, 110%, 0);
+}
+.exam-draft-center .exam-draft-item.is-sliding-in.is-sliding-in-from-top {
+  transform: translate3d(0, -110%, 0);
+}
+.exam-draft-center .exam-draft-item.is-sliding-in.is-sliding-in-now {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Keep the previous compact footprint: this revision changes the slide length,
+   not card width/height. */
+.exam-draft-center .exam-draft-item.is-collapsed {
+  width: 100%;
+  height: 56px;
+  min-height: 56px;
+  padding: 5px 12px;
+  border-radius: 13px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-summary {
+  height: 44px;
+  min-height: 44px;
+  gap: 10px;
+  padding-right: 36px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-draft-icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-draft-icon svg {
+  width: 23px;
+  height: 23px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .minimize-toggle {
+  top: 50%;
+  right: 10px;
+  width: 27px;
+  height: 27px;
+  transform: translateY(-50%);
+}
+
+/* Expanded card: scroll only the information area. The action row is outside
+   that scrolling area, so Continue/Delete stay in view at all times. */
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-content {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: min(64vh, 560px);
+  max-height: min(64vh, 560px);
+  min-height: 0;
+  overflow: hidden;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edc-primary) transparent;
+  padding-right: 3px;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row {
+  display: flex;
+  position: relative;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 0 1px;
+  background: var(--edc-card-solid);
+  z-index: 4;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row .btn {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .edc-btn-primary,
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .edc-btn-secondary {
+  min-width: 0;
+}
+@media (max-width: 650px) {
+  .exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-content {
+    height: min(58vh, 470px);
+    max-height: min(58vh, 470px);
+  }
+  .exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row {
+    gap: 7px;
+    padding-top: 10px;
+  }
+  .exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row .btn {
+    min-height: 42px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .exam-draft-center .exam-draft-item {
+    transition: none !important;
+  }
+}
