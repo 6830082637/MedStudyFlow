@@ -2460,7 +2460,7 @@
         : 'ข้อปัจจุบัน ' + (Math.max(0, Number(draft.index) || 0) + 1) + ' / ' + total;
       const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
       const subjectLabel = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา' ? draftSubject : 'ไม่ระบุรายวิชา';
-      const title = draft.title || 'ข้อสอบที่ทำค้างไว้';
+      const title = draft.title || 'ข้อสอบฉบับร่าง';
       const id = escapeHTML(record.id);
       const detailsOpen = examDraftDetailsOpen.has(record.id);
       const startedLabel = Number(draft.startedAt) ? new Date(Number(draft.startedAt)).toLocaleString('th-TH') : 'ไม่ระบุ';
