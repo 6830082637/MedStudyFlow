@@ -6630,3 +6630,120 @@ html.dark .exam-draft-item,
     transition: none !important;
   }
 }
+
+
+/* Exam Draft Center — restore legacy footprint, single card shell, and compact collapsed row */
+.exam-draft-center.exam-draft-floating {
+  position: fixed !important;
+  top: auto !important;
+  right: 22px !important;
+  bottom: 22px !important;
+  left: auto !important;
+  z-index: 80;
+  display: block;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  max-width: min(440px, calc(100vw - 32px));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-primary);
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.exam-draft-center .exam-draft-feed-stage {
+  min-height: 0;
+}
+.exam-draft-center .exam-draft-item.is-collapsed {
+  box-sizing: border-box;
+  width: 100%;
+  height: 56px;
+  min-height: 56px;
+  padding: 5px 12px;
+  overflow: hidden;
+  border-radius: 13px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-summary {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+  gap: 10px;
+  padding-right: 36px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-draft-icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-draft-icon svg {
+  width: 23px;
+  height: 23px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-copy {
+  min-width: 0;
+  gap: 2px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-eyebrow {
+  font-size: 7px;
+  line-height: 1.1;
+  letter-spacing: .12em;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-copy strong {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-status {
+  display: none !important;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .minimize-toggle {
+  top: 50%;
+  right: 10px;
+  width: 27px;
+  height: 27px;
+  transform: translateY(-50%);
+  border-radius: 8px;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .minimize-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 650px) {
+  .exam-draft-center.exam-draft-floating {
+    right: 16px !important;
+    bottom: 16px !important;
+    left: 16px !important;
+    width: auto;
+    max-width: none;
+    padding: 0;
+  }
+  .exam-draft-center .exam-draft-item.is-collapsed {
+    height: 56px;
+    min-height: 56px;
+    padding: 5px 10px;
+  }
+  .exam-draft-center .exam-draft-item.is-collapsed .collapsed-summary {
+    height: 44px;
+    min-height: 44px;
+    gap: 8px;
+    padding-right: 34px;
+  }
+  .exam-draft-center .exam-draft-item.is-collapsed .collapsed-draft-icon {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+  }
+  .exam-draft-center .exam-draft-item.is-collapsed .minimize-toggle {
+    top: 50%;
+    right: 8px;
+    width: 27px;
+    height: 27px;
+  }
+}
