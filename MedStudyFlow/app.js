@@ -2537,63 +2537,6 @@
       '<span class="edc-feed-hint">' + (drafts.length > 1 ? 'เลื่อน Mouse Wheel หรือปัดขึ้นลงเพื่อดูฉบับร่างชุดอื่น' : 'ฉบับร่างของคุณพร้อมกลับมาทำต่อ') + '</span>' + dots + '</div></section>';
   }
 
-  function renderExamDraftCenter() {
-    const drafts = getExamDraftSyncRecords();
-    if (!drafts.length) return '';
-    const draftItems = drafts.map((record) => {
-      const draft = record.draft;
-      const total = draft.questions.length;
-      const answered = (Array.isArray(draft.answerStatus) ? draft.answerStatus : []).filter(Boolean).length;
-      const progress = total ? Math.round((answered / total) * 100) : 0;
-      const savedAt = Number(record.updatedAt || draft.savedAt || record.createdAt) || 0;
-      const savedLabel = savedAt
-        ? new Date(savedAt).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-        : 'ยังไม่มีข้อมูลเวลาบันทึก';
-      const modeLabel = draft.mode === 'timed' ? 'สอบจับเวลา' : 'โหมดฝึก';
-      const timeLabel = draft.mode === 'timed'
-        ? (Number(draft.deadlineAt) <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((Number(draft.deadlineAt) - Date.now()) / 1000))))
-        : 'ข้อปัจจุบัน ' + (Math.max(0, Number(draft.index) || 0) + 1) + ' / ' + total;
-      const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
-      const draftDisplayName = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา'
-        ? draftSubject + ' - ' + (draft.title || 'ข้อสอบที่ทำค้างไว้')
-        : (draft.title || 'ข้อสอบที่ทำค้างไว้');
-      const id = escapeHTML(record.id);
-      const detailsOpen = examDraftDetailsOpen.has(record.id);
-      const startedLabel = Number(draft.startedAt) ? new Date(Number(draft.startedAt)).toLocaleString('th-TH') : 'ไม่ระบุ';
-      const durationDetail = draft.mode === 'timed' ? (Number(draft.durationMinutes) || 0) + ' นาที' : 'ไม่จำกัดเวลา';
-      const deadlineDetail = draft.mode === 'timed' && Number(draft.deadlineAt)
-        ? new Date(Number(draft.deadlineAt)).toLocaleString('th-TH') : 'ไม่มี';
-      const detailsMarkup = detailsOpen
-        ? '<div class="exam-draft-detail"><span><b>รายวิชา</b>' + escapeHTML(draftSubject || 'ไม่ระบุรายวิชา') + '</span>' +
-          '<span><b>ชุดข้อสอบ</b>' + escapeHTML(draft.setId || 'ไม่ระบุ') + '</span>' +
-          '<span><b>จำนวนข้อ</b>' + total + ' ข้อ</span>' +
-          '<span><b>รูปแบบเวลา</b>' + escapeHTML(durationDetail) + '</span>' +
-          '<span><b>เริ่มทำเมื่อ</b>' + escapeHTML(startedLabel) + '</span>' +
-          '<span><b>กำหนดหมดเวลา</b>' + escapeHTML(deadlineDetail) + '</span></div>' : '';
-      return '<article class="exam-draft-item" data-draft-id="' + id + '">' +
-        '<div class="exam-draft-item-copy"><div class="exam-draft-item-title-row"><h3>' + escapeHTML(draftDisplayName) + '</h3>' +
-        '<span class="exam-draft-mode">' + escapeHTML(modeLabel) + '</span></div>' +
-        '<div class="exam-draft-center-meta"><span>' + answered + ' / ' + total + ' ข้อที่ตอบแล้ว</span><span>' + escapeHTML(timeLabel) + '</span></div>' +
-        '<div class="exam-draft-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
-        '<span style="width:' + progress + '%"></span></div>' +
-        '<small>บันทึกล่าสุด ' + escapeHTML(savedLabel) + '</small></div>' +
-        '<div class="exam-draft-item-actions"><button type="button" class="btn btn-primary" data-action="exam-session-resume" data-draft-id="' + id + '">ทำต่อ →</button>' +
-        '<button type="button" class="btn btn-outline" data-action="exam-draft-details-toggle" data-draft-id="' + id + '" aria-expanded="' + detailsOpen + '">รายละเอียด</button>' +
-        '<button type="button" class="btn btn-outline exam-draft-discard-button" data-action="exam-draft-discard" data-draft-id="' + id + '">ลบร่าง</button></div>' + detailsMarkup + '</article>';
-    }).join('');
-    return '<aside class="panel exam-draft-center exam-draft-floating' + (examDraftCenterCollapsed ? ' is-collapsed' : '') + '" aria-label="Exam Draft Center">' +
-      '<div class="exam-draft-center-heading exam-draft-floating-heading"><div>' +
-      '<span class="eyebrow">EXAM DRAFT CENTER</span><h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2>' +
-      '<p class="exam-draft-floating-subtitle">บันทึกไว้ ' + drafts.length + ' ชุด</p></div>' +
-      '<span class="exam-draft-local-pill">บันทึกในเครื่อง · Cloud Sync</span>' +
-      '<button type="button" class="exam-draft-floating-toggle" data-action="exam-draft-toggle" aria-controls="examDraftFloatingBody" aria-expanded="' + (!examDraftCenterCollapsed) + '" aria-label="' + (examDraftCenterCollapsed ? 'ขยาย Exam Draft Center' : 'ย่อ Exam Draft Center') + '">' +
-      (examDraftCenterCollapsed ? '⌃' : '⌄') + '</button></div>' +
-      '<div class="exam-draft-floating-body" id="examDraftFloatingBody">' +
-      '<div class="exam-draft-list">' + draftItems + '</div>' +
-      '<p class="exam-draft-center-note">แต่ละร่างบันทึกแยกกัน · ร่างที่ยังไม่ส่งจะไม่ถูกนับเป็นผลสอบ · ข้อสอบจับเวลาจะส่งอัตโนมัติเมื่อหมดเวลา</p></div></aside>';
-  }
-
-
   function renderNewQuizGen() {
     const sets = getStudySets();
     const exams = getExamSets();
