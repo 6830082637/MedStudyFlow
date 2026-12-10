@@ -478,13 +478,22 @@
       return bookmark;
     }).filter((bookmark) => validQuestionIds.has(String(bookmark.id)) &&
       (bookmark.isBookmarked || bookmark.markedForReview));
+    const seenDraftIds = new Set();
     next.exam_drafts = (Array.isArray(next.exam_drafts) ? next.exam_drafts : [])
-      .filter((item) => item && item.draft && typeof item.draft === 'object' && !Array.isArray(item.draft))
-      .slice(0, 1);
-    if (next.exam_drafts.length && session?.user?.id) {
-      // One unfinished exam draft per account; a stable owner ID prevents duplicate rows across devices.
-      next.exam_drafts[0].id = session.user.id;
-    }
+      .filter((item) => item && item.draft && typeof item.draft === 'object' && !Array.isArray(item.draft) &&
+        item.draft.finished !== true && item.draft.reviewOnly !== true && Array.isArray(item.draft.questions) && item.draft.questions.length)
+      .map((item) => {
+        let id = String(item.id || item.draft.draftId || '');
+        if (!UUID_RE.test(id) || seenDraftIds.has(id)) id = makeUuid();
+        seenDraftIds.add(id);
+        item.id = id;
+        item.draft = { ...item.draft, draftId: id };
+        if (item.draft.subjectId && subjectIds.has(String(item.draft.subjectId))) item.draft.subjectId = subjectIds.get(String(item.draft.subjectId));
+        item.createdAt = Number(item.createdAt) || Number(item.draft.startedAt) || Date.now();
+        item.updatedAt = Number(item.updatedAt) || Number(item.draft.savedAt) || item.createdAt;
+        item.version = Math.max(1, Number(item.version) || 1);
+        return item;
+      });
     return next;
   }
   const mergeStates = SyncCore.mergeStates;
@@ -682,17 +691,50 @@
     for (const table of TABLES) {
       const oldMap = byId(previous[table]);
       const changed = current[table].filter((item) => stable(item) !== stable(oldMap.get(item.id)));
-      if (changed.length) {
+      if (!changed.length) continue;
+      if (table !== 'exam_drafts') {
         const { error } = await client.from(table).upsert(toRows(table, changed, session.user.id), { onConflict: 'id' });
         if (error) throw new Error('บันทึก ' + table + ' ไม่สำเร็จ: ' + error.message);
+        continue;
+      }
+      for (const item of changed) {
+        const old = oldMap.get(item.id);
+        const row = toRows('exam_drafts', [item], session.user.id)[0];
+        if (!old) {
+          const { data, error } = await client.from('exam_drafts').insert(row).select('id,revision');
+          if (error) {
+            if (error.code === '23505') throw new Error('ร่างข้อสอบนี้ถูกสร้างจากอุปกรณ์อื่นพร้อมกัน · กรุณาซิงก์ใหม่เพื่อตรวจสอบเวอร์ชัน');
+            throw new Error('สร้างร่างข้อสอบบน Cloud ไม่สำเร็จ: ' + error.message);
+          }
+          if (!Array.isArray(data) || data.length !== 1) throw new Error('สร้างร่างข้อสอบแล้วแต่ตรวจสอบรายการบน Cloud ไม่สำเร็จ');
+        } else {
+          const expectedRevision = Math.max(1, Number(old.version) || 1);
+          const update = { ...row, revision: expectedRevision + 1 };
+          const { data, error } = await client.from('exam_drafts').update(update)
+            .eq('id', item.id).eq('user_id', session.user.id).eq('revision', expectedRevision)
+            .select('id,revision');
+          if (error) throw new Error('บันทึกร่างข้อสอบไม่สำเร็จ: ' + error.message);
+          if (!Array.isArray(data) || data.length !== 1) throw new Error('ตรวจพบการแก้ไขร่างข้อสอบจากอุปกรณ์อื่นระหว่างบันทึก · ข้อมูลในเครื่องยังอยู่ กรุณาซิงก์ใหม่เพื่อจัดการเวอร์ชัน');
+        }
       }
     }
     for (const table of ['attempts', 'bookmarks', 'exam_drafts', 'questions', 'tasks', 'subjects']) {
       const present = new Set(current[table].map((item) => item.id));
       const deleted = (previous[table] || []).filter((item) => !present.has(item.id)).map((item) => item.id);
       if (deleted.length) {
-        const { error } = await client.from(table).delete().eq('user_id', session.user.id).in('id', deleted);
-        if (error) throw new Error('ลบข้อมูลใน ' + table + ' ไม่สำเร็จ: ' + error.message);
+        if (table === 'exam_drafts') {
+          for (const id of deleted) {
+            const old = byId(previous[table]).get(id);
+            const query = client.from(table).delete().eq('user_id', session.user.id).eq('id', id);
+            if (old) query.eq('revision', Math.max(1, Number(old.version) || 1));
+            const { data, error } = await query.select('id');
+            if (error) throw new Error('ลบร่างข้อสอบบน Cloud ไม่สำเร็จ: ' + error.message);
+            if (!Array.isArray(data) || data.length !== 1) throw new Error('ร่างข้อสอบถูกแก้ไขบนอุปกรณ์อื่นก่อนลบ · เก็บข้อมูลไว้และต้องตรวจสอบเวอร์ชันก่อน');
+          }
+        } else {
+          const { error } = await client.from(table).delete().eq('user_id', session.user.id).in('id', deleted);
+          if (error) throw new Error('ลบข้อมูลใน ' + table + ' ไม่สำเร็จ: ' + error.message);
+        }
       }
     }
   }
@@ -929,8 +971,15 @@
         catch (backupError) { console.warn('Could not create local backup:', backupError); }
       }
 
-      const local = normalizeIds(localOriginal);
+      let local = normalizeIds(localOriginal);
       let cloudState = await readCloud();
+      // Reconcile the legacy one-row-per-account draft ID before three-way merge.
+      // A matching exam run adopts the old Cloud row ID; a distinct local run keeps
+      // its own UUID so it cannot overwrite or duplicate the wrong draft.
+      if (typeof bridge.reconcileLegacyExamDrafts === 'function') {
+        bridge.reconcileLegacyExamDrafts(cloudState, userId);
+        local = normalizeIds(bridge.getState());
+      }
       baseline = cloudState;
       const markerKey = 'medstudyflow-cloud-initialized-' + userId;
       const pausedKey = 'medstudyflow-cloud-sync-paused-' + userId;

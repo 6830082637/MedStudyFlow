@@ -69,6 +69,7 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     function createQuery(table) {
       let operation = 'select';
       let payload = [];
+      let returning = false;
       let filters = [];
       let sortOrders = [];
       let offset = 0;
@@ -84,9 +85,37 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
           });
           return { data: null, error: null };
         }
+        if (operation === 'insert') {
+          if (payload.some((record) => database[table].some((item) => item.id === record.id))) {
+            return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+          }
+          payload.forEach((record) => database[table].push({ ...record }));
+          return { data: returning ? payload.map((record) => ({ ...record })) : null, error: null };
+        }
+        if (operation === 'update') {
+          if (table === 'exam_drafts' && window.__MSF_E2E_RACE_NEXT_DRAFT_WRITE__) {
+            window.__MSF_E2E_RACE_NEXT_DRAFT_WRITE__ = false;
+            const target = database[table].find((row) => matches(row, filters));
+            if (target) {
+              target.revision = Number(target.revision || 1) + 1;
+              const answers = Array.isArray(target.draft?.answers) ? [...target.draft.answers] : [];
+              if (answers.length) answers[0] = 0;
+              target.draft = { ...target.draft, answers, savedAt: Date.now() };
+            }
+          }
+          const changed = [];
+          database[table].forEach((row, index) => {
+            if (matches(row, filters)) {
+              database[table][index] = { ...row, ...payload };
+              changed.push({ ...database[table][index] });
+            }
+          });
+          return { data: returning ? changed : null, error: null };
+        }
         if (operation === 'delete') {
+          const removed = database[table].filter((row) => matches(row, filters));
           database[table] = database[table].filter((row) => !matches(row, filters));
-          return { data: null, error: null };
+          return { data: returning ? removed.map((row) => ({ ...row })) : null, error: null };
         }
         let rows = database[table].filter((row) => matches(row, filters));
         for (const order of [...sortOrders].reverse()) {
@@ -99,15 +128,17 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
       }
 
       const query = {
-        select() { operation = 'select'; return query; },
+        select() { if (operation === 'select') return query; returning = true; return query; },
         eq(column, value) { filters.push({ kind: 'eq', column, value }); return query; },
         in(column, values) {
           filters.push({ kind: 'in', column, values: Array.from(values || []) });
-          return Promise.resolve(execute());
+          return query;
         },
         order(column, options = {}) { sortOrders.push({ column, ascending: options.ascending !== false }); return query; },
         range(first, last) { offset = first; end = last; return Promise.resolve(execute()); },
         upsert(records) { operation = 'upsert'; payload = Array.isArray(records) ? records : [records]; return Promise.resolve(execute()); },
+        insert(records) { operation = 'insert'; payload = Array.isArray(records) ? records : [records]; return query; },
+        update(record) { operation = 'update'; payload = record || {}; return query; },
         delete() { operation = 'delete'; return query; },
         then(resolve, reject) { return Promise.resolve(execute()).then(resolve, reject); }
       };
@@ -115,6 +146,7 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     }
 
     window.__MSF_E2E_CLOUD__ = database;
+    window.__MSF_E2E_RACE_NEXT_DRAFT_WRITE__ = false;
     window.__MSF_E2E_REALTIME__ = {
       channels: realtimeChannels,
       emit(table, event = 'INSERT') {
@@ -1060,7 +1092,7 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await exitExamSession(page);
   await expect(page.locator('.welcome-row')).toBeVisible();
 
-  const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
+  const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null);
   expect(savedDraft).toBeTruthy();
   expect(savedDraft.finished).toBe(false);
   expect(savedDraft.answerStatus).toEqual([true]);
@@ -1110,11 +1142,11 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await openQuizGen(page);
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('ข้อสอบที่ทำค้างไว้');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('CLIN HEMA - E2E Draft Center Resume');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).not.toContainText('1 / 1');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('บันทึกไว้ 1 ชุด');
+  await expect(draftCenter.locator('.exam-draft-item h3')).toContainText('CLIN HEMA - E2E Draft Center Resume');
   await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
   await expect(draftCenter).toContainText('บันทึกล่าสุด');
-  await expect(draftCenter).toContainText('บันทึกในอุปกรณ์นี้');
+  await expect(draftCenter).toContainText('บันทึกในเครื่อง');
   await expect(draftCenter).toHaveCSS('position', 'fixed');
   const draftBody = draftCenter.locator('.exam-draft-floating-body');
   const draftToggle = draftCenter.locator('[data-action="exam-draft-toggle"]');
@@ -1152,20 +1184,20 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
 
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('E2E Draft Center Discard');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('E2E Draft Center Discard');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('บันทึกไว้ 1 ชุด');
   await page.evaluate(() => {
     const responses = [false, true];
     window.confirm = () => responses.shift() ?? false;
   });
   await draftCenter.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center')).toBeVisible();
-  const preservedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
+  const preservedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-drafts-v2'));
   expect(preservedDraft).toBeTruthy();
 
   await draftCenter.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center')).toHaveCount(0);
-  const savedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
-  expect(savedDraft).toBeNull();
+  const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
+  expect(savedDraft).toHaveLength(0);
   await expect(page.locator('.quizgen-library')).toBeVisible();
   await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Draft Center Discard');
 });
@@ -1203,7 +1235,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
   await page.locator('[data-action="exam-launch-practice"]').click();
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.answerStatus?.[0]
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft?.answerStatus?.[0]
   )).toBe(true);
 
   await exitExamSession(page);
@@ -1213,6 +1245,8 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     attemptCount: window.__MSF_E2E_CLOUD__.attempts.length
   }));
   expect(cloudState.drafts[0].user_id).toBe('20000000-0000-4000-8000-000000000002');
+  expect(cloudState.drafts[0].id).not.toBe(cloudState.drafts[0].user_id);
+  expect(cloudState.drafts[0].revision).toBeGreaterThanOrEqual(1);
   expect(cloudState.drafts[0].draft.finished).toBe(false);
   expect(cloudState.drafts[0].draft.answerStatus[0]).toBe(true);
   expect(cloudState.drafts[0].draft.answers[0]).toBe(1);
@@ -1235,7 +1269,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     await expect(draftCenter).toContainText('E2E Cloud Draft');
     await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
     const restoredDraft = await secondDevice.evaluate(() =>
-      JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+      JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
     );
     expect(restoredDraft.answerStatus[0]).toBe(true);
     expect(restoredDraft.answers[0]).toBe(1);
@@ -1257,6 +1291,183 @@ test('unfinished exam drafts sync to a second device without creating an exam at
   } finally {
     await secondDeviceContext.close();
   }
+});
+
+
+test('Exam Draft Center retains multiple unfinished exams independently across reload, resume and delete', async ({ page }) => {
+  await preparePage(page);
+  const questions = [
+    { id: '30000000-0000-4000-8000-000000000021', subjectId: '', topic: '__MSF_EXAM__|multi-draft-one|E2E%20Multi%20Draft%20One|MCQ', prompt: 'Draft one question?', options: ['A', 'B'], answer: 0, explanation: 'One', createdAt: 1000 },
+    { id: '30000000-0000-4000-8000-000000000022', subjectId: '', topic: '__MSF_EXAM__|multi-draft-two|E2E%20Multi%20Draft%20Two|MCQ', prompt: 'Draft two question?', options: ['A', 'B'], answer: 1, explanation: 'Two', createdAt: 1001 }
+  ];
+  await page.addInitScript((items) => localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+    subjects: [], tasks: [], questions: items, attempts: [], bookmarks: []
+  })), questions);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  for (const title of ['E2E Multi Draft One', 'E2E Multi Draft Two']) {
+    const card = page.locator('.quizgen-exam-card').filter({ hasText: title });
+    await card.locator('[data-action="exam-set-continue"]').click();
+    await page.locator('[data-action="exam-launch-practice"]').click();
+    await expect(page.locator('#examQuestionAnswerForm')).toBeVisible();
+    await exitExamSession(page);
+    await openQuizGen(page);
+  }
+
+  const initialDrafts = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
+  expect(initialDrafts).toHaveLength(2);
+  expect(new Set(initialDrafts.map((item) => item.id)).size).toBe(2);
+  await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
+
+  await page.reload();
+  await openQuizGen(page);
+  const restoredCenter = page.locator('.exam-draft-center');
+  await expect(restoredCenter.locator('.exam-draft-item')).toHaveCount(2);
+
+  const second = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
+  await second.locator('[data-action="exam-draft-details-toggle"]').click();
+  await expect(second.locator('.exam-draft-detail')).toContainText('1 ข้อ');
+  await second.locator('[data-action="exam-session-resume"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText('E2E Multi Draft Two');
+  await exitExamSession(page);
+  await openQuizGen(page);
+
+  const first = page.locator('.exam-draft-center .exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
+  await first.locator('[data-action="exam-draft-discard"]').click();
+  await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(1);
+  await expect(page.locator('.exam-draft-center')).toContainText('E2E Multi Draft Two');
+  const remaining = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
+  expect(remaining).toHaveLength(1);
+  expect(remaining[0].draft.title).toBe('E2E Multi Draft Two');
+});
+
+
+test('Cloud Sync stores and restores multiple independent exam drafts across devices', async ({ page, browser }) => {
+  const questions = [
+    { id: '30000000-0000-4000-8000-000000000061', subjectId: '', topic: '__MSF_EXAM__|cloud-multi-a|Cloud%20Multi%20A|MCQ', prompt: 'Question from draft A?', options: ['A', 'B'], answer: 0, explanation: '', createdAt: 1000 },
+    { id: '30000000-0000-4000-8000-000000000062', subjectId: '', topic: '__MSF_EXAM__|cloud-multi-b|Cloud%20Multi%20B|MCQ', prompt: 'Question from draft B?', options: ['A', 'B'], answer: 1, explanation: '', createdAt: 1001 }
+  ];
+  const drafts = [
+    {
+      id: '30000000-0000-4000-8000-000000000063',
+      createdAt: 1795000000000, updatedAt: 1795000001000, version: 1,
+      draft: { draftId: '30000000-0000-4000-8000-000000000063', setId: 'cloud-multi-a', title: 'Cloud Multi A', subjectId: '',
+        questions: [questions[0]], answers: [null], answerStatus: [false], results: [null], index: 0,
+        startedAt: 1795000000000, savedAt: 1795000001000, finished: false, mode: 'practice', durationMinutes: null }
+    },
+    {
+      id: '30000000-0000-4000-8000-000000000064',
+      createdAt: 1795000002000, updatedAt: 1795000003000, version: 1,
+      draft: { draftId: '30000000-0000-4000-8000-000000000064', setId: 'cloud-multi-b', title: 'Cloud Multi B', subjectId: '',
+        questions: [questions[1]], answers: [1], answerStatus: [true], results: [null], index: 0,
+        startedAt: 1795000002000, savedAt: 1795000003000, finished: false, mode: 'practice', durationMinutes: null }
+    }
+  ];
+  await installMockSupabase(page, { localState: { subjects: [], tasks: [], questions, attempts: [], bookmarks: [] } });
+  await page.addInitScript((records) => localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify(records)), drafts);
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.length)).toBe(2);
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  const cloudRows = await page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.map((row) => ({ ...row })));
+  expect(new Set(cloudRows.map((row) => row.id)).size).toBe(2);
+  expect(cloudRows.every((row) => row.user_id === '20000000-0000-4000-8000-000000000002')).toBeTruthy();
+
+  const secondContext = await browser.newContext();
+  try {
+    const second = await secondContext.newPage();
+    await installMockSupabase(second, { remoteRows: { exam_drafts: cloudRows } });
+    await second.goto('/');
+    await second.locator('#cloudAccountButton').click();
+    await second.locator('#cloudEmail').fill('e2e@example.com');
+    await second.locator('#cloudPassword').fill('test-password-123');
+    await second.locator('#cloudLogin').click();
+    await expect(second.locator('#cloudStatusLine')).toContainText('อ่านข้อมูลได้');
+    await second.locator('#cloudClose').click();
+    await openQuizGen(second);
+    await expect(second.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
+    await expect(second.locator('.exam-draft-center')).toContainText('Cloud Multi A');
+    await expect(second.locator('.exam-draft-center')).toContainText('Cloud Multi B');
+  } finally {
+    await secondContext.close();
+  }
+});
+
+test('expired timed exam draft is auto-submitted once when resumed after its deadline', async ({ page }) => {
+  await preparePage(page);
+  const question = {
+    id: '30000000-0000-4000-8000-000000000031',
+    subjectId: '',
+    topic: '__MSF_EXAM__|expired-draft|Expired%20Timed%20Draft|MCQ',
+    prompt: 'Expired draft question?',
+    options: ['A', 'B'],
+    answer: 1,
+    explanation: 'Timed out.',
+    createdAt: 1000
+  };
+  const draftId = '30000000-0000-4000-8000-000000000032';
+  const now = Date.now();
+  const draft = {
+    draftId, setId: 'expired-draft', title: 'Expired Timed Draft', subjectId: '',
+    questions: [question], answers: [1], answerStatus: [true], results: [null], index: 0,
+    startedAt: now - 120000, savedAt: now - 60000, finished: false,
+    mode: 'timed', durationMinutes: 1, deadlineAt: now - 1000
+  };
+  await page.addInitScript(({ item, examDraft, id }) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [item], attempts: [], bookmarks: []
+    }));
+    localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify([{
+      id, createdAt: examDraft.startedAt, updatedAt: examDraft.savedAt, version: 1, draft: examDraft
+    }]));
+  }, { item: question, examDraft: draft, id: draftId });
+  await page.goto('/');
+  await openQuizGen(page);
+  const center = page.locator('.exam-draft-center');
+  await expect(center).toContainText('หมดเวลาแล้ว');
+  await center.locator('[data-action="exam-session-resume"]').click();
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.length || 0)).toBe(1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]').length)).toBe(0);
+  await expect(page.locator('.study-result-panel')).toBeVisible();
+});
+
+
+test('Cloud draft compare-and-swap refuses to overwrite a write arriving after the read', async ({ page }) => {
+  const questions = [
+    { id: '30000000-0000-4000-8000-000000000041', subjectId: '', topic: '__MSF_EXAM__|cas-draft|CAS%20Guard%20Exam|MCQ', prompt: 'Which option is correct?', options: ['Option A', 'Option B'], answer: 1, explanation: '', createdAt: 1000 },
+    { id: '30000000-0000-4000-8000-000000000042', subjectId: '', topic: '__MSF_EXAM__|cas-draft|CAS%20Guard%20Exam|MCQ', prompt: 'Which option is also correct?', options: ['Option A', 'Option B'], answer: 0, explanation: '', createdAt: 1001 }
+  ];
+  await installMockSupabase(page, { localState: { subjects: [], tasks: [], questions, attempts: [], bookmarks: [] } });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  await page.locator('#cloudClose').click();
+
+  await openQuizGen(page);
+  const exam = page.locator('.quizgen-exam-card').filter({ hasText: 'CAS Guard Exam' });
+  await exam.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.length)).toBe(1);
+  await page.evaluate(() => { window.__MSF_E2E_RACE_NEXT_DRAFT_WRITE__ = true; });
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+
+  await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts[0]?.revision)).toBe(2);
+  const localDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')[0]?.draft);
+  expect(localDraft.answers[0]).toBe(1);
+  const cloudDraft = await page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts[0]?.draft);
+  expect(cloudDraft.answers[0]).toBe(0);
+
+  await page.locator('#cloudAccountButton').click();
+  await expect(page.locator('#cloudMessage')).toContainText('ตรวจพบการแก้ไขร่างข้อสอบจากอุปกรณ์อื่นระหว่างบันทึก');
 });
 
 test('first login requires an explicit choice when local and Cloud exam drafts differ', async ({ page }) => {
@@ -1313,6 +1524,9 @@ test('first login requires an explicit choice when local and Cloud exam drafts d
   await page.locator('#cloudPassword').fill('test-password-123');
   await page.locator('#cloudLogin').click();
 
+  const migratedDrafts = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
+  expect(migratedDrafts).toHaveLength(1);
+  expect(migratedDrafts[0].id).toBe(ownerId);
   const conflictPanel = page.locator('#cloudConflictPanel');
   await expect(conflictPanel).toBeVisible();
   await expect(conflictPanel).toContainText('ร่างข้อสอบ');
@@ -1322,7 +1536,7 @@ test('first login requires an explicit choice when local and Cloud exam drafts d
   await conflictPanel.locator('select[data-conflict-index="0"]').selectOption('cloud');
   await conflictPanel.locator('#cloudResolveConflicts').click();
   await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.answers?.[0]
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft?.answers?.[0]
   )).toBe(1);
   await expect.poll(() => page.evaluate(() =>
     window.__MSF_E2E_CLOUD__.exam_drafts[0]?.draft?.answers?.[0]
@@ -1403,7 +1617,7 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await expect(savedExam).toContainText('Bookmark');
   await expect(savedExam).toContainText('ต้องทบทวน');
   const normalExamDraft = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
   );
   expect(normalExamDraft).toBeTruthy();
 
@@ -1414,14 +1628,14 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await expect(page.locator('[data-action="exam-question-next"]')).toHaveCount(0);
   await expect(page.locator('[data-action="exam-session-submit"]')).toHaveCount(0);
   const draftDuringReview = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
   );
   expect(draftDuringReview).toEqual(normalExamDraft);
 
   await exitExamSession(page);
   await expect(page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' })).toBeVisible();
   const draftAfterReviewExit = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
   );
   expect(draftAfterReviewExit).toEqual(normalExamDraft);
 });
@@ -1911,7 +2125,7 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
   await expect(page.locator('[data-action="exam-question-next"]')).toHaveCount(0);
   await expect(page.locator('[data-action="exam-session-submit"]')).toHaveCount(0);
   await expect(page.locator('.exam-draft-center')).toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'))).toHaveLength(0);
 
   // Leaving without checking the answer keeps both saved flags and creates no draft.
   await exitExamSession(page);
@@ -1920,7 +2134,7 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
   expect(afterExit.bookmarks).toHaveLength(1);
   expect(afterExit.bookmarks[0].isBookmarked).toBeTruthy();
   expect(afterExit.bookmarks[0].markedForReview).toBeTruthy();
-  expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'))).toHaveLength(0);
 
   await savedItem.locator('[data-action="saved-question-open"]').click();
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
@@ -1931,13 +2145,13 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
 
   const afterAnswer = await page.evaluate(() => ({
     state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
-    draft: localStorage.getItem('medstudyflow-exam-draft-v1')
+    drafts: JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')
   }));
   expect(afterAnswer.state.attempts).toHaveLength(0);
   expect(afterAnswer.state.bookmarks).toHaveLength(1);
   expect(afterAnswer.state.bookmarks[0].isBookmarked).toBeTruthy();
   expect(afterAnswer.state.bookmarks[0].markedForReview).toBeFalsy();
-  expect(afterAnswer.draft).toBeNull();
+  expect(afterAnswer.drafts).toHaveLength(0);
 
   await exitExamSession(page);
   await expect(savedItem).toBeVisible();
@@ -2002,13 +2216,13 @@ test('saved Flashcard review opens only the selected card and clears Mark for Re
 
   const afterRating = await page.evaluate(() => ({
     state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
-    draft: localStorage.getItem('medstudyflow-exam-draft-v1')
+    drafts: JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')
   }));
   expect(afterRating.state.attempts).toHaveLength(0);
   expect(afterRating.state.bookmarks).toHaveLength(1);
   expect(afterRating.state.bookmarks[0].isBookmarked).toBeTruthy();
   expect(afterRating.state.bookmarks[0].markedForReview).toBeFalsy();
-  expect(afterRating.draft).toBeNull();
+  expect(afterRating.drafts).toHaveLength(0);
 
   await page.locator('[data-action="study-session-exit"]').click();
   await expect(savedCard).toBeVisible();
@@ -2148,7 +2362,7 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   expect(Math.abs(panelAfterStroke.x - panelBeforeStroke.x)).toBeLessThan(1);
   expect(Math.abs(panelAfterStroke.y - panelBeforeStroke.y)).toBeLessThan(1);
 
-  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null);
   expect(draft.annotationTool).toBe('pen');
   expect(draft.annotationColor).toBe('#ff0000');
   expect(draft.annotationsByQuestion[questionId]).toHaveLength(1);
@@ -2592,7 +2806,7 @@ test('Fullscreen scratchpad keeps annotation toolbar inside the paper frame with
   await page.mouse.move(exposedCanvasPoint.x + 55, exposedCanvasPoint.y + 18, { steps: 4 });
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.scratchpadStrokes?.length || 0
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft?.scratchpadStrokes?.length || 0
   )).toBe(1);
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpad).not.toHaveClass(/is-maximized/);

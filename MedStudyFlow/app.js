@@ -14,7 +14,8 @@
   const PLAN_TASK_KIND = StudyPlanner.PLAN_TASK_KIND;
   const STUDY_PLANNER_SETTINGS_KEY = 'medstudyflow-study-planner-settings-v1';
   const STORAGE_KEY = 'medstudyflow-personal-v1';
-  const EXAM_DRAFT_KEY = 'medstudyflow-exam-draft-v1';
+  const EXAM_DRAFT_LEGACY_KEY = 'medstudyflow-exam-draft-v1';
+  const EXAM_DRAFTS_KEY = 'medstudyflow-exam-drafts-v2';
   const REMINDER_ENABLED_KEY = 'medstudyflow-due-reminders-enabled';
   const REMINDER_LAST_SENT_KEY = 'medstudyflow-due-reminders-last-date';
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -67,6 +68,7 @@
   let quizGenExamDuration = 30;
   let quizGenExamDurationCustom = false;
   let examDraftCenterCollapsed = false;
+  let examDraftDetailsOpen = new Set();
   let examAnnotationResizeObservers = [];
   let quizGenExamCustomMinutes = 90;
   let calculatorTab = 'dilution';
@@ -263,11 +265,98 @@
       '</h4></div><b>' + selectedDateTasks.length + ' รายการ</b></div>' + selectedMarkup + '</div></section>';
   }
 
-  function readSavedExamDraft() {
+  const EXAM_DRAFT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  function createExamDraftId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  }
+
+  function isValidExamDraftPayload(draft) {
+    return Boolean(draft && typeof draft === 'object' && !Array.isArray(draft) &&
+      draft.finished !== true && !draft.reviewOnly &&
+      Array.isArray(draft.questions) && draft.questions.length > 0);
+  }
+
+  function writeExamDraftRecords(records) {
+    const clean = Array.isArray(records) ? records : [];
+    localStorage.setItem(EXAM_DRAFTS_KEY, JSON.stringify(clean));
+    // Remove the legacy key only after the new collection has been written successfully.
+    localStorage.removeItem(EXAM_DRAFT_LEGACY_KEY);
+  }
+
+  function readExamDraftRecords() {
+    let records = [];
     try {
-      const saved = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
-      if (!saved || typeof saved !== 'object' || saved.finished || saved.reviewOnly ||
-          !Array.isArray(saved.questions) || !saved.questions.length) return null;
+      const saved = JSON.parse(localStorage.getItem(EXAM_DRAFTS_KEY) || '[]');
+      if (Array.isArray(saved)) {
+        let repairedIds = false;
+        records = saved.filter((record) => isValidExamDraftPayload(record?.draft))
+          .map((record) => {
+            const draft = JSON.parse(JSON.stringify(record.draft));
+            const id = EXAM_DRAFT_UUID_RE.test(String(record.id || ''))
+              ? String(record.id) : (repairedIds = true, createExamDraftId());
+            draft.draftId = id;
+            const createdAt = Number(record.createdAt) || Number(draft.startedAt) || Date.now();
+            const updatedAt = Number(record.updatedAt) || Number(draft.savedAt) || createdAt;
+            return { id, createdAt, updatedAt, version: Math.max(1, Number(record.version) || 1),
+              legacyIdPending: Boolean(record.legacyIdPending), draft };
+          });
+        records = [...new Map(records.map((record) => [record.id, record])).values()];
+        if (repairedIds) {
+          try { writeExamDraftRecords(records); }
+          catch (error) { console.warn('Could not persist repaired exam draft IDs:', error); }
+        }
+      }
+    } catch (error) {
+      console.warn('Could not read saved exam drafts:', error);
+    }
+
+    // One-time, non-destructive migration from the original single-draft key.
+    // When the old Cloud Sync key was the account UUID, retain it so the legacy
+    // Cloud row is recognized instead of being imported as a second draft.
+    try {
+      const legacy = JSON.parse(localStorage.getItem(EXAM_DRAFT_LEGACY_KEY) || 'null');
+      if (isValidExamDraftPayload(legacy)) {
+        const activeUserId = String(localStorage.getItem('medstudyflow-cloud-active-user') || '');
+        const hasLegacyCloudIdentity = EXAM_DRAFT_UUID_RE.test(activeUserId) || EXAM_DRAFT_UUID_RE.test(String(legacy.draftId || ''));
+        const id = EXAM_DRAFT_UUID_RE.test(activeUserId) ? activeUserId
+          : EXAM_DRAFT_UUID_RE.test(String(legacy.draftId || '')) ? String(legacy.draftId)
+            : createExamDraftId();
+        const existingIndex = records.findIndex((record) => record.id === id);
+        const draft = JSON.parse(JSON.stringify(legacy));
+        draft.draftId = id;
+        const createdAt = Number(legacy.startedAt) || Number(legacy.savedAt) || Date.now();
+        const updatedAt = Number(legacy.savedAt) || createdAt;
+        if (existingIndex < 0) {
+          records.push({ id, createdAt, updatedAt, version: 1, legacyIdPending: !hasLegacyCloudIdentity, draft });
+        } else if (updatedAt > Number(records[existingIndex].updatedAt || 0)) {
+          records[existingIndex] = { ...records[existingIndex], createdAt, updatedAt, draft };
+        }
+        writeExamDraftRecords(records);
+      }
+    } catch (error) {
+      // A quota or parse failure must leave the original legacy key intact.
+      console.warn('Could not migrate the legacy exam draft yet:', error);
+    }
+    return records.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+  }
+
+  function readSavedExamDraft(draftId = '') {
+    try {
+      const records = readExamDraftRecords();
+      const record = draftId
+        ? records.find((item) => item.id === String(draftId))
+        : records[0];
+      if (!record) return null;
+      const saved = JSON.parse(JSON.stringify(record.draft));
+      if (!isValidExamDraftPayload(saved)) return null;
+      saved.draftId = record.id;
       const total = saved.questions.length;
       saved.answers = Array.from({ length: total }, (_, index) =>
         Array.isArray(saved.answers) && index < saved.answers.length ? saved.answers[index] : null);
@@ -283,7 +372,7 @@
       saved.scratchpadMaximized = Boolean(saved.scratchpadMaximized);
       saved.examMenuOpen = false;
       saved.index = Math.max(0, Math.min(total - 1, Number(saved.index) || 0));
-      saved.startedAt = Number(saved.startedAt) || Date.now();
+      saved.startedAt = Number(saved.startedAt) || Number(record.createdAt) || Date.now();
       saved.timerId = null;
       if (saved.mode === 'timed') {
         const duration = Math.max(1, Math.min(180, Number(saved.durationMinutes) || 30));
@@ -313,10 +402,9 @@
 
   function readRawExamDraftForSync() {
     try {
-      const saved = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
-      if (!saved || typeof saved !== 'object' || saved.finished === true || saved.reviewOnly ||
-          !Array.isArray(saved.questions) || !saved.questions.length) return null;
-      const snapshot = JSON.parse(JSON.stringify(saved));
+      const record = readExamDraftRecords()[0];
+      if (!record) return null;
+      const snapshot = JSON.parse(JSON.stringify(record.draft));
       delete snapshot.timerId;
       delete snapshot.questionNavPage;
       delete snapshot.showAllQuestions;
@@ -329,16 +417,14 @@
   }
 
   function getExamDraftSyncRecords() {
-    const draft = readRawExamDraftForSync();
-    if (!draft) return [];
-    const createdAt = Number(draft.startedAt) || Number(draft.savedAt) || Date.now();
-    const ownerId = localStorage.getItem('medstudyflow-cloud-active-user') || '';
-    return [{
-      id: ownerId,
-      createdAt,
-      updatedAt: Number(draft.savedAt) || createdAt,
-      draft
-    }];
+    return readExamDraftRecords().map((record) => ({
+      id: record.id,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      version: record.version,
+      legacyIdPending: Boolean(record.legacyIdPending),
+      draft: JSON.parse(JSON.stringify(record.draft))
+    }));
   }
 
   function stableExamDraftValue(value) {
@@ -352,67 +438,147 @@
   }
 
   function applyExamDraftFromCloud(records) {
-    const record = Array.isArray(records) ? records[0] : null;
-    const hasValidDraft = Boolean(record?.draft && typeof record.draft === 'object' &&
-      !Array.isArray(record.draft) && record.draft.finished !== true && !record.draft.reviewOnly &&
-      Array.isArray(record.draft.questions) && record.draft.questions.length);
-    if (record && !hasValidDraft) {
-      console.warn('Cloud exam draft has an unsupported payload; preserving the local copy.');
+    const sourceRecords = Array.isArray(records) ? records : [];
+    if (sourceRecords.some((record) => !isValidExamDraftPayload(record?.draft))) {
+      console.warn('Cloud exam draft payload is incomplete; preserving all local drafts.');
       toast('พบร่างข้อสอบจาก Cloud ที่ไม่สมบูรณ์ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
       return;
     }
-    const incoming = hasValidDraft ? JSON.parse(JSON.stringify(record.draft)) : null;
-    const current = readRawExamDraftForSync();
-    if (stableExamDraftValue(current) === stableExamDraftValue(incoming)) return;
+    const incoming = sourceRecords
+      .filter((record) => EXAM_DRAFT_UUID_RE.test(String(record?.id || '')) && isValidExamDraftPayload(record?.draft))
+      .map((record) => {
+        const draft = JSON.parse(JSON.stringify(record.draft));
+        draft.draftId = String(record.id);
+        return {
+          id: String(record.id),
+          createdAt: Number(record.createdAt) || Number(draft.startedAt) || Date.now(),
+          updatedAt: Number(record.updatedAt) || Number(draft.savedAt) || Date.now(),
+          version: Math.max(1, Number(record.version) || 1),
+          legacyIdPending: Boolean(record.legacyIdPending),
+          draft
+        };
+      });
+    const current = getExamDraftSyncRecords();
+    const pendingLegacy = incoming.filter((record) => record.legacyIdPending);
+    const cloudRecords = incoming.filter((record) => !record.legacyIdPending);
+    const matchedLegacyIds = new Set();
+    const comparableDraft = (value) => {
+      const copy = JSON.parse(JSON.stringify(value || {}));
+      delete copy.draftId;
+      delete copy.timerId;
+      delete copy.questionNavPage;
+      delete copy.showAllQuestions;
+      delete copy.examMenuOpen;
+      return stableExamDraftValue(copy);
+    };
+    pendingLegacy.forEach((legacy) => {
+      if (cloudRecords.some((remote) => comparableDraft(remote.draft) === comparableDraft(legacy.draft))) matchedLegacyIds.add(legacy.id);
+    });
+    const deduplicated = [...new Map(incoming.filter((record) => !matchedLegacyIds.has(record.id))
+      .map((record) => [record.id, record])).values()]
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+    if (stableExamDraftValue(current) === stableExamDraftValue(deduplicated)) return;
 
-    const wasActive = Boolean(activeExamSession && !activeExamSession.finished);
-    if (wasActive) clearExamTimer();
+    const activeId = activeExamSession && !activeExamSession.reviewOnly
+      ? String(activeExamSession.draftId || '') : '';
+    const currentActive = current.find((record) => record.id === activeId);
+    const incomingActive = deduplicated.find((record) => record.id === activeId);
+    const activeChanged = Boolean(activeId && stableExamDraftValue(currentActive) !== stableExamDraftValue(incomingActive));
+    if (activeChanged) clearExamTimer();
     try {
-      if (incoming) localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(incoming));
-      else localStorage.removeItem(EXAM_DRAFT_KEY);
+      writeExamDraftRecords(deduplicated);
     } catch (error) {
-      console.error('Could not apply the Cloud exam draft:', error);
-      toast('รับร่างข้อสอบจาก Cloud ไม่สำเร็จ กรุณาตรวจสอบพื้นที่จัดเก็บ');
+      console.error('Could not apply Cloud exam drafts:', error);
+      toast('รับร่างข้อสอบจาก Cloud ไม่สำเร็จ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
       return;
     }
-    if (wasActive) {
-      activeExamSession = readSavedExamDraft();
+    if (activeChanged) {
+      activeExamSession = incomingActive ? readSavedExamDraft(activeId) : null;
       if (!activeExamSession) quizGenView = 'library';
     }
   }
 
   function persistExamDraft(session = activeExamSession) {
-    if (!session || session.finished || session.reviewOnly) return;
+    if (!session || session.finished || session.reviewOnly) return false;
     try {
+      const now = Date.now();
+      const draftId = EXAM_DRAFT_UUID_RE.test(String(session.draftId || ''))
+        ? String(session.draftId) : createExamDraftId();
+      session.draftId = draftId;
       const snapshot = JSON.parse(JSON.stringify(session));
       delete snapshot.timerId;
       delete snapshot.questionNavPage;
       delete snapshot.showAllQuestions;
       delete snapshot.examMenuOpen;
-      snapshot.savedAt = Date.now();
-      localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(snapshot));
+      snapshot.draftId = draftId;
+      snapshot.savedAt = now;
+
+      const records = readExamDraftRecords();
+      const existingIndex = records.findIndex((record) => record.id === draftId);
+      const existing = existingIndex >= 0 ? records[existingIndex] : null;
+      const record = {
+        id: draftId,
+        createdAt: Number(existing?.createdAt) || Number(snapshot.startedAt) || now,
+        updatedAt: now,
+        version: Math.max(1, Number(existing?.version) || 1),
+        legacyIdPending: Boolean(existing?.legacyIdPending),
+        draft: snapshot
+      };
+      if (existingIndex >= 0) records[existingIndex] = record;
+      else records.push(record);
+      writeExamDraftRecords(records);
       notifyExamDraftCloudChange();
+      return true;
     } catch (error) {
       console.warn('Could not save exam draft:', error);
+      toast('บันทึกร่างข้อสอบไม่สำเร็จ · ข้อมูลที่ยังอยู่ในหน้าทำข้อสอบจะไม่ถูกลบทิ้ง');
+      return false;
     }
   }
 
-  function clearExamDraft() {
+  function clearExamDraft(draftId = activeExamSession?.draftId) {
+    if (!draftId) return false;
     try {
-      localStorage.removeItem(EXAM_DRAFT_KEY);
+      const records = readExamDraftRecords();
+      const next = records.filter((record) => record.id !== String(draftId));
+      if (next.length === records.length) return false;
+      writeExamDraftRecords(next);
       notifyExamDraftCloudChange();
-    } catch (error) { console.warn('Could not clear saved exam draft:', error); }
+      return true;
+    } catch (error) {
+      console.warn('Could not clear saved exam draft:', error);
+      toast('ลบร่างข้อสอบไม่สำเร็จ · ข้อมูลเดิมยังคงอยู่');
+      return false;
+    }
   }
 
-  function resumeSavedExam() {
-    if (!activeExamSession || activeExamSession.finished || activeExamSession.reviewOnly) {
-      activeExamSession = readSavedExamDraft();
+  function clearAllExamDrafts() {
+    try {
+      writeExamDraftRecords([]);
+      examDraftDetailsOpen.clear();
+      notifyExamDraftCloudChange();
+    } catch (error) {
+      console.warn('Could not clear all saved exam drafts:', error);
     }
-    if (!activeExamSession) {
+  }
+
+  function resumeSavedExam(draftId = '') {
+    const savedDraft = draftId
+      ? readSavedExamDraft(draftId)
+      : activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly
+        ? activeExamSession : readSavedExamDraft();
+    if (!savedDraft) {
       toast('ไม่พบข้อสอบที่ทำค้างไว้');
       render();
       return;
     }
+    if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly &&
+        String(activeExamSession.draftId || '') !== String(savedDraft.draftId || '')) {
+      captureCurrentExamQuestionDraft();
+      persistExamDraft(activeExamSession);
+    }
+    clearExamTimer();
+    activeExamSession = savedDraft;
     activeExamSession.timerId = null;
     goTo('quizgen');
     if (activeExamSession.mode === 'timed') startExamTimer();
@@ -520,7 +686,7 @@
     const resumeSummary = !resumeExam ? '' : resumeExam.mode === 'timed'
       ? 'โหมดสอบจับเวลา · เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil(((Number(resumeExam.deadlineAt) || Date.now()) - Date.now()) / 1000)))
       : 'โหมดฝึก · ตอบแล้ว ' + resumeAnswered + ' / ' + resumeExam.questions.length + ' ข้อ';
-    const resumePanel = resumeExam ? '<section class="panel exam-resume-panel"><div class="exam-resume-copy"><span class="eyebrow">EXAM IN PROGRESS</span><h3>' + escapeHTML(resumeExam.title || 'ข้อสอบที่ทำค้างไว้') + '</h3><p>' + escapeHTML(resumeSummary) + '</p><small>บันทึกในอุปกรณ์นี้ และซิงก์ผ่าน Cloud เมื่อเข้าสู่บัญชีเดียวกัน</small></div><button class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button></section>' : '';
+    const resumePanel = resumeExam ? '<section class="panel exam-resume-panel"><div class="exam-resume-copy"><span class="eyebrow">EXAM IN PROGRESS</span><h3>' + escapeHTML(resumeExam.title || 'ข้อสอบที่ทำค้างไว้') + '</h3><p>' + escapeHTML(resumeSummary) + '</p><small>บันทึกในอุปกรณ์นี้ และซิงก์ผ่าน Cloud เมื่อเข้าสู่บัญชีเดียวกัน</small></div><button class="btn btn-primary" data-action="exam-session-resume" data-draft-id="' + escapeHTML(resumeExam.draftId || '') + '">ทำข้อสอบต่อ →</button></section>' : '';
     return `
       <div class="welcome-row"><div><div class="eyebrow">PERSONAL LEARNING SPACE</div><h1>${greeting} 👋</h1><p class="muted">ค่อย ๆ เรียนรู้และพัฒนาตัวเองไปทีละวัน</p></div><div class="date-chip">◷ &nbsp;${new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
       <section class="hero-panel"><div class="hero-copy"><span class="hero-kicker">YOUR STUDY JOURNEY</span><h2>วางแผนวันนี้<br>เพื่อเป้าหมายที่ชัดเจน</h2><p>รวมตารางเรียน งาน เครื่องมือแล็บ และการทบทวนบทเรียนไว้ในพื้นที่เดียว</p><button class="btn btn-light" data-go="planner">ไปที่ Study Planner <span>→</span></button></div><div class="hero-graphic"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-orb"><span>✦</span></div><div class="float-note note-a">✓ &nbsp; Study smart</div><div class="float-note note-b">${sidebarSymbol('labmate')} &nbsp; Lab tools</div><div class="float-note note-c">${sidebarSymbol('quizgen')} &nbsp; Practice</div></div></section>
@@ -1943,40 +2109,61 @@
 
 
   function renderExamDraftCenter() {
-    const draft = getResumeExamDraft();
-    if (!draft || draft.finished || !Array.isArray(draft.questions) || !draft.questions.length) return '';
-    const total = draft.questions.length;
-    const answered = draft.answerStatus.filter(Boolean).length;
-    const progress = Math.round((answered / total) * 100);
-    const savedAt = Number(draft.savedAt || draft.startedAt) || 0;
-    const savedLabel = savedAt
-      ? new Date(savedAt).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-      : 'ยังไม่มีข้อมูลเวลาบันทึก';
-    const modeLabel = draft.mode === 'timed' ? 'สอบจับเวลา' : 'โหมดฝึก';
-    const timeLabel = draft.mode === 'timed'
-      ? (draft.deadlineAt <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((draft.deadlineAt - Date.now()) / 1000))))
-      : 'ข้อปัจจุบัน ' + (draft.index + 1) + ' / ' + total;
-    const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
-    const draftDisplayName = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา'
-      ? draftSubject + ' - ' + (draft.title || 'ข้อสอบที่ทำค้างไว้')
-      : (draft.title || 'ข้อสอบที่ทำค้างไว้');
+    const drafts = getExamDraftSyncRecords();
+    if (!drafts.length) return '';
+    const draftItems = drafts.map((record) => {
+      const draft = record.draft;
+      const total = draft.questions.length;
+      const answered = (Array.isArray(draft.answerStatus) ? draft.answerStatus : []).filter(Boolean).length;
+      const progress = total ? Math.round((answered / total) * 100) : 0;
+      const savedAt = Number(record.updatedAt || draft.savedAt || record.createdAt) || 0;
+      const savedLabel = savedAt
+        ? new Date(savedAt).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : 'ยังไม่มีข้อมูลเวลาบันทึก';
+      const modeLabel = draft.mode === 'timed' ? 'สอบจับเวลา' : 'โหมดฝึก';
+      const timeLabel = draft.mode === 'timed'
+        ? (Number(draft.deadlineAt) <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((Number(draft.deadlineAt) - Date.now()) / 1000))))
+        : 'ข้อปัจจุบัน ' + (Math.max(0, Number(draft.index) || 0) + 1) + ' / ' + total;
+      const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
+      const draftDisplayName = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา'
+        ? draftSubject + ' - ' + (draft.title || 'ข้อสอบที่ทำค้างไว้')
+        : (draft.title || 'ข้อสอบที่ทำค้างไว้');
+      const id = escapeHTML(record.id);
+      const detailsOpen = examDraftDetailsOpen.has(record.id);
+      const startedLabel = Number(draft.startedAt) ? new Date(Number(draft.startedAt)).toLocaleString('th-TH') : 'ไม่ระบุ';
+      const durationDetail = draft.mode === 'timed' ? (Number(draft.durationMinutes) || 0) + ' นาที' : 'ไม่จำกัดเวลา';
+      const deadlineDetail = draft.mode === 'timed' && Number(draft.deadlineAt)
+        ? new Date(Number(draft.deadlineAt)).toLocaleString('th-TH') : 'ไม่มี';
+      const detailsMarkup = detailsOpen
+        ? '<div class="exam-draft-detail"><span><b>รายวิชา</b>' + escapeHTML(draftSubject || 'ไม่ระบุรายวิชา') + '</span>' +
+          '<span><b>ชุดข้อสอบ</b>' + escapeHTML(draft.setId || 'ไม่ระบุ') + '</span>' +
+          '<span><b>จำนวนข้อ</b>' + total + ' ข้อ</span>' +
+          '<span><b>รูปแบบเวลา</b>' + escapeHTML(durationDetail) + '</span>' +
+          '<span><b>เริ่มทำเมื่อ</b>' + escapeHTML(startedLabel) + '</span>' +
+          '<span><b>กำหนดหมดเวลา</b>' + escapeHTML(deadlineDetail) + '</span></div>' : '';
+      return '<article class="exam-draft-item" data-draft-id="' + id + '">' +
+        '<div class="exam-draft-item-copy"><div class="exam-draft-item-title-row"><h3>' + escapeHTML(draftDisplayName) + '</h3>' +
+        '<span class="exam-draft-mode">' + escapeHTML(modeLabel) + '</span></div>' +
+        '<div class="exam-draft-center-meta"><span>' + answered + ' / ' + total + ' ข้อที่ตอบแล้ว</span><span>' + escapeHTML(timeLabel) + '</span></div>' +
+        '<div class="exam-draft-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
+        '<span style="width:' + progress + '%"></span></div>' +
+        '<small>บันทึกล่าสุด ' + escapeHTML(savedLabel) + '</small></div>' +
+        '<div class="exam-draft-item-actions"><button type="button" class="btn btn-primary" data-action="exam-session-resume" data-draft-id="' + id + '">ทำต่อ →</button>' +
+        '<button type="button" class="btn btn-outline" data-action="exam-draft-details-toggle" data-draft-id="' + id + '" aria-expanded="' + detailsOpen + '">รายละเอียด</button>' +
+        '<button type="button" class="btn btn-outline exam-draft-discard-button" data-action="exam-draft-discard" data-draft-id="' + id + '">ลบร่าง</button></div>' + detailsMarkup + '</article>';
+    }).join('');
     return '<aside class="panel exam-draft-center exam-draft-floating' + (examDraftCenterCollapsed ? ' is-collapsed' : '') + '" aria-label="Exam Draft Center">' +
       '<div class="exam-draft-center-heading exam-draft-floating-heading"><div>' +
       '<span class="eyebrow">EXAM DRAFT CENTER</span><h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2>' +
-      '<p class="exam-draft-floating-subtitle">' + escapeHTML(draftDisplayName) + '</p></div>' +
-      '<span class="exam-draft-local-pill">บันทึกในเครื่อง · Cloud Sync เมื่อเข้าสู่ระบบ</span>' +
+      '<p class="exam-draft-floating-subtitle">บันทึกไว้ ' + drafts.length + ' ชุด</p></div>' +
+      '<span class="exam-draft-local-pill">บันทึกในเครื่อง · Cloud Sync</span>' +
       '<button type="button" class="exam-draft-floating-toggle" data-action="exam-draft-toggle" aria-controls="examDraftFloatingBody" aria-expanded="' + (!examDraftCenterCollapsed) + '" aria-label="' + (examDraftCenterCollapsed ? 'ขยาย Exam Draft Center' : 'ย่อ Exam Draft Center') + '">' +
       (examDraftCenterCollapsed ? '⌃' : '⌄') + '</button></div>' +
       '<div class="exam-draft-floating-body" id="examDraftFloatingBody">' +
-      '<div class="exam-draft-center-content"><div class="exam-draft-center-copy">' +
-      '<div class="exam-draft-center-meta"><span>' + escapeHTML(modeLabel) + '</span><span>' + answered + ' / ' + total + ' ข้อที่ตอบแล้ว</span><span>' + escapeHTML(timeLabel) + '</span></div>' +
-      '<div class="exam-draft-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
-      '<span style="width:' + progress + '%"></span></div>' +
-      '<small>บันทึกล่าสุด ' + escapeHTML(savedLabel) + '</small></div>' +
-      '<div class="exam-draft-center-actions"><button type="button" class="btn btn-primary" data-action="exam-session-resume">ทำข้อสอบต่อ →</button>' +
-      '<button type="button" class="btn btn-outline exam-draft-discard-button" data-action="exam-draft-discard">ลบร่าง</button></div></div>' +
-      '<p class="exam-draft-center-note">ร่างจะถูกบันทึกในอุปกรณ์นี้และซิงก์ข้ามอุปกรณ์เมื่อเข้าสู่บัญชีเดียวกันและ Cloud Sync สำเร็จ ร่างที่ยังไม่ส่งจะไม่ถูกนับเป็นผลสอบ</p></div></aside>';
+      '<div class="exam-draft-list">' + draftItems + '</div>' +
+      '<p class="exam-draft-center-note">แต่ละร่างบันทึกแยกกัน · ร่างที่ยังไม่ส่งจะไม่ถูกนับเป็นผลสอบ · ข้อสอบจับเวลาจะส่งอัตโนมัติเมื่อหมดเวลา</p></div></aside>';
   }
+
 
   function renderNewQuizGen() {
     const sets = getStudySets();
@@ -2510,6 +2697,10 @@
     attemptReviewVisible = false;
     const set = getExamSets().find((item) => item.id === setId);
     if (!set || !set.questions.length) { toast('ไม่พบชุดข้อสอบนี้'); return; }
+    if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      captureCurrentExamQuestionDraft();
+      persistExamDraft(activeExamSession);
+    }
     clearExamTimer();
     const isTimed = mode === 'timed';
     const minutes = Math.max(1, Math.min(180, Number(durationMinutes) || 30));
@@ -2518,6 +2709,7 @@
       ? orderedQuestions.findIndex((question) => String(question.id) === String(options.startQuestionId)) : 0;
     const startIndex = requestedQuestionIndex >= 0 ? requestedQuestionIndex : 0;
     activeExamSession = {
+      draftId: createExamDraftId(),
       setId: set.id, title: set.title, subjectId: set.subjectId,
       questions: orderedQuestions, index: startIndex, questionNavPage: Math.floor(startIndex / 10), showAllQuestions: false,
       startedAt: Date.now(), finishedAt: null, elapsedSeconds: 0, reviewVisible: false,
@@ -2547,6 +2739,10 @@
     const set = getExamSets().find((item) => String(item.id) === String(meta.id));
     const savedFlags = getQuestionBookmark(question.id);
 
+    if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      captureCurrentExamQuestionDraft();
+      persistExamDraft(activeExamSession);
+    }
     clearExamTimer();
     activeExamSession = {
       setId: meta.id,
@@ -2708,18 +2904,21 @@
       unansweredCount
     };
     if (details.length) details[0].sessionMeta = sessionMeta;
-    const result = {
-      id: uid(),
+    const stableAttemptId = EXAM_DRAFT_UUID_RE.test(String(session.draftId || ''))
+      ? String(session.draftId) : (session.draftId = createExamDraftId());
+    const existingAttempt = state.attempts.find((attempt) => String(attempt.id) === stableAttemptId);
+    const result = existingAttempt || {
+      id: stableAttemptId,
       title: session.title + (session.mode === 'timed' ? ' · สอบจับเวลา' : ' · โหมดฝึก'),
       subject: session.subjectId ? subjectName(session.subjectId) : 'ทุกวิชา',
       score, total, percent: total ? Math.round(score / total * 100) : 0,
       createdAt: session.finishedAt, details
     };
-    state.attempts.push(result);
-    saveState();
-    clearExamDraft();
-    session.result = result;
+    if (!existingAttempt) state.attempts.push(result);
     session.finished = true;
+    saveState();
+    clearExamDraft(session.draftId);
+    session.result = result;
     clearExamTimer();
   }
 
@@ -4027,8 +4226,13 @@
     } else if (action === 'exam-draft-toggle') {
       examDraftCenterCollapsed = !examDraftCenterCollapsed;
       render();
+    } else if (action === 'exam-draft-details-toggle') {
+      const draftId = String(actionButton.dataset.draftId || '');
+      if (examDraftDetailsOpen.has(draftId)) examDraftDetailsOpen.delete(draftId);
+      else examDraftDetailsOpen.add(draftId);
+      render();
     } else if (action === 'exam-session-resume') {
-      resumeSavedExam();
+      resumeSavedExam(actionButton.dataset.draftId || '');
     } else if (action === 'question-bookmark-toggle') {
       const current = getQuestionBookmark(id);
       updateQuestionBookmark(id, 'isBookmarked', !current?.isBookmarked);
@@ -4050,11 +4254,15 @@
     } else if (action === 'saved-question-unreview') {
       updateQuestionBookmark(id, 'markedForReview', false);
     } else if (action === 'exam-draft-discard') {
-      const savedDraft = readSavedExamDraft();
+      const draftId = String(actionButton.dataset.draftId || '');
+      const savedDraft = readSavedExamDraft(draftId);
       if (savedDraft && confirm('ต้องการลบร่างข้อสอบ "' + (savedDraft.title || 'ข้อสอบที่ทำค้างไว้') + '" หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้')) {
-        clearExamTimer();
-        activeExamSession = null;
-        clearExamDraft();
+        if (String(activeExamSession?.draftId || '') === String(draftId)) {
+          clearExamTimer();
+          activeExamSession = null;
+        }
+        clearExamDraft(draftId);
+        examDraftDetailsOpen.delete(draftId);
         toast('ลบร่างข้อสอบแล้ว');
         render();
       }
@@ -4480,7 +4688,7 @@
       if (confirm('ต้องการออกจากแบบทดสอบหรือไม่? คำตอบที่เลือกจะไม่ถูกบันทึก')) { activeQuiz = null; render(); }
     } else if (action === 'clear-data') {
       if (confirm('ยืนยันล้างรายวิชา งาน ข้อสอบ และประวัติทั้งหมดหรือไม่? แนะนำให้ Export ก่อน')) {
-        clearExamTimer(); clearExamDraft(); stopStudyAutoPlay(activeStudySession); state = structuredClone(defaultState); activeStudySession = null; studySetDraft = null; activeExamSession = null; examSetDraft = null; viewingAttemptId = ''; attemptReviewVisible = false; saveState(); goTo('dashboard'); toast('ล้างข้อมูลแล้ว');
+        clearExamTimer(); clearAllExamDrafts(); stopStudyAutoPlay(activeStudySession); state = structuredClone(defaultState); activeStudySession = null; studySetDraft = null; activeExamSession = null; examSetDraft = null; viewingAttemptId = ''; attemptReviewVisible = false; saveState(); goTo('dashboard'); toast('ล้างข้อมูลแล้ว');
       }
     }
   });
@@ -4854,10 +5062,24 @@
             state[key] = [...map.values()];
           }
         });
-        if (imported.examDraft && typeof imported.examDraft === 'object' &&
-            imported.examDraft.finished !== true && Array.isArray(imported.examDraft.questions) &&
-            imported.examDraft.questions.length) {
-          localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(imported.examDraft));
+        const importedDrafts = Array.isArray(imported.exam_drafts) ? imported.exam_drafts :
+          (imported.examDraft && typeof imported.examDraft === 'object' ? [{ draft: imported.examDraft }] : []);
+        if (importedDrafts.length) {
+          const records = readExamDraftRecords();
+          importedDrafts.forEach((entry) => {
+            const sourceDraft = entry?.draft && typeof entry.draft === 'object' ? entry.draft : entry;
+            if (!isValidExamDraftPayload(sourceDraft)) return;
+            const id = EXAM_DRAFT_UUID_RE.test(String(entry?.id || sourceDraft.draftId || ''))
+              ? String(entry?.id || sourceDraft.draftId) : createExamDraftId();
+            const existingIndex = records.findIndex((record) => record.id === id);
+            const draft = { ...sourceDraft, draftId: id };
+            const createdAt = Number(entry?.createdAt || sourceDraft.startedAt) || Date.now();
+            const record = { id, createdAt, updatedAt: Number(entry?.updatedAt || sourceDraft.savedAt) || createdAt,
+              version: Math.max(1, Number(entry?.version) || 1), draft };
+            if (existingIndex >= 0) records[existingIndex] = record;
+            else records.push(record);
+          });
+          writeExamDraftRecords(records);
           notifyExamDraftCloudChange();
         }
         saveState(); render(); toast('นำเข้าข้อมูลสำเร็จ');
@@ -4870,7 +5092,8 @@
   }
   $('#pageContent').addEventListener('click', (event) => {
     if (event.target.id === 'exportData') {
-      const payload = { app: 'MedStudyFlow', version: 1, exportedAt: new Date().toISOString(), ...state, examDraft: readRawExamDraftForSync(), studyPlannerSettings };
+      const payload = { app: 'MedStudyFlow', version: 2, exportedAt: new Date().toISOString(), ...state,
+        exam_drafts: getExamDraftSyncRecords(), examDraft: readRawExamDraftForSync(), studyPlannerSettings };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = `medstudyflow-backup-${todayISO()}.json`; anchor.click(); URL.revokeObjectURL(url);
@@ -4907,6 +5130,40 @@
   // Bridge lets cloud.js safely load remote data and observe local changes.
   window.MedStudyFlowBridge = {
     onLocalStateChanged: null,
+    reconcileLegacyExamDrafts(remoteState, userId) {
+      if (!EXAM_DRAFT_UUID_RE.test(String(userId || ''))) return;
+      const records = readExamDraftRecords();
+      const pending = records.filter((record) => record.legacyIdPending);
+      if (!pending.length) return;
+      const legacyCloud = (Array.isArray(remoteState?.exam_drafts) ? remoteState.exam_drafts : [])
+        .find((record) => String(record.id) === String(userId));
+      const localLegacy = pending.sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0))[0];
+      let changed = false;
+      if (legacyCloud && localLegacy) {
+        const localStarted = Number(localLegacy.draft?.startedAt) || 0;
+        const cloudStarted = Number(legacyCloud.draft?.startedAt) || 0;
+        const sameSet = String(localLegacy.draft?.setId || '') === String(legacyCloud.draft?.setId || '');
+        // The original schema used the account UUID as its sole draft ID. Reuse
+        // that ID only when the local and remote payloads identify the same exam run.
+        if (sameSet && localStarted && localStarted === cloudStarted &&
+            !records.some((record) => record.id === String(userId) && record !== localLegacy)) {
+          localLegacy.id = String(userId);
+          localLegacy.draft.draftId = String(userId);
+          legacyCloud.draft = { ...legacyCloud.draft, draftId: String(userId) };
+          localLegacy.version = Math.max(1, Number(legacyCloud.version) || 1);
+        }
+      }
+      records.forEach((record) => {
+        if (record.legacyIdPending) {
+          record.legacyIdPending = false;
+          changed = true;
+        }
+      });
+      if (changed) {
+        try { writeExamDraftRecords(records); }
+        catch (error) { console.warn('Could not finalize the legacy exam draft migration:', error); }
+      }
+    },
     getState() {
       const snapshot = structuredClone(state);
       snapshot.exam_drafts = getExamDraftSyncRecords();
