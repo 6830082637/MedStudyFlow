@@ -1375,14 +1375,14 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(restoredCenter).toHaveCSS('border-top-width', '0px');
   await expect(restoredCenter).toHaveCSS('box-shadow', 'none');
   const compactHeight = await activeDraft.evaluate((node) => Math.round(node.getBoundingClientRect().height));
-  expect(compactHeight).toBeLessThanOrEqual(74);
-  expect(compactHeight).toBeGreaterThanOrEqual(65);
+  expect(compactHeight).toBeLessThanOrEqual(60);
+  expect(compactHeight).toBeGreaterThanOrEqual(50);
   const visibleDraftCount = () => restoredCenter.locator('.exam-draft-item').evaluateAll((nodes) =>
     nodes.filter((node) => getComputedStyle(node).visibility === 'visible').length
   );
 
-  // The current card exits completely before the next card is made visible.
-  // Expanding first also verifies that the full design is collapsed, not clipped.
+  // The current and adjacent card travel together like a vertical video feed.
+  // Expanding first verifies the action buttons remain fixed while content scrolls.
   await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
   await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
   const expandedHeight = await activeDraft.evaluate((node) => Math.round(node.getBoundingClientRect().height));
@@ -1393,11 +1393,13 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await page.mouse.wheel(0, 520);
   const outgoingToFirst = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(outgoingToFirst).toContainText('E2E Multi Draft Two');
-  await expect(outgoingToFirst).toHaveClass(/is-leaving-up/);
+  await expect(outgoingToFirst).toHaveClass(/is-sliding-out-up/);
   const incomingFirst = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
   await expect(incomingFirst).toHaveAttribute('aria-hidden', 'true');
-  await expect.poll(visibleDraftCount).toBeLessThanOrEqual(1);
-  // The entire card travels beyond the stage edge; it is not clipped by a white viewport.
+  await expect.poll(visibleDraftCount).toBe(2);
+  const incomingMotionCard = incomingFirst;
+  await expect(incomingMotionCard).toHaveClass(/is-sliding-in-from-bottom/);
+  // The entire current card travels out while its neighbour enters from below.
   await page.waitForTimeout(330);
   const outgoingOffset = await outgoingToFirst.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42);
   expect(Math.abs(outgoingOffset)).toBeGreaterThan(compactHeight * 0.8);
@@ -1418,10 +1420,11 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await page.mouse.wheel(0, -520);
   const outgoingToSecond = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(outgoingToSecond).toContainText('E2E Multi Draft One');
-  await expect(outgoingToSecond).toHaveClass(/is-leaving-down/);
+  await expect(outgoingToSecond).toHaveClass(/is-sliding-out-down/);
   await page.waitForTimeout(330);
   const reverseOffset = await outgoingToSecond.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42);
   expect(Math.abs(reverseOffset)).toBeGreaterThan(compactHeight * 0.8);
+  await expect.poll(visibleDraftCount).toBe(2);
   const incomingSecond = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
   await expect(incomingSecond).toHaveAttribute('aria-hidden', 'true');
   const second = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
@@ -1442,7 +1445,9 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await page.locator('.exam-draft-feed-stage').hover();
   await page.mouse.wheel(0, 520);
   const outgoingBeforeDelete = page.locator('.exam-draft-center .exam-draft-item[aria-hidden="false"]');
-  await expect(outgoingBeforeDelete).toHaveClass(/is-leaving-up/);
+  await expect(outgoingBeforeDelete).toHaveClass(/is-sliding-out-up/);
+  const enteringBeforeDelete = page.locator('.exam-draft-center .exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
+  await expect(enteringBeforeDelete).toHaveClass(/is-sliding-in-from-bottom/);
   const first = page.locator('.exam-draft-center .exam-draft-item[aria-hidden="false"]');
   await expect(first).toContainText('E2E Multi Draft One');
   await first.locator('[data-action="exam-draft-toggle"]').click();
