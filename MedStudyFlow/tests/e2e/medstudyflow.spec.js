@@ -2261,6 +2261,52 @@ test('saved Flashcard review opens only the selected card and clears Mark for Re
 });
 
 
+
+test('Exam dropdown stays open and usable during a Cloud-driven state update', async ({ page }) => {
+  const question = {
+    id: 'e2e-cloud-menu-stability-question',
+    subjectId: '',
+    topic: '__MSF_EXAM__|cloud-menu-stability|Cloud%20Menu%20Stability|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000005000
+  };
+  await preparePage(page);
+  await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
+    }));
+  }, question);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Cloud Menu Stability' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  const toggle = page.locator('[data-action="exam-session-menu-toggle"]');
+  await toggle.click();
+  const menu = page.locator('.exam-session-menu');
+  await expect(menu).toBeVisible();
+
+  await page.evaluate(() => {
+    const snapshot = window.MedStudyFlowBridge.getState();
+    snapshot.tasks.push({
+      id: 'e2e-cloud-change-with-menu-open', subjectId: '',
+      title: 'Cloud update with exam menu open', due: '',
+      kind: 'อ่านหนังสือ', notes: '', done: false, createdAt: Date.now()
+    });
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+
+  await expect(menu).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.locator('[data-action="exam-theme-toggle"]')).toBeVisible();
+});
+
+
 test('exam question workspace combines prompt and choices, shows Bookmark stars, and saves drawing tools and scratchpad strokes', async ({ page }) => {
   const questionId = 'e2e-annotation-question';
   const examQuestion = {
