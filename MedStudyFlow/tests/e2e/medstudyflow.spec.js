@@ -1155,15 +1155,21 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await openQuizGen(page);
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('ข้อสอบที่ทำค้างไว้');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('บันทึกไว้ 1 ชุด');
-  await expect(draftCenter.locator('.exam-draft-item h3')).toContainText('CLIN HEMA - E2E Draft Center Resume');
-  await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
+  await expect(draftCenter.locator('.edc-feed-count')).toHaveText('บันทึกไว้ 1 ชุด');
+  const draftCard = draftCenter.locator('.exam-draft-item');
+  await expect(draftCard.locator('.collapsed-copy strong')).toContainText('E2E Draft Center Resume');
+  await expect(draftCard).toContainText('CLIN HEMA');
+  await expect(draftCenter).toContainText('1 / 1 ข้อ');
   await expect(draftCenter).toContainText('บันทึกล่าสุด');
   await expect(draftCenter).toContainText('บันทึกในเครื่อง');
-  await expect(draftCenter).toHaveCSS('position', 'fixed');
-  const draftBody = draftCenter.locator('.exam-draft-floating-body');
-  const draftToggle = draftCenter.locator('[data-action="exam-draft-toggle"]');
+  await expect(draftCenter).not.toHaveCSS('position', 'fixed');
+  await expect(draftCard).toHaveClass(/is-collapsed/);
+  const draftBody = draftCard.locator('.draft-card-content');
+  const draftToggle = draftCard.locator('[data-action="exam-draft-toggle"]');
+  await expect(draftBody).toBeHidden();
+  await draftToggle.click();
   await expect(draftBody).toBeVisible();
+  await expect(draftToggle).toHaveAttribute('aria-expanded', 'true');
   await draftToggle.click();
   await expect(draftBody).toBeHidden();
   await expect(draftToggle).toHaveAttribute('aria-expanded', 'false');
@@ -1197,7 +1203,9 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
 
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('E2E Draft Center Discard');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('บันทึกไว้ 1 ชุด');
+  await expect(draftCenter.locator('.edc-feed-count')).toHaveText('บันทึกไว้ 1 ชุด');
+  await draftCenter.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(draftCenter.locator('.draft-card-content')).toBeVisible();
   await page.evaluate(() => {
     const responses = [false, true];
     window.confirm = () => responses.shift() ?? false;
@@ -1337,8 +1345,29 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await openQuizGen(page);
   const restoredCenter = page.locator('.exam-draft-center');
   await expect(restoredCenter.locator('.exam-draft-item')).toHaveCount(2);
+  const feedStage = restoredCenter.locator('.exam-draft-feed-stage');
+  const activeDraft = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
+  await expect(activeDraft).toContainText('E2E Multi Draft Two');
+  await expect(activeDraft).toHaveClass(/is-collapsed/);
+  await expect(feedStage).toHaveCSS('overflow', 'hidden');
 
-  const second = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
+  // Expanding the active draft and scrolling down collapses it before the next
+  // independent card moves into the fixed feed viewport.
+  await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
+  await feedStage.hover();
+  await page.mouse.wheel(0, 520);
+  const firstActive = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
+  await expect(firstActive).toContainText('E2E Multi Draft One');
+  await expect(firstActive).toHaveClass(/is-collapsed/);
+  await expect(firstActive.locator('.draft-card-content')).toBeHidden();
+
+  // Navigate back up, open the details and resume the selected draft.
+  await feedStage.hover();
+  await page.mouse.wheel(0, -520);
+  const second = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
+  await expect(second).toContainText('E2E Multi Draft Two');
+  await second.locator('[data-action="exam-draft-toggle"]').click();
   await second.locator('[data-action="exam-draft-details-toggle"]').click();
   await expect(second.locator('.exam-draft-detail')).toContainText('1 ข้อ');
   await second.locator('[data-action="exam-session-resume"]').click();
@@ -1346,7 +1375,12 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await exitExamSession(page);
   await openQuizGen(page);
 
-  const first = page.locator('.exam-draft-center .exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
+  // Select the first draft through the vertical feed, then delete it.
+  await page.locator('.exam-draft-feed-stage').hover();
+  await page.mouse.wheel(0, 520);
+  const first = page.locator('.exam-draft-center .exam-draft-item[aria-hidden="false"]');
+  await expect(first).toContainText('E2E Multi Draft One');
+  await first.locator('[data-action="exam-draft-toggle"]').click();
   await first.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(1);
   await expect(page.locator('.exam-draft-center')).toContainText('E2E Multi Draft Two');
