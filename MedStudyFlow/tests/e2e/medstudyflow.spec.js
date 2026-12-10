@@ -24,6 +24,7 @@ async function preparePage(page) {
   );
   await page.addInitScript(() => {
     window.confirm = () => true;
+    window.__MSF_NATIVE_SCROLL_TO__ = window.scrollTo.bind(window);
     window.scrollTo = () => {};
   });
 }
@@ -884,6 +885,13 @@ test('Cloud Realtime refreshes remote changes and retries offline edits without 
   await page.locator('#cloudPassword').fill('test-password-123');
   await page.locator('#cloudLogin').click();
   await expect(page.locator('#cloudStatusLine')).toContainText('รับการเพิ่ม/แก้ไข และตรวจรายการลบทุก 30 วินาที');
+
+  await page.evaluate(() => {
+    window.__MSF_PAGE_NODE_BEFORE_NOOP_SYNC__ = document.querySelector('#pageContent').firstElementChild;
+    window.__MSF_E2E_REALTIME__.emit('tasks');
+  });
+  await page.waitForTimeout(1100);
+  expect(await page.evaluate(() => window.__MSF_PAGE_NODE_BEFORE_NOOP_SYNC__ === document.querySelector('#pageContent').firstElementChild)).toBeTruthy();
 
   const filters = await page.evaluate(() => window.__MSF_E2E_REALTIME__.channels
     .flatMap((channel) => channel.handlers.map((handler) => handler.filter)));
@@ -2304,8 +2312,21 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   const mainCanvasBox = await page.locator('#examAnnotationCanvas').boundingBox();
   await page.mouse.move(mainCanvasBox.x + 70, mainCanvasBox.y + 150);
   await page.mouse.down();
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => {
+    window.__MSF_ACTIVE_CANVAS_BEFORE_REFRESH__ = document.querySelector('#examAnnotationCanvas');
+    const snapshot = window.MedStudyFlowBridge.getState();
+    snapshot.tasks.push({ id: 'e2e-cloud-refresh-during-draw', subjectId: '', title: 'Refresh during drawing', due: '', kind: 'อ่านหนังสือ', notes: '', done: false, createdAt: Date.now() });
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+  expect(await page.evaluate(() => window.__MSF_ACTIVE_CANVAS_BEFORE_REFRESH__ === document.querySelector('#examAnnotationCanvas'))).toBeTruthy();
+  await page.waitForTimeout(1200);
   await page.mouse.move(mainCanvasBox.x + 170, mainCanvasBox.y + 190, { steps: 5 });
   await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => {
+    const records = JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]');
+    return records[0]?.draft?.annotationsByQuestion?.['e2e-annotation-question']?.length || 0;
+  })).toBe(1);
 
   await page.locator('[data-action="exam-add-space"]').click();
   const scratchpadPanel = page.locator('#examScratchpadPanel');
@@ -3071,6 +3092,59 @@ test('QuizGen creation menu and unsaved Flashcard and exam forms survive Cloud S
   await expect(page.locator('.quizgen-create-modal')).toBeVisible();
   await expect(page.locator('.exam-draft-card')).toHaveCount(1);
   await expect(examForm.locator('input[name="title"]')).toHaveValue('Cloud Refresh Exam');
+});
+
+
+
+test('Cloud state refresh preserves focused form input and scroll position', async ({ page }) => {
+  const subjects = Array.from({ length: 30 }, (_, index) => ({
+    id: 'e2e-subject-' + index, name: 'Subject ' + (index + 1), code: 'MT ' + (index + 1), description: ''
+  }));
+  await preparePage(page);
+  await page.addInitScript((items) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: items, tasks: [], questions: [], attempts: [], bookmarks: []
+    }));
+  }, subjects);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="subjects"]').click();
+
+  const name = page.locator('#subjectForm input[name="name"]');
+  const code = page.locator('#subjectForm input[name="code"]');
+  const description = page.locator('#subjectForm textarea[name="description"]');
+  await name.fill('Unsaved subject name');
+  await code.fill('MT 999');
+  await description.fill('Unsaved notes that must remain available after a refresh.');
+  await description.focus();
+
+  await page.evaluate(() => {
+    window.scrollTo = window.__MSF_NATIVE_SCROLL_TO__;
+    const scroller = document.querySelector('.main-area');
+    if (scroller) scroller.scrollTop = 420;
+    window.scrollTo(0, 420);
+    const snapshot = window.MedStudyFlowBridge.getState();
+    snapshot.tasks.push({
+      id: 'e2e-refresh-task', subjectId: '', title: 'Remote update while editing',
+      due: '', kind: 'อ่านหนังสือ', notes: '', done: false, createdAt: Date.now()
+    });
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+
+  await expect(description).toBeFocused();
+  await expect(name).toHaveValue('Unsaved subject name');
+  await expect(code).toHaveValue('MT 999');
+  await expect(description).toHaveValue('Unsaved notes that must remain available after a refresh.');
+
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.waitForTimeout(420);
+  await expect(name).toHaveValue('Unsaved subject name');
+  await expect(code).toHaveValue('MT 999');
+  await expect(description).toHaveValue('Unsaved notes that must remain available after a refresh.');
+  const scroll = await page.evaluate(() => ({
+    window: window.scrollY,
+    main: document.querySelector('.main-area')?.scrollTop || 0
+  }));
+  expect(Math.max(scroll.window, scroll.main)).toBeGreaterThan(200);
 });
 
 
