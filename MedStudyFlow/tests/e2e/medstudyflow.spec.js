@@ -555,6 +555,8 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   expect(mobileToolbar.count).toBe(5);
   expect(mobileToolbar.overflow).toBe(false);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
 
   await page.locator('[data-action="study-test-mode-enter"]').click();
   await expect(page.locator('body')).toHaveClass(/study-test-focus-mode/);
@@ -2561,6 +2563,8 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
 
   await menuToggle.click();
+  await page.locator('.exam-question-divider').click();
+  await expect(page.locator('#examSessionMenu')).toHaveCount(0);
   await page.locator('[data-action="exam-question-picker-open"]').click();
   const statusLegend = page.locator('.exam-question-picker-modal .exam-navigation-legend');
   await expect(statusLegend).toBeVisible();
@@ -4532,7 +4536,8 @@ test('Dark Workspace card blends into Sidebar and the MT avatar crossfades witho
       await new Promise((resolve) => requestAnimationFrame(resolve));
       const style = getComputedStyle(element);
       values.push({
-        backgroundImage: style.backgroundImage,
+        lightLayerOpacity: getComputedStyle(element, '::before').opacity,
+        darkLayerOpacity: getComputedStyle(element, '::after').opacity,
         color: style.color
       });
     }
@@ -4540,15 +4545,19 @@ test('Dark Workspace card blends into Sidebar and the MT avatar crossfades witho
   });
 
   const lightAvatar = await avatar.evaluate((element) => {
-    const style = getComputedStyle(element);
+    const lightLayer = getComputedStyle(element, '::before');
     return {
-      backgroundImage: style.backgroundImage,
-      transitionProperty: style.transitionProperty,
-      transitionDuration: style.transitionDuration
+      lightLayerImage: lightLayer.backgroundImage,
+      transitionProperty: lightLayer.transitionProperty,
+      transitionDuration: lightLayer.transitionDuration,
+      lightLayerOpacity: lightLayer.opacity,
+      darkLayerOpacity: getComputedStyle(element, '::after').opacity
     };
   });
-  expect(lightAvatar.backgroundImage).toContain('238, 242, 255');
-  expect(lightAvatar.transitionProperty).toContain('background-image');
+  expect(lightAvatar.lightLayerImage).toContain('238, 242, 255');
+  expect(lightAvatar.transitionProperty).toContain('opacity');
+  expect(lightAvatar.lightLayerOpacity).toBe('1');
+  expect(lightAvatar.darkLayerOpacity).toBe('0');
   const avatarDurationsInMs = lightAvatar.transitionDuration.split(',').map((part) => {
     const duration = part.trim();
     const amount = Number.parseFloat(duration);
@@ -4560,6 +4569,11 @@ test('Dark Workspace card blends into Sidebar and the MT avatar crossfades witho
   // sidebar gradient, while the avatar's matching linear gradients interpolate.
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  const lightToDarkSamples = await sampleAvatarTransition();
+  expect(new Set(lightToDarkSamples.map((sample) => sample.lightLayerOpacity)).size).toBeGreaterThan(2);
+  expect(new Set(lightToDarkSamples.map((sample) => sample.darkLayerOpacity)).size).toBeGreaterThan(2);
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('0');
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element, '::after').opacity)).toBe('1');
   await expect.poll(() => workspace.evaluate((element) =>
     getComputedStyle(element).backgroundColor
   )).toBe('rgba(255, 255, 255, 0.035)');
@@ -4577,16 +4591,12 @@ test('Dark Workspace card blends into Sidebar and the MT avatar crossfades witho
   expect(darkCard.borderColor).toBe('rgba(198, 160, 232, 0.12)');
   expect(darkCard.boxShadow).toContain('inset');
 
-  const lightToDarkSamples = await sampleAvatarTransition();
-  expect(new Set(lightToDarkSamples.map((sample) => sample.backgroundImage)).size).toBeGreaterThan(2);
-  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element).backgroundImage))
-    .toContain('217, 196, 240');
-
-  // Dark -> Light uses the same interpolable gradient pair in reverse.
+  // Dark -> Light uses the same two opacity layers in reverse.
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   const darkToLightSamples = await sampleAvatarTransition();
-  expect(new Set(darkToLightSamples.map((sample) => sample.backgroundImage)).size).toBeGreaterThan(2);
-  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element).backgroundImage))
-    .toContain('238, 242, 255');
+  expect(new Set(darkToLightSamples.map((sample) => sample.lightLayerOpacity)).size).toBeGreaterThan(2);
+  expect(new Set(darkToLightSamples.map((sample) => sample.darkLayerOpacity)).size).toBeGreaterThan(2);
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('1');
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element, '::after').opacity)).toBe('0');
 });
