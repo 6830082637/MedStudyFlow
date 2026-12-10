@@ -135,7 +135,20 @@
         return { ...base, is_bookmarked: Boolean(item.isBookmarked), marked_for_review: Boolean(item.markedForReview), updated_at: dateToIso(item.updatedAt || item.createdAt) };
       }
       if (table === 'exam_drafts') {
-        return { ...base, draft: item.draft && typeof item.draft === 'object' ? item.draft : {}, updated_at: dateToIso(item.updatedAt || item.createdAt) };
+        const draft = item.draft && typeof item.draft === 'object' && !Array.isArray(item.draft) ? item.draft : {};
+        const mode = draft.mode === 'timed' ? 'timed' : 'practice';
+        const deadline = Number(draft.deadlineAt);
+        const status = mode === 'timed' && Number.isFinite(deadline) && deadline > 0 && deadline <= Date.now() ? 'expired' : 'in_progress';
+        const subjectId = String(draft.subjectId || '');
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        return {
+          ...base, exam_set_id: String(draft.setId || '') || null,
+          subject_id: uuidPattern.test(subjectId) ? subjectId : null,
+          title: String(draft.title || 'ข้อสอบที่ทำค้างไว้'), mode, status,
+          deadline_at: Number.isFinite(deadline) && deadline > 0 ? dateToIso(deadline) : null,
+          draft, revision: Math.max(1, Number(item.version) || 1),
+          updated_at: dateToIso(item.updatedAt || item.createdAt)
+        };
       }
       throw new Error('Unknown MedStudyFlow table: ' + table);
     });
@@ -172,7 +185,12 @@
         if (typeof draft === 'string') {
           try { draft = JSON.parse(draft); } catch (error) { draft = null; }
         }
-        return { ...base, draft: draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : {}, updatedAt: Date.parse(row.updated_at) || base.createdAt };
+        return {
+          ...base,
+          draft: draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : {},
+          updatedAt: Date.parse(row.updated_at) || base.createdAt,
+          version: Math.max(1, Number(row.revision) || 1)
+        };
       }
       throw new Error('Unknown MedStudyFlow table: ' + table);
     });

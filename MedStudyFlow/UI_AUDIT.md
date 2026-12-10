@@ -161,3 +161,52 @@ A 360px browser regression isolated the remaining 18px overflow to the fourth Qu
 - Added Dark Mode styling for default nested option cards, hover/elevated state, and selected/checked Lavender state. The option label and nested text span explicitly use the accessible primary foreground to override the original Light Mode `!important` declaration.
 - Added E2E checks for visible option label/span color plus Default, Hover and Selected background/border states.
 - Final Service Worker cache version: `mt-studyflow-v50`.
+
+
+## Lavender Twilight reference-led redesign — 7 December 2026
+
+### Reference and source audit
+- Used the owner-provided Dashboard screenshot as the principal visual reference. The current Vanilla HTML/CSS/JavaScript shell already contained the correct data-backed Dashboard content blocks (welcome/date, orbital hero, conditional exam-resume banner, four statistics and two lower panels), so the redesign preserves the existing render functions and action hooks.
+- The prior Light Mode used a pale Blue Gray canvas and a light sidebar, which did not match the reference's navy-to-purple sidebar, pale blue topbar and soft lavender workspace. The shared design layer is therefore extended with the specified Lavender Twilight Light tokens and shell geometry.
+- The existing Blue Hour Lavender Dark Mode token set remains the paired dark theme. Only its shell surfaces and visual gradient are refined to align with the new Light Mode geometry.
+
+### Implemented on `feat/lavender-twilight-platform-redesign`
+- Light Mode palette now uses the reference canvas/surface/lavender palette, deep navy typography and the exact navy-to-purple sidebar gradient.
+- Sidebar keeps the original MT logo, navigation labels, Local-first status and Settings/Backup action. It adds a translucent Personal Workspace card, Lavender active-navigation state, low-opacity CSS botanical decoration and a gradient depth treatment.
+- Topbar height is aligned to 62px, keeps existing breadcrumb, dynamically inserted real Cloud/account status, date, theme toggle and avatar, and uses a pale blue surface.
+- Shared content width/padding, page headings, cards, form controls and primary buttons use a consistent soft-radius/soft-shadow system. Dashboard hero, orbital decoration, actual exam-draft banner and four data-backed statistics receive the reference gradient and spacing.
+- Responsive shell uses the existing drawer, click-away and Escape handlers; no interaction handler was replaced. The stylesheet adds a mobile backdrop and compact content geometry.
+- Appearance browser theme-color follows the Lavender Twilight Light canvas (#F5F6FC). The Service Worker cache is v51.
+- Corrected a pre-existing Dark Mode test expectation: `--primary` is #C6A0E8 per the user-specified palette; #B98AD6 belongs to `--primary-strong`. This was the only cause of the prior PR #54 CI failure; the source implementation already used the correct token.
+
+### Preservation boundary
+- No changes to app.js rendering/business logic, Cloud Sync, Supabase, database schema/RLS, local data keys, LabMate formulas, analytics calculations, QuizGen scoring, Spaced Repetition, Exam History/Draft Recovery, PDF.js, MathJax or service-worker fetch strategy.
+- The Light Mode muted text token is mapped to the accessible secondary tone (#52647F); the lighter #75859B reference value is not used for normal small copy because it does not provide the required normal-text contrast on white/pale surfaces. Disabled text remains separately tokenized.
+- Acceptance remains pending the new branch's CI and real Preview screenshot review across desktop, tablet and mobile. No Production deployment was performed.
+
+
+### Final automated verification — 7 December 2026
+- GitHub Actions run `47687290365` completed successfully on the latest redesign commit.
+- Unit and browser E2E suite: **39 passed**, 0 failed. The run includes Dark Mode token/contrast/theme-persistence coverage, QuizGen tab/MCQ contrast checks, Dashboard resume spacing, new Lavender Twilight shell palette/geometry, and mobile no-overflow assertions.
+- Verified the responsive corrections after the first CI run: gradient sidebar assertions now test the actual gradient rather than expecting a solid background, and desktop width rules no longer override Dark Mode mobile geometry.
+- Vercel Preview deployment for the latest commit is READY at `https://medstudyflow-ncgi5mwxq-supernova-73af.vercel.app`.
+- Remaining acceptance item: owner visual review of the rendered Preview across the actual target devices/pages. The app is not merged to Production.
+
+
+## Sidebar decorative refinement — Flowing waves and botanical sprig
+
+- Replaced the previous radial-glow/ellipse-leaf decoration with an inline, decorative SVG inside the existing Sidebar shell.
+- Added three smooth Bezier ribbon layers plus one soft lower color field, and a six-leaf botanical branch anchored at the lower-right.
+- Kept both the Light and Dark Sidebar gradient declarations, widths, padding, brand, workspace card, all navigation states, bottom status and settings controls unchanged.
+- The SVG is aria-hidden, non-interactive, non-selectable and layered at z-index 0; all existing Sidebar content remains at z-index 1.
+- The geometry is anchored to the Sidebar's own full width and height and scales with the responsive drawer.
+- Service Worker cache advanced to v53.
+- Added E2E checks for layer counts, size/position, stacking, pointer-events, both theme gradients and mobile drawer navigation.
+
+
+## Fixed typography and retired font selector (7 December 2026)
+- The supplied `FC Vision Rounded [Non-commercial].zip` was reviewed. Because the supplied archive contains only a Bold face and no Regular/Medium weights, the app-wide font substitution was cancelled.
+- Restored the platform's previous typography: IBM Plex Sans Thai for Thai/UI text and Inter for numeric readouts, with the existing font weights and sizing retained.
+- The Settings font selector remains removed by request. No IBM/Prompt/Sarabun choice is exposed in the UI; the legacy `mt-studyflow-font` preference is cleared on startup.
+- Removed the FC Vision Rounded WOFF2 asset, @font-face rule and license note from the application source. The original uploaded ZIP in the user's Library is untouched.
+- Service Worker cache advanced to v55; E2E checks the default typography remains fixed in both themes and the old selector is absent.

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mt-studyflow-v50';
+const CACHE_NAME = 'mt-studyflow-v77';
 const APP_FILES = [
   './',
   './index.html',
@@ -6,6 +6,9 @@ const APP_FILES = [
   './design-system.css',
   './appearance.js',
   './mt-studyflow-logo.svg',
+  './workspace-icons-sprite.svg',
+  './sidebar-background-decor.svg',
+  './sidebar-background-dark.svg',
   './app.js',
   './quizgen-text.js',
   './icalendar-core.js',

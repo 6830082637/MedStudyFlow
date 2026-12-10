@@ -69,6 +69,7 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     function createQuery(table) {
       let operation = 'select';
       let payload = [];
+      let returning = false;
       let filters = [];
       let sortOrders = [];
       let offset = 0;
@@ -84,9 +85,37 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
           });
           return { data: null, error: null };
         }
+        if (operation === 'insert') {
+          if (payload.some((record) => database[table].some((item) => item.id === record.id))) {
+            return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+          }
+          payload.forEach((record) => database[table].push({ ...record }));
+          return { data: returning ? payload.map((record) => ({ ...record })) : null, error: null };
+        }
+        if (operation === 'update') {
+          if (table === 'exam_drafts' && window.__MSF_E2E_RACE_NEXT_DRAFT_WRITE__) {
+            window.__MSF_E2E_RACE_NEXT_DRAFT_WRITE__ = false;
+            const target = database[table].find((row) => matches(row, filters));
+            if (target) {
+              target.revision = Number(target.revision || 1) + 1;
+              const answers = Array.isArray(target.draft?.answers) ? [...target.draft.answers] : [];
+              if (answers.length) answers[0] = 0;
+              target.draft = { ...target.draft, answers, savedAt: Date.now() };
+            }
+          }
+          const changed = [];
+          database[table].forEach((row, index) => {
+            if (matches(row, filters)) {
+              database[table][index] = { ...row, ...payload };
+              changed.push({ ...database[table][index] });
+            }
+          });
+          return { data: returning ? changed : null, error: null };
+        }
         if (operation === 'delete') {
+          const removed = database[table].filter((row) => matches(row, filters));
           database[table] = database[table].filter((row) => !matches(row, filters));
-          return { data: null, error: null };
+          return { data: returning ? removed.map((row) => ({ ...row })) : null, error: null };
         }
         let rows = database[table].filter((row) => matches(row, filters));
         for (const order of [...sortOrders].reverse()) {
@@ -99,15 +128,17 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
       }
 
       const query = {
-        select() { operation = 'select'; return query; },
+        select() { if (operation === 'select') return query; returning = true; return query; },
         eq(column, value) { filters.push({ kind: 'eq', column, value }); return query; },
         in(column, values) {
           filters.push({ kind: 'in', column, values: Array.from(values || []) });
-          return Promise.resolve(execute());
+          return query;
         },
         order(column, options = {}) { sortOrders.push({ column, ascending: options.ascending !== false }); return query; },
         range(first, last) { offset = first; end = last; return Promise.resolve(execute()); },
         upsert(records) { operation = 'upsert'; payload = Array.isArray(records) ? records : [records]; return Promise.resolve(execute()); },
+        insert(records) { operation = 'insert'; payload = Array.isArray(records) ? records : [records]; return query; },
+        update(record) { operation = 'update'; payload = record || {}; return query; },
         delete() { operation = 'delete'; return query; },
         then(resolve, reject) { return Promise.resolve(execute()).then(resolve, reject); }
       };
@@ -115,6 +146,7 @@ async function installMockSupabase(page, { localState = null, remoteRows = null 
     }
 
     window.__MSF_E2E_CLOUD__ = database;
+    window.__MSF_E2E_RACE_NEXT_DRAFT_WRITE__ = false;
     window.__MSF_E2E_REALTIME__ = {
       channels: realtimeChannels,
       emit(table, event = 'INSERT') {
@@ -397,7 +429,12 @@ test('Flashcards can be created, reviewed, and are retained after reload', async
   await expect(flashcard).toBeVisible();
   await flashcard.locator('[data-action="study-set-start"]').click();
   await expect(page.locator('.study-flashcard')).toContainText('Spherocyte');
-  await page.locator('[data-action="study-card-flip"]').click();
+  await expect(page.locator('.study-flashcard-toolbar .study-flashcard-tool-button')).toHaveCount(5);
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await expect(page.locator('.study-flashcard-toolbar')).toHaveCount(0);
+  await expect(page.locator('.study-flashcard-navigation')).toHaveCount(0);
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await page.locator('.study-flashcard').click();
   await expect(page.locator('.study-flashcard')).toContainText('Round RBC without central pallor');
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toBeVisible();
@@ -411,6 +448,8 @@ test('Flashcards can be created, reviewed, and are retained after reload', async
 
 test('Spaced Repetition schedules reviewed cards and persists the next due date', async ({ page }) => {
   await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
   await page.goto('/');
   await openQuizGen(page);
 
@@ -429,7 +468,123 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   await dueSet.locator('[data-action="study-set-start"]').click();
   await expect(page.locator('.study-flashcard')).toContainText('Target cell');
 
-  await page.locator('[data-action="study-card-flip"]').click();
+  await expect(page.locator('.page-heading')).not.toContainText('พลิกบัตร แล้วให้คะแนนความมั่นใจเพื่อกำหนดเวลาทบทวนครั้งถัดไป');
+  await expect(page.locator('.study-session-progress')).toHaveCount(0);
+  await expect(page.locator('.spaced-current-state')).toHaveCount(0);
+  await expect(page.locator('.study-flashcard')).not.toContainText('คำถาม / คำศัพท์');
+  await expect(page.locator('.study-card-bookmark-row')).toHaveCount(0);
+  await expect(page.locator('.spaced-rating-actions')).toHaveCount(0);
+  await expect(page.locator('.study-flashcard-navigation')).toContainText('1/1');
+  await expect(page.locator('[data-action="study-card-prev"]')).toBeDisabled();
+  await expect(page.locator('[data-action="study-card-next"]')).toBeDisabled();
+  await expect(page.locator('.study-flashcard-toolbar .study-flashcard-tool-button')).toHaveCount(5);
+
+  const bookmark = page.locator('.study-flashcard-bookmark');
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'true');
+  await expect(bookmark).toHaveClass(/is-active/);
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'currentColor');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+  await expect(bookmark).not.toHaveClass(/is-active/);
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'none');
+
+  const captureGeneralLayout = () => page.evaluate(() => {
+    const rect = (selector) => {
+      const item = document.querySelector(selector);
+      const box = item.getBoundingClientRect();
+      return { left: box.left, top: box.top, width: box.width, height: box.height };
+    };
+    const card = rect('.study-flashcard-wrap');
+    const toolbar = rect('.study-flashcard-toolbar');
+    const navigation = rect('.study-flashcard-navigation');
+    const question = rect('.study-flashcard strong');
+    return {
+      cardCenter: card.left + card.width / 2,
+      toolbarCenter: toolbar.left + toolbar.width / 2,
+      navigationCenter: navigation.left + navigation.width / 2,
+      questionCenter: question.left + question.width / 2,
+      cardWidth: card.width,
+      toolbarWidth: toolbar.width,
+      progressCount: document.querySelectorAll('.study-session-progress').length,
+      stateCount: document.querySelectorAll('.spaced-current-state').length,
+      toolCount: document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button').length,
+      bookmarkInToolbar: Boolean(document.querySelector('.study-flashcard-toolbar .study-flashcard-bookmark')),
+      toolRects: [...document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button')].map((button) => {
+        const box = button.getBoundingClientRect();
+        return { left: box.left, top: box.top, width: box.width, height: box.height };
+      }),
+      tooltips: [...document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button')].map((button) => button.dataset.tooltip),
+      toolTitles: [...document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button')].map((button) => button.title)
+    };
+  });
+
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') {
+      await page.locator('#themeToggle').click();
+      await expect(page.locator('html')).toHaveClass(/dark/);
+    } else {
+      await expect(page.locator('html')).not.toHaveClass(/dark/);
+    }
+    const layout = await captureGeneralLayout();
+    expect(Math.abs(layout.toolbarCenter - layout.cardCenter)).toBeLessThanOrEqual(1);
+    expect(Math.abs(layout.navigationCenter - layout.cardCenter)).toBeLessThanOrEqual(1);
+    expect(Math.abs(layout.questionCenter - layout.cardCenter)).toBeLessThanOrEqual(1);
+    expect(layout.toolbarWidth).toBeCloseTo(Math.min(layout.cardWidth, 720), 0);
+    expect(layout.progressCount).toBe(0);
+    expect(layout.stateCount).toBe(0);
+    expect(layout.toolCount).toBe(5);
+    expect(layout.bookmarkInToolbar).toBe(true);
+    expect(Math.max(...layout.toolRects.map((box) => box.top)) - Math.min(...layout.toolRects.map((box) => box.top))).toBeLessThan(1);
+    expect(new Set(layout.toolRects.map((box) => Math.round(box.width))).size).toBe(1);
+    expect(new Set(layout.toolRects.map((box) => Math.round(box.height))).size).toBe(1);
+    const toolGaps = layout.toolRects.slice(1).map((box, index) => box.left - (layout.toolRects[index].left + layout.toolRects[index].width));
+    expect(Math.max(...toolGaps) - Math.min(...toolGaps)).toBeLessThan(1);
+    expect(layout.tooltips).toEqual(['Bookmark', 'Auto-play', 'Shuffle', 'Reset', 'Test Mode']);
+    expect(layout.toolTitles).toEqual(['Bookmark', 'Auto-play', 'Shuffle', 'Reset', 'Test Mode']);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileToolbar = await page.evaluate(() => ({
+    display: getComputedStyle(document.querySelector('.study-flashcard-toolbar')).display,
+    count: document.querySelectorAll('.study-flashcard-toolbar .study-flashcard-tool-button').length,
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+  }));
+  expect(mobileToolbar.display).toBe('flex');
+  expect(mobileToolbar.count).toBe(5);
+  expect(mobileToolbar.overflow).toBe(false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await expect(page.locator('body')).toHaveClass(/study-test-focus-mode/);
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('.topbar')).toBeHidden();
+  await expect(page.locator('.study-flashcard-navigation')).toHaveCount(0);
+  await expect(page.locator('.study-flashcard-toolbar')).toHaveCount(0);
+  await expect(page.locator('.spaced-rating-actions')).toBeVisible();
+  await expect(page.locator('.spaced-rating-button')).toHaveCount(4);
+  await expect(page.locator('.spaced-rating-button').first()).toBeDisabled();
+
+  await page.locator('[data-action="study-test-menu-toggle"]').click();
+  await expect(page.locator('#studyTestSessionMenu')).toBeVisible();
+  await expect(page.locator('#studyTestSessionMenu [role="menuitem"]')).toHaveCount(3);
+  await expect(page.locator('#studyTestSessionMenu')).not.toContainText('ออกจากชุดทบทวน');
+  await page.locator('[data-action="study-test-theme-toggle"]').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.locator('#studyTestSessionMenu')).toBeVisible();
+  await page.locator('[data-action="study-test-fullscreen-toggle"]').click();
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+  await page.locator('[data-action="study-test-menu-toggle"]').click();
+  await page.locator('[data-action="study-test-return-general"]').click();
+  await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
+  await expect(page.locator('body')).not.toHaveClass(/study-test-focus-mode/);
+  await expect(page.locator('.topbar')).toBeVisible();
+  await expect(page.locator('.study-flashcard-toolbar')).toHaveCount(1);
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await page.locator('.study-flashcard').click();
   await expect(page.locator('[data-action="study-card-rate"][data-rating="good"]')).toBeEnabled();
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toContainText('ทบทวนแล้ว 1 ใบ');
@@ -453,7 +608,185 @@ test('Spaced Repetition schedules reviewed cards and persists the next due date'
   await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
   await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('0');
   await expect(page.locator('.spaced-upcoming-row')).toContainText('E2E Spaced Review');
+
+  // Starting a fully scheduled set shows the no-due page: its heading text
+  // stays visible, but the outer heading shell has no surface of its own.
+  await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="library"]').click();
+  const fullyScheduledSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'E2E Spaced Review' });
+  await fullyScheduledSet.locator('[data-action="study-set-start"]').click();
+  await expect(page.locator('.spaced-no-due')).toBeVisible();
+  await expect(page.locator('.spaced-no-due .eyebrow')).toHaveText('SPACED REPETITION');
+  await expect(page.locator('.spaced-no-due h1')).toHaveText('E2E Spaced Review');
+  await expect(page.locator('.spaced-no-due .muted')).toHaveText('ไม่มีบัตรที่ถึงกำหนดทบทวนในขณะนี้');
+  await expect(page.locator('.spaced-empty')).toBeVisible();
+  const noDueShell = await page.locator('.spaced-no-due').evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      borderTopWidth: style.borderTopWidth,
+      borderTopStyle: style.borderTopStyle,
+      boxShadow: style.boxShadow
+    };
+  });
+  expect(noDueShell.background).toBe('rgba(0, 0, 0, 0)');
+  expect(noDueShell.borderTopWidth).toBe('0px');
+  expect(noDueShell.boxShadow).toBe('none');
+  await expect(page.locator('.spaced-empty h2')).toHaveText('ทบทวนครบแล้ว');
 });
+
+
+test('Spaced Flashcards card navigation and icon bookmark stay on the card', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('E2E Spaced Navigation');
+  await page.locator('#studySetImportForm select[name="delimiter"]').selectOption('pipe');
+  await page.locator('#studySetRawText').fill('Target cell|RBC with a central bullseye appearance\nNeutrophil|WBC with a multilobed nucleus');
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  await expect(page.locator('.study-draft-panel')).toContainText('2 บัตร');
+  await page.locator('[data-action="study-set-save"]').click();
+
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  await expect(page.locator('.spaced-summary-card.is-due strong')).toHaveText('2');
+  const dueSet = page.locator('.spaced-review-row').filter({ hasText: 'E2E Spaced Navigation' });
+  await dueSet.locator('[data-action="study-set-start"]').click();
+
+  const navigation = page.locator('.study-flashcard-navigation');
+  await expect(navigation).toContainText('1/2');
+  const initialCardSizing = await page.evaluate(() => ({
+    maxWidth: getComputedStyle(document.querySelector('.study-flashcard-wrap')).maxWidth,
+    minHeight: getComputedStyle(document.querySelector('.study-flashcard')).minHeight
+  }));
+  expect(initialCardSizing.maxWidth).toBe('1080px');
+  expect(initialCardSizing.minHeight).toBe('465px');
+  const generalCentering = await page.evaluate(() => {
+    const stage = document.querySelector('.study-flashcard-stage').getBoundingClientRect();
+    const card = document.querySelector('.study-flashcard-wrap').getBoundingClientRect();
+    return {
+      cardCenterX: card.left + card.width / 2,
+      contentCenterX: document.querySelector('.page-content').getBoundingClientRect().left +
+        document.querySelector('.page-content').getBoundingClientRect().width / 2,
+      stageCenterY: stage.top + stage.height / 2,
+      viewportCenterY: window.innerHeight / 2
+    };
+  });
+  expect(Math.abs(generalCentering.cardCenterX - generalCentering.contentCenterX)).toBeLessThanOrEqual(1);
+  expect(Math.abs(generalCentering.stageCenterY - generalCentering.viewportCenterY)).toBeLessThan(70);
+  await expect(navigation.locator('[data-action="study-card-prev"]')).toBeDisabled();
+  await expect(navigation.locator('[data-action="study-card-next"]')).toBeEnabled();
+
+  await page.locator('[data-action="study-card-next"]').click();
+  await expect(navigation).toContainText('2/2');
+  const secondCardBeforeShuffle = (await page.locator('.study-flashcard strong').textContent()).trim();
+  await page.locator('[data-action="study-card-shuffle"]').click();
+  await expect(navigation).toContainText('2/2');
+  await expect(page.locator('.study-flashcard strong')).not.toHaveText(secondCardBeforeShuffle);
+  const reorderedCardBeforeSecondShuffle = (await page.locator('.study-flashcard strong').textContent()).trim();
+  await page.locator('[data-action="study-card-shuffle"]').click();
+  await expect(navigation).toContainText('2/2');
+  await expect(page.locator('.study-flashcard strong')).not.toHaveText(reorderedCardBeforeSecondShuffle);
+
+  await page.locator('[data-action="study-card-reset"]').click();
+  await expect(navigation).toContainText('1/2');
+  await page.locator('[data-action="study-card-next"]').click();
+  await expect(navigation).toContainText('2/2');
+  await page.locator('[data-action="study-card-prev"]').click();
+  await expect(navigation).toContainText('1/2');
+
+  const bookmark = page.locator('.study-flashcard-bookmark');
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'none');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'true');
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'currentColor');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'false');
+  await expect(bookmark.locator('svg path')).toHaveAttribute('fill', 'none');
+
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('.study-test-progress')).toHaveText('1/2');
+  await expect(page.locator('.study-test-progress-label')).toHaveCSS('text-align', 'center');
+  await expect(page.locator('.study-test-progress [role="progressbar"]')).toHaveAttribute('aria-valuenow', '1');
+  const testCentering = await page.evaluate(() => {
+    const stage = document.querySelector('.study-flashcard-stage').getBoundingClientRect();
+    const card = document.querySelector('.study-flashcard-wrap').getBoundingClientRect();
+    const progress = document.querySelector('.study-test-progress').getBoundingClientRect();
+    return {
+      cardCenterX: card.left + card.width / 2,
+      contentCenterX: document.querySelector('.page-content').getBoundingClientRect().left +
+        document.querySelector('.page-content').getBoundingClientRect().width / 2,
+      stageCenterY: stage.top + stage.height / 2,
+      viewportCenterY: window.innerHeight / 2,
+      progressBottom: progress.bottom,
+      cardTop: card.top
+    };
+  });
+  expect(Math.abs(testCentering.cardCenterX - testCentering.contentCenterX)).toBeLessThanOrEqual(1);
+  expect(Math.abs(testCentering.stageCenterY - testCentering.viewportCenterY)).toBeLessThan(70);
+  expect(testCentering.progressBottom).toBeLessThan(testCentering.cardTop);
+  await expect(page.locator('.study-flashcard-navigation')).toHaveCount(0);
+  await expect(page.locator('.study-flashcard-toolbar')).toHaveCount(0);
+  await expect(page.locator('[data-action="study-test-menu-toggle"]')).toBeVisible();
+  await page.locator('[data-action="study-test-menu-toggle"]').click();
+  await page.locator('[data-action="study-test-return-general"]').click();
+  await expect(page.locator('.study-flashcard-navigation')).toBeVisible();
+  await expect(page.locator('.study-test-progress')).toHaveCount(0);
+
+  // Dark Mode rating fills must remain dark and distinct after revealing the answer.
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await page.locator('.study-flashcard').click();
+  await expect(page.locator('.study-flashcard')).toContainText('RBC with a central bullseye appearance');
+  const darkRatingColors = await page.locator('.spaced-rating-button').evaluateAll((buttons) =>
+    buttons.map((button) => getComputedStyle(button).backgroundColor)
+  );
+  expect(darkRatingColors).toEqual([
+    'rgb(59, 38, 53)',
+    'rgb(61, 51, 37)',
+    'rgb(32, 58, 52)',
+    'rgb(38, 55, 82)'
+  ]);
+  const darkRatingTextColors = await page.locator('.spaced-rating-button').evaluateAll((buttons) =>
+    buttons.map((button) => getComputedStyle(button).color)
+  );
+  expect(new Set(darkRatingTextColors).size).toBe(4);
+});
+
+
+test('Spaced Flashcard Auto-play alternates question and answer every five seconds', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.install();
+  await page.goto('/');
+  await openQuizGen(page);
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('E2E Auto Play');
+  await page.locator('#studySetImportForm select[name="delimiter"]').selectOption('pipe');
+  await page.locator('#studySetRawText').fill('Target cell|RBC with a central bullseye appearance\nNeutrophil|WBC with a multilobed nucleus');
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  await page.locator('[data-action="study-set-save"]').click();
+  await page.locator('[data-action="quizgen-view"][data-view="review"]').click();
+  const dueSet = page.locator('.spaced-review-row').filter({ hasText: 'E2E Auto Play' });
+  await dueSet.locator('[data-action="study-set-start"]').click();
+
+  const autoPlay = page.locator('[data-action="study-auto-play-toggle"]');
+  await expect(autoPlay).toHaveAttribute('aria-pressed', 'false');
+  await autoPlay.click();
+  await expect(autoPlay).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.fastForward(5000);
+  await expect(page.locator('.study-flashcard')).toContainText('RBC with a central bullseye appearance');
+  await page.clock.fastForward(5000);
+  await expect(page.locator('.study-flashcard-navigation')).toContainText('2/2');
+  await expect(page.locator('.study-flashcard')).toContainText('Neutrophil');
+  await autoPlay.click();
+  await expect(page.locator('[data-action="study-auto-play-toggle"]')).toHaveAttribute('aria-pressed', 'false');
+});
+
 
 test('typed exam submission is saved and reviewable from Exam History after reload', async ({ page }) => {
   await preparePage(page);
@@ -526,7 +859,8 @@ test('Cloud autosync preserves an active Flashcard review and syncs its schedule
   await openQuizGen(page);
   const card = page.locator('.quizgen-flashcard-card').filter({ hasText: 'Spaced Cloud Review' });
   await card.locator('[data-action="study-set-start"]').click();
-  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await page.locator('.study-flashcard').click();
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toBeVisible();
 
@@ -763,7 +1097,7 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await exitExamSession(page);
   await expect(page.locator('.welcome-row')).toBeVisible();
 
-  const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
+  const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null);
   expect(savedDraft).toBeTruthy();
   expect(savedDraft.finished).toBe(false);
   expect(savedDraft.answerStatus).toEqual([true]);
@@ -813,11 +1147,11 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await openQuizGen(page);
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('ข้อสอบที่ทำค้างไว้');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('CLIN HEMA - E2E Draft Center Resume');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).not.toContainText('1 / 1');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('บันทึกไว้ 1 ชุด');
+  await expect(draftCenter.locator('.exam-draft-item h3')).toContainText('CLIN HEMA - E2E Draft Center Resume');
   await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
   await expect(draftCenter).toContainText('บันทึกล่าสุด');
-  await expect(draftCenter).toContainText('บันทึกในอุปกรณ์นี้');
+  await expect(draftCenter).toContainText('บันทึกในเครื่อง');
   await expect(draftCenter).toHaveCSS('position', 'fixed');
   const draftBody = draftCenter.locator('.exam-draft-floating-body');
   const draftToggle = draftCenter.locator('[data-action="exam-draft-toggle"]');
@@ -855,20 +1189,20 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
 
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter).toContainText('E2E Draft Center Discard');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('E2E Draft Center Discard');
+  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('บันทึกไว้ 1 ชุด');
   await page.evaluate(() => {
     const responses = [false, true];
     window.confirm = () => responses.shift() ?? false;
   });
   await draftCenter.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center')).toBeVisible();
-  const preservedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
+  const preservedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-drafts-v2'));
   expect(preservedDraft).toBeTruthy();
 
   await draftCenter.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center')).toHaveCount(0);
-  const savedDraft = await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'));
-  expect(savedDraft).toBeNull();
+  const savedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
+  expect(savedDraft).toHaveLength(0);
   await expect(page.locator('.quizgen-library')).toBeVisible();
   await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Draft Center Discard');
 });
@@ -906,7 +1240,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
   await page.locator('[data-action="exam-launch-practice"]').click();
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.answerStatus?.[0]
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft?.answerStatus?.[0]
   )).toBe(true);
 
   await exitExamSession(page);
@@ -916,6 +1250,8 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     attemptCount: window.__MSF_E2E_CLOUD__.attempts.length
   }));
   expect(cloudState.drafts[0].user_id).toBe('20000000-0000-4000-8000-000000000002');
+  expect(cloudState.drafts[0].id).not.toBe(cloudState.drafts[0].user_id);
+  expect(cloudState.drafts[0].revision).toBeGreaterThanOrEqual(1);
   expect(cloudState.drafts[0].draft.finished).toBe(false);
   expect(cloudState.drafts[0].draft.answerStatus[0]).toBe(true);
   expect(cloudState.drafts[0].draft.answers[0]).toBe(1);
@@ -938,7 +1274,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     await expect(draftCenter).toContainText('E2E Cloud Draft');
     await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
     const restoredDraft = await secondDevice.evaluate(() =>
-      JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+      JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
     );
     expect(restoredDraft.answerStatus[0]).toBe(true);
     expect(restoredDraft.answers[0]).toBe(1);
@@ -960,6 +1296,198 @@ test('unfinished exam drafts sync to a second device without creating an exam at
   } finally {
     await secondDeviceContext.close();
   }
+});
+
+
+test('Exam Draft Center retains multiple unfinished exams independently across reload, resume and delete', async ({ page }) => {
+  await preparePage(page);
+  const questions = [
+    { id: '30000000-0000-4000-8000-000000000021', subjectId: '', topic: '__MSF_EXAM__|multi-draft-one|E2E%20Multi%20Draft%20One|MCQ', prompt: 'Draft one question?', options: ['A', 'B'], answer: 0, explanation: 'One', createdAt: 1000 },
+    { id: '30000000-0000-4000-8000-000000000022', subjectId: '', topic: '__MSF_EXAM__|multi-draft-two|E2E%20Multi%20Draft%20Two|MCQ', prompt: 'Draft two question?', options: ['A', 'B'], answer: 1, explanation: 'Two', createdAt: 1001 }
+  ];
+  await page.addInitScript((items) => localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+    subjects: [], tasks: [], questions: items, attempts: [], bookmarks: []
+  })), questions);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  for (const title of ['E2E Multi Draft One', 'E2E Multi Draft Two']) {
+    const card = page.locator('.quizgen-exam-card').filter({ hasText: title });
+    await card.locator('[data-action="exam-set-continue"]').click();
+    await page.locator('[data-action="exam-launch-practice"]').click();
+    await expect(page.locator('#examQuestionAnswerForm')).toBeVisible();
+    await exitExamSession(page);
+    await openQuizGen(page);
+  }
+
+  const initialDrafts = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
+  expect(initialDrafts).toHaveLength(2);
+  expect(new Set(initialDrafts.map((item) => item.id)).size).toBe(2);
+  await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
+
+  await page.reload();
+  await openQuizGen(page);
+  const restoredCenter = page.locator('.exam-draft-center');
+  await expect(restoredCenter.locator('.exam-draft-item')).toHaveCount(2);
+
+  const second = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
+  await second.locator('[data-action="exam-draft-details-toggle"]').click();
+  await expect(second.locator('.exam-draft-detail')).toContainText('1 ข้อ');
+  await second.locator('[data-action="exam-session-resume"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText('E2E Multi Draft Two');
+  await exitExamSession(page);
+  await openQuizGen(page);
+
+  const first = page.locator('.exam-draft-center .exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
+  await first.locator('[data-action="exam-draft-discard"]').click();
+  await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(1);
+  await expect(page.locator('.exam-draft-center')).toContainText('E2E Multi Draft Two');
+  const remaining = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
+  expect(remaining).toHaveLength(1);
+  expect(remaining[0].draft.title).toBe('E2E Multi Draft Two');
+});
+
+
+test('Cloud Sync stores and restores multiple independent exam drafts across devices', async ({ page, browser }) => {
+  const questions = [
+    { id: '30000000-0000-4000-8000-000000000061', subjectId: '', topic: '__MSF_EXAM__|cloud-multi-a|Cloud%20Multi%20A|MCQ', prompt: 'Question from draft A?', options: ['A', 'B'], answer: 0, explanation: '', createdAt: 1000 },
+    { id: '30000000-0000-4000-8000-000000000062', subjectId: '', topic: '__MSF_EXAM__|cloud-multi-b|Cloud%20Multi%20B|MCQ', prompt: 'Question from draft B?', options: ['A', 'B'], answer: 1, explanation: '', createdAt: 1001 }
+  ];
+  const drafts = [
+    {
+      id: '30000000-0000-4000-8000-000000000063',
+      createdAt: 1795000000000, updatedAt: 1795000001000, version: 1,
+      draft: { draftId: '30000000-0000-4000-8000-000000000063', setId: 'cloud-multi-a', title: 'Cloud Multi A', subjectId: '',
+        questions: [questions[0]], answers: [null], answerStatus: [false], results: [null], index: 0,
+        startedAt: 1795000000000, savedAt: 1795000001000, finished: false, mode: 'practice', durationMinutes: null }
+    },
+    {
+      id: '30000000-0000-4000-8000-000000000064',
+      createdAt: 1795000002000, updatedAt: 1795000003000, version: 1,
+      draft: { draftId: '30000000-0000-4000-8000-000000000064', setId: 'cloud-multi-b', title: 'Cloud Multi B', subjectId: '',
+        questions: [questions[1]], answers: [1], answerStatus: [true], results: [null], index: 0,
+        startedAt: 1795000002000, savedAt: 1795000003000, finished: false, mode: 'practice', durationMinutes: null }
+    }
+  ];
+  await installMockSupabase(page, { localState: { subjects: [], tasks: [], questions, attempts: [], bookmarks: [] } });
+  await page.addInitScript((records) => localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify(records)), drafts);
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.length)).toBe(2);
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  const cloudRows = await page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.map((row) => ({ ...row })));
+  expect(new Set(cloudRows.map((row) => row.id)).size).toBe(2);
+  expect(cloudRows.every((row) => row.user_id === '20000000-0000-4000-8000-000000000002')).toBeTruthy();
+
+  const secondContext = await browser.newContext();
+  try {
+    const second = await secondContext.newPage();
+    await installMockSupabase(second, { remoteRows: { exam_drafts: cloudRows } });
+    await second.goto('/');
+    await second.locator('#cloudAccountButton').click();
+    await second.locator('#cloudEmail').fill('e2e@example.com');
+    await second.locator('#cloudPassword').fill('test-password-123');
+    await second.locator('#cloudLogin').click();
+    await expect(second.locator('#cloudStatusLine')).toContainText('อ่านข้อมูลได้');
+    await second.locator('#cloudClose').click();
+    await openQuizGen(second);
+    await expect(second.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
+    await expect(second.locator('.exam-draft-center')).toContainText('Cloud Multi A');
+    await expect(second.locator('.exam-draft-center')).toContainText('Cloud Multi B');
+  } finally {
+    await secondContext.close();
+  }
+});
+
+test('expired timed exam drafts are submitted once when the app reopens', async ({ page }) => {
+  await preparePage(page);
+  const question = {
+    id: '30000000-0000-4000-8000-000000000031',
+    subjectId: '',
+    topic: '__MSF_EXAM__|expired-draft|Expired%20Timed%20Draft|MCQ',
+    prompt: 'Expired draft question?',
+    options: ['A', 'B'],
+    answer: 1,
+    explanation: 'Timed out.',
+    createdAt: 1000
+  };
+  const draftId = '30000000-0000-4000-8000-000000000032';
+  const now = Date.now();
+  const draft = {
+    draftId, setId: 'expired-draft', title: 'Expired Timed Draft', subjectId: '',
+    questions: [question], answers: [1], answerStatus: [true], results: [null], index: 0,
+    startedAt: now - 120000, savedAt: now - 60000, finished: false,
+    mode: 'timed', durationMinutes: 1, deadlineAt: now - 1000
+  };
+  await page.addInitScript(({ item, examDraft, id }) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [item], attempts: [], bookmarks: []
+    }));
+    localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify([{
+      id, createdAt: examDraft.startedAt, updatedAt: examDraft.savedAt, version: 1, draft: examDraft
+    }]));
+  }, { item: question, examDraft: draft, id: draftId });
+
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.length || 0
+  )).toBe(1);
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]').length
+  )).toBe(0);
+  await expect(page.locator('.exam-resume-panel')).toHaveCount(0);
+  const savedAttempt = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.[0] || null
+  );
+  expect(savedAttempt.id).toBe(draftId);
+  expect(savedAttempt.details[0].sessionMeta.finishReason).toBe('time-up');
+  expect(savedAttempt.percent).toBe(100);
+
+  // A second reload must not duplicate the completed attempt.
+  await page.reload();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.length || 0
+  )).toBe(1);
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]').length
+  )).toBe(0);
+  await expect(page.locator('.exam-resume-panel')).toHaveCount(0);
+});
+
+
+test('Cloud draft compare-and-swap refuses to overwrite a write arriving after the read', async ({ page }) => {
+  const questions = [
+    { id: '30000000-0000-4000-8000-000000000041', subjectId: '', topic: '__MSF_EXAM__|cas-draft|CAS%20Guard%20Exam|MCQ', prompt: 'Which option is correct?', options: ['Option A', 'Option B'], answer: 1, explanation: '', createdAt: 1000 },
+    { id: '30000000-0000-4000-8000-000000000042', subjectId: '', topic: '__MSF_EXAM__|cas-draft|CAS%20Guard%20Exam|MCQ', prompt: 'Which option is also correct?', options: ['Option A', 'Option B'], answer: 0, explanation: '', createdAt: 1001 }
+  ];
+  await installMockSupabase(page, { localState: { subjects: [], tasks: [], questions, attempts: [], bookmarks: [] } });
+  await page.goto('/');
+  await page.locator('#cloudAccountButton').click();
+  await page.locator('#cloudEmail').fill('e2e@example.com');
+  await page.locator('#cloudPassword').fill('test-password-123');
+  await page.locator('#cloudLogin').click();
+  await expect(page.locator('#cloudStatusLine')).toContainText('ซิงก์ล่าสุด');
+  await page.locator('#cloudClose').click();
+
+  await openQuizGen(page);
+  const exam = page.locator('.quizgen-exam-card').filter({ hasText: 'CAS Guard Exam' });
+  await exam.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+  await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts.length)).toBe(1);
+  await page.evaluate(() => { window.__MSF_E2E_RACE_NEXT_DRAFT_WRITE__ = true; });
+  await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
+  await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
+
+  await expect.poll(() => page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts[0]?.revision)).toBe(2);
+  const localDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')[0]?.draft);
+  expect(localDraft.answers[0]).toBe(1);
+  const cloudDraft = await page.evaluate(() => window.__MSF_E2E_CLOUD__.exam_drafts[0]?.draft);
+  expect(cloudDraft.answers[0]).toBe(0);
+
+  await expect(page.locator('#cloudStatusLine')).toContainText('ตรวจพบการแก้ไขร่างข้อสอบจากอุปกรณ์อื่นระหว่างบันทึก');
 });
 
 test('first login requires an explicit choice when local and Cloud exam drafts differ', async ({ page }) => {
@@ -1018,6 +1546,9 @@ test('first login requires an explicit choice when local and Cloud exam drafts d
 
   const conflictPanel = page.locator('#cloudConflictPanel');
   await expect(conflictPanel).toBeVisible();
+  const migratedDrafts = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
+  expect(migratedDrafts).toHaveLength(1);
+  expect(migratedDrafts[0].id).toBe(ownerId);
   await expect(conflictPanel).toContainText('ร่างข้อสอบ');
   await expect(conflictPanel).toContainText('ตัวเลือก 1');
   await expect(conflictPanel).toContainText('ตัวเลือก 2');
@@ -1025,7 +1556,7 @@ test('first login requires an explicit choice when local and Cloud exam drafts d
   await conflictPanel.locator('select[data-conflict-index="0"]').selectOption('cloud');
   await conflictPanel.locator('#cloudResolveConflicts').click();
   await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.answers?.[0]
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft?.answers?.[0]
   )).toBe(1);
   await expect.poll(() => page.evaluate(() =>
     window.__MSF_E2E_CLOUD__.exam_drafts[0]?.draft?.answers?.[0]
@@ -1078,7 +1609,8 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await flashcardSet.locator('[data-action="study-set-start"]').click();
   await expect(page.locator('.study-flashcard-wrap')).toBeVisible();
   await page.locator('[data-action="question-bookmark-toggle"]').click();
-  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toContainText('บันทึกแล้ว');
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toHaveClass(/is-active/);
   await page.locator('[data-action="study-session-exit"]').click();
 
   const examSet = page.locator('.quizgen-exam-card').filter({ hasText: 'RBC Exam' });
@@ -1088,7 +1620,8 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await page.locator('[data-action="exam-question-review-toggle"]').click();
   await expect(page.locator('.exam-question-jump.is-marked-for-review')).toBeVisible();
   await page.locator('[data-action="question-bookmark-toggle"]').click();
-  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toContainText('Bookmark แล้ว');
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-action="question-bookmark-toggle"]')).toHaveClass(/is-active/);
 
   await page.waitForTimeout(1600);
   const cloudBookmarks = await page.evaluate(() => window.__MSF_E2E_CLOUD__.bookmarks);
@@ -1106,7 +1639,7 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await expect(savedExam).toContainText('Bookmark');
   await expect(savedExam).toContainText('ต้องทบทวน');
   const normalExamDraft = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
   );
   expect(normalExamDraft).toBeTruthy();
 
@@ -1117,14 +1650,14 @@ test('Bookmarks and Mark for Review work in QuizGen and sync to Cloud', async ({
   await expect(page.locator('[data-action="exam-question-next"]')).toHaveCount(0);
   await expect(page.locator('[data-action="exam-session-submit"]')).toHaveCount(0);
   const draftDuringReview = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
   );
   expect(draftDuringReview).toEqual(normalExamDraft);
 
   await exitExamSession(page);
   await expect(page.locator('.saved-question-card').filter({ hasText: 'Which cell produces antibodies?' })).toBeVisible();
   const draftAfterReviewExit = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
   );
   expect(draftAfterReviewExit).toEqual(normalExamDraft);
 });
@@ -1438,7 +1971,8 @@ test('Smart Flashcard Recommendations rank by exam weaknesses, Again lapses, and
   await target.locator('[data-action="flashcard-recommendation-start"]').click();
   await expect(page.locator('.study-flashcard')).toContainText(repeatedPrompt);
   await expect(page.locator('.study-flashcard')).not.toContainText('Target cells have a central bullseye appearance.');
-  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await page.locator('.study-flashcard').click();
   await expect(page.locator('.study-flashcard')).toContainText('A red blood cell with a bullseye-like central appearance.');
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toContainText('ทบทวนแล้ว 1 ใบ');
@@ -1613,7 +2147,7 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
   await expect(page.locator('[data-action="exam-question-next"]')).toHaveCount(0);
   await expect(page.locator('[data-action="exam-session-submit"]')).toHaveCount(0);
   await expect(page.locator('.exam-draft-center')).toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'))).toHaveLength(0);
 
   // Leaving without checking the answer keeps both saved flags and creates no draft.
   await exitExamSession(page);
@@ -1622,7 +2156,7 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
   expect(afterExit.bookmarks).toHaveLength(1);
   expect(afterExit.bookmarks[0].isBookmarked).toBeTruthy();
   expect(afterExit.bookmarks[0].markedForReview).toBeTruthy();
-  expect(await page.evaluate(() => localStorage.getItem('medstudyflow-exam-draft-v1'))).toBeNull();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'))).toHaveLength(0);
 
   await savedItem.locator('[data-action="saved-question-open"]').click();
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
@@ -1633,13 +2167,13 @@ test('saved exam-question review clears only Mark for Review and keeps Bookmark 
 
   const afterAnswer = await page.evaluate(() => ({
     state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
-    draft: localStorage.getItem('medstudyflow-exam-draft-v1')
+    drafts: JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')
   }));
   expect(afterAnswer.state.attempts).toHaveLength(0);
   expect(afterAnswer.state.bookmarks).toHaveLength(1);
   expect(afterAnswer.state.bookmarks[0].isBookmarked).toBeTruthy();
   expect(afterAnswer.state.bookmarks[0].markedForReview).toBeFalsy();
-  expect(afterAnswer.draft).toBeNull();
+  expect(afterAnswer.drafts).toHaveLength(0);
 
   await exitExamSession(page);
   await expect(savedItem).toBeVisible();
@@ -1694,22 +2228,23 @@ test('saved Flashcard review opens only the selected card and clears Mark for Re
 
   const savedCard = page.locator('.saved-question-card').filter({ hasText: 'What is a target cell?' });
   await savedCard.locator('[data-action="saved-question-open"]').click();
-  await expect(page.locator('.study-session-progress')).toContainText('บัตร 1 / 1');
+  await expect(page.locator('.study-flashcard-navigation')).toContainText('1/1');
   await expect(page.locator('#pageContent')).not.toContainText('This second flashcard must not appear');
 
-  await page.locator('[data-action="study-card-flip"]').click();
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await page.locator('.study-flashcard').click();
   await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
   await expect(page.locator('.study-result-panel')).toBeVisible();
 
   const afterRating = await page.evaluate(() => ({
     state: JSON.parse(localStorage.getItem('medstudyflow-personal-v1')),
-    draft: localStorage.getItem('medstudyflow-exam-draft-v1')
+    drafts: JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')
   }));
   expect(afterRating.state.attempts).toHaveLength(0);
   expect(afterRating.state.bookmarks).toHaveLength(1);
   expect(afterRating.state.bookmarks[0].isBookmarked).toBeTruthy();
   expect(afterRating.state.bookmarks[0].markedForReview).toBeFalsy();
-  expect(afterRating.draft).toBeNull();
+  expect(afterRating.drafts).toHaveLength(0);
 
   await page.locator('[data-action="study-session-exit"]').click();
   await expect(savedCard).toBeVisible();
@@ -1775,18 +2310,81 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   await page.locator('[data-action="exam-add-space"]').click();
   const scratchpadPanel = page.locator('#examScratchpadPanel');
   await expect(scratchpadPanel).toBeVisible();
+  await expect(scratchpadPanel.locator('.exam-scratchpad-paper')).toHaveCSS('background-image', 'none');
+
+  // Transform mode moves the floating scratchpad from any point on the paper.
+  await page.locator('[data-tool="transform"]').click();
+  const paperBeforeMove = await scratchpadPanel.locator('.exam-scratchpad-paper').boundingBox();
+  const panelBeforeMove = await scratchpadPanel.boundingBox();
+  await page.mouse.move(paperBeforeMove.x + paperBeforeMove.width / 2, paperBeforeMove.y + paperBeforeMove.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(paperBeforeMove.x + paperBeforeMove.width / 2 + 65, paperBeforeMove.y + paperBeforeMove.height / 2 + 35, { steps: 5 });
+  await page.mouse.up();
+  const panelAfterMove = await scratchpadPanel.boundingBox();
+  expect(panelAfterMove.x).toBeGreaterThan(panelBeforeMove.x + 40);
+  expect(panelAfterMove.y).toBeGreaterThan(panelBeforeMove.y + 15);
+
+  // Check Dark Mode controls before maximizing, then inspect the floating toolbar dock.
+  await page.locator('[data-action="exam-session-menu-toggle"]').click();
+  await page.locator('[data-action="exam-theme-toggle"]').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).toHaveClass(/is-maximized/);
+  const darkScratchpadSurface = await page.evaluate(() => {
+    const panel = document.querySelector('#examScratchpadPanel');
+    const dock = panel.querySelector('.exam-scratchpad-toolbar-dock');
+    const toolbar = dock.querySelector('.exam-annotation-toolbar');
+    const paper = panel.querySelector('.exam-scratchpad-paper');
+    const buttons = [...panel.querySelectorAll('.exam-scratchpad-titlebar button')];
+    return {
+      paperLines: getComputedStyle(paper).backgroundImage,
+      dockBackground: getComputedStyle(dock).backgroundColor,
+      dockBorder: getComputedStyle(dock).borderTopWidth,
+      toolbarBackground: getComputedStyle(toolbar).backgroundColor,
+      titleButtonBackgrounds: buttons.map((button) => getComputedStyle(button).backgroundColor),
+      dockZ: Number(getComputedStyle(dock).zIndex),
+      canvasZ: Number(getComputedStyle(panel.querySelector('.exam-scratchpad-canvas-wrap')).zIndex)
+    };
+  });
+  expect(darkScratchpadSurface.paperLines).toBe('none');
+  expect(darkScratchpadSurface.dockBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(darkScratchpadSurface.dockBorder).toBe('0px');
+  expect(darkScratchpadSurface.toolbarBackground).not.toBe('rgb(255, 255, 255)');
+  expect(darkScratchpadSurface.titleButtonBackgrounds.every((color) => color !== 'rgb(255, 255, 255)')).toBeTruthy();
+  expect(darkScratchpadSurface.dockZ).toBeGreaterThan(darkScratchpadSurface.canvasZ);
+
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).not.toHaveClass(/is-maximized/);
 
+  // Pen, Highlighter and Eraser keep the original header-only drag behavior.
+  for (const tool of ['pen', 'highlighter', 'eraser']) {
+    await page.locator('[data-tool="' + tool + '"]').click();
+    const panelBeforeHeaderDrag = await scratchpadPanel.boundingBox();
+    const titlebarBox = await scratchpadPanel.locator('[data-scratchpad-drag-handle]').boundingBox();
+    const startX = titlebarBox.x + Math.min(60, titlebarBox.width * 0.25);
+    const startY = titlebarBox.y + titlebarBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 42, startY + 24, { steps: 4 });
+    await page.mouse.up();
+    const panelAfterHeaderDrag = await scratchpadPanel.boundingBox();
+    expect(panelAfterHeaderDrag.x).toBeGreaterThan(panelBeforeHeaderDrag.x + 25);
+    expect(panelAfterHeaderDrag.y).toBeGreaterThan(panelBeforeHeaderDrag.y + 10);
+  }
+
+  // Drawing on the paper in Pen mode must remain drawing, not panel movement.
+  await page.locator('[data-tool="pen"]').click();
+  const panelBeforeStroke = await scratchpadPanel.boundingBox();
   const scratchCanvasBox = await page.locator('#examScratchpadCanvas').boundingBox();
   await page.mouse.move(scratchCanvasBox.x + 50, scratchCanvasBox.y + 50);
   await page.mouse.down();
   await page.mouse.move(scratchCanvasBox.x + 140, scratchCanvasBox.y + 100, { steps: 5 });
   await page.mouse.up();
+  const panelAfterStroke = await scratchpadPanel.boundingBox();
+  expect(Math.abs(panelAfterStroke.x - panelBeforeStroke.x)).toBeLessThan(1);
+  expect(Math.abs(panelAfterStroke.y - panelBeforeStroke.y)).toBeLessThan(1);
 
-  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null'));
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null);
   expect(draft.annotationTool).toBe('pen');
   expect(draft.annotationColor).toBe('#ff0000');
   expect(draft.annotationsByQuestion[questionId]).toHaveLength(1);
@@ -1822,6 +2420,7 @@ test('Flashcard confidence rating buttons align on one row', async ({ page }) =>
   if (await page.locator('.study-flashcard').count() === 0) {
     await page.locator('[data-action="study-set-start-all"]').click();
   }
+  await page.locator('[data-action="study-test-mode-enter"]').click();
   const ratings = ['again', 'hard', 'good', 'easy'].map((rating) =>
     page.locator('[data-action="study-card-rate"][data-rating="' + rating + '"]')
   );
@@ -1853,6 +2452,90 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Timed Polish' });
   await examCard.locator('[data-action="exam-set-continue"]').click();
   await page.locator('#quizgenExamDuration').selectOption('30');
+  const practiceLaunchOption = page.locator('.quizgen-launch-option:not(.timed-option)');
+  const timedLaunchOption = page.locator('.quizgen-launch-option.timed-option');
+  const timeDurationSelect = timedLaunchOption.locator('#quizgenExamDuration');
+  const timeCopy = timedLaunchOption.locator('.quizgen-launch-time-copy');
+  await expect(timedLaunchOption.locator('.quizgen-launch-duration')).toHaveCount(0);
+  await expect(timedLaunchOption.getByText('เวลาสอบ', { exact: true })).toHaveCount(0);
+  await expect(timedLaunchOption.locator(':scope > #quizgenExamDuration')).toHaveCount(1);
+  await expect(timeDurationSelect).toHaveAttribute('aria-label', 'เวลาสอบ');
+  const readFill = (locator) => locator.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const settleHover = () => page.waitForTimeout(220);
+  const brightness = (color) => color.match(/[\d.]+/g).slice(0, 3).reduce((sum, channel) => sum + Number(channel), 0);
+
+  await page.locator('.quizgen-launch-head h2').hover();
+  await settleHover();
+  const lightIdleTimedFill = await readFill(timedLaunchOption);
+  const lightIdleSelectFill = await readFill(timeDurationSelect);
+  await practiceLaunchOption.hover();
+  await settleHover();
+  const lightPracticeHoverFill = await readFill(practiceLaunchOption);
+
+  // Hovering the parent Timed Exam block makes the actual time dropdown match it.
+  await timeCopy.hover();
+  await settleHover();
+  expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
+  expect(await readFill(timeDurationSelect)).toBe(lightPracticeHoverFill);
+
+  // Hovering directly on the 30-minute (or other) select deepens only that control.
+  await timeDurationSelect.hover();
+  await settleHover();
+  const lightDirectSelectFill = await readFill(timeDurationSelect);
+  expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
+  expect(lightDirectSelectFill).not.toBe(lightPracticeHoverFill);
+  expect(brightness(lightDirectSelectFill)).toBeLessThan(brightness(lightPracticeHoverFill));
+
+  // Moving back to the parent preserves the parent's hover and restores the select tint.
+  await timeCopy.hover();
+  await settleHover();
+  expect(await readFill(timedLaunchOption)).toBe(lightPracticeHoverFill);
+  expect(await readFill(timeDurationSelect)).toBe(lightPracticeHoverFill);
+  await page.locator('.quizgen-launch-head h2').hover();
+  await settleHover();
+  expect(await readFill(timedLaunchOption)).toBe(lightIdleTimedFill);
+  expect(await readFill(timeDurationSelect)).toBe(lightIdleSelectFill);
+
+  // The launch modal backdrop intentionally sits above the topbar, so change
+  // the theme through the same preference controller while the modal is open.
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const sidebarDecoration = page.locator('#sidebar > .sidebar-decoration');
+  const darkSidebarArtwork = sidebarDecoration.locator('.sidebar-decoration-art-dark');
+  const lightSidebarArtwork = sidebarDecoration.locator('.sidebar-decoration-art-light');
+  await expect.poll(() => darkSidebarArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('1');
+  await expect.poll(() => lightSidebarArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('0');
+  expect(await darkSidebarArtwork.evaluate((image) => getComputedStyle(image).position)).toBe('absolute');
+  expect(await darkSidebarArtwork.evaluate((image) => getComputedStyle(image).objectFit)).toBe('fill');
+  expect(await page.evaluate(async () => (await fetch('./sidebar-background-dark.svg')).ok)).toBeTruthy();
+  await page.locator('.quizgen-launch-head h2').hover();
+  await settleHover();
+  const darkIdleTimedFill = await readFill(timedLaunchOption);
+  const darkIdleSelectFill = await readFill(timeDurationSelect);
+  await practiceLaunchOption.hover();
+  await settleHover();
+  const darkPracticeHoverFill = await readFill(practiceLaunchOption);
+  await timeCopy.hover();
+  await settleHover();
+  expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
+  expect(await readFill(timeDurationSelect)).toBe(darkPracticeHoverFill);
+  await timeDurationSelect.hover();
+  await settleHover();
+  const darkDirectSelectFill = await readFill(timeDurationSelect);
+  expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
+  expect(darkDirectSelectFill).not.toBe(darkPracticeHoverFill);
+  expect(brightness(darkDirectSelectFill)).toBeLessThan(brightness(darkPracticeHoverFill));
+  await timeCopy.hover();
+  await settleHover();
+  expect(await readFill(timedLaunchOption)).toBe(darkPracticeHoverFill);
+  expect(await readFill(timeDurationSelect)).toBe(darkPracticeHoverFill);
+  await page.locator('.quizgen-launch-head h2').hover();
+  await settleHover();
+  expect(await readFill(timedLaunchOption)).toBe(darkIdleTimedFill);
+  expect(await readFill(timeDurationSelect)).toBe(darkIdleSelectFill);
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
   await page.locator('[data-action="exam-launch-timed"]').click();
 
   await expect(page.locator('#examCountdown')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
@@ -1869,7 +2552,6 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(menuToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('.exam-session-menu')).toContainText('เต็มจอ');
   await expect(page.locator('.exam-session-menu')).toContainText('ออกจากข้อสอบ');
-
   const toolbar = page.locator('.exam-annotation-toolbar');
   await expect(toolbar.locator('[data-tool="transform"]')).toBeVisible();
   await expect(toolbar.locator('[data-tool="transform"]')).toHaveAttribute('aria-label', 'Transform');
@@ -1879,6 +2561,91 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(toolbar.locator('[data-tool="eraser"]')).toHaveText('');
   await expect(toolbar.locator('[data-action="exam-annotation-color-open"]')).toHaveText('');
   await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
+
+  await menuToggle.click();
+  await page.locator('.exam-page-heading h1').click();
+  await expect(page.locator('#examSessionMenu')).toHaveCount(0);
+  await page.locator('[data-action="exam-question-picker-open"]').click();
+  const statusLegend = page.locator('.exam-question-picker-modal .exam-navigation-legend');
+  await expect(statusLegend).toBeVisible();
+
+  const readExamAppearance = () => page.evaluate(() => {
+    const main = document.querySelector('.main-area');
+    const content = document.querySelector('#pageContent');
+    const timer = document.querySelector('#examCountdown');
+    const legend = document.querySelector('.exam-question-picker-modal .exam-navigation-legend');
+    const pseudo = getComputedStyle(document.body, '::before');
+    const timerStyle = getComputedStyle(timer);
+    const label = (name) => {
+      const item = legend.querySelector('.legend-' + name).parentElement;
+      const swatch = legend.querySelector('.legend-' + name);
+      return {
+        text: getComputedStyle(item).color,
+        swatch: getComputedStyle(swatch).backgroundColor,
+        glow: getComputedStyle(swatch).boxShadow
+      };
+    };
+    return {
+      background: pseudo.backgroundImage,
+      backgroundPositioning: pseudo.position,
+      contentBackground: getComputedStyle(content).backgroundColor,
+      contentBackgroundImage: getComputedStyle(content).backgroundImage,
+      timerBackground: timerStyle.backgroundColor,
+      timerBorderWidth: timerStyle.borderTopWidth,
+      timerBoxShadow: timerStyle.boxShadow,
+      viewportWidth: window.innerWidth,
+      mainLeft: main.getBoundingClientRect().left,
+      mainWidth: main.getBoundingClientRect().width,
+      current: label('current'),
+      answered: label('answered'),
+      review: label('review'),
+      currentQuestionNumber: getComputedStyle(document.querySelector('.exam-question-picker-modal .exam-question-jump.is-current')).color
+    };
+  });
+  const lightAppearance = await readExamAppearance();
+  expect(lightAppearance.background).toContain('radial-gradient');
+  expect(lightAppearance.background).toContain('linear-gradient');
+  expect(lightAppearance.backgroundPositioning).toBe('fixed');
+  expect(lightAppearance.contentBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(lightAppearance.contentBackgroundImage).toBe('none');
+  expect(lightAppearance.timerBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(lightAppearance.timerBorderWidth).toBe('0px');
+  expect(lightAppearance.timerBoxShadow).toBe('none');
+  expect(lightAppearance.mainLeft).toBe(0);
+  expect(lightAppearance.mainWidth).toBeGreaterThanOrEqual(lightAppearance.viewportWidth - 1);
+  expect(lightAppearance.current.text).toBe('rgb(121, 86, 138)');
+  expect(lightAppearance.answered.text).toBe('rgb(63, 117, 95)');
+  expect(lightAppearance.review.text).toBe('rgb(141, 109, 67)');
+  expect(lightAppearance.current.swatch).toBe('rgb(169, 132, 184)');
+  expect(lightAppearance.currentQuestionNumber).toBe('rgb(121, 86, 138)');
+
+  await page.locator('[data-exam-question-picker-backdrop]').click({ position: { x: 6, y: 6 } });
+  await page.locator('[data-action="exam-session-menu-toggle"]').click();
+  await page.locator('[data-action="exam-theme-toggle"]').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('.exam-page-heading h1').click();
+  await expect(page.locator('#examSessionMenu')).toHaveCount(0);
+  await page.locator('[data-action="exam-question-picker-open"]').click();
+  await expect(page.locator('.exam-question-picker-modal .exam-navigation-legend')).toBeVisible();
+  const darkAppearance = await readExamAppearance();
+  expect(darkAppearance.background).toContain('radial-gradient');
+  expect(darkAppearance.background).toContain('linear-gradient');
+  expect(darkAppearance.background).not.toBe(lightAppearance.background);
+  expect(darkAppearance.backgroundPositioning).toBe('fixed');
+  expect(darkAppearance.contentBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(darkAppearance.contentBackgroundImage).toBe('none');
+  expect(darkAppearance.timerBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(darkAppearance.timerBorderWidth).toBe('0px');
+  expect(darkAppearance.timerBoxShadow).toBe('none');
+  expect(darkAppearance.mainLeft).toBe(0);
+  expect(darkAppearance.mainWidth).toBeGreaterThanOrEqual(darkAppearance.viewportWidth - 1);
+  expect(darkAppearance.currentQuestionNumber).toBe('rgb(216, 196, 232)');
+  expect(darkAppearance.current.glow).not.toBe('none');
+  expect(darkAppearance.answered.glow).not.toBe('none');
+  expect(darkAppearance.review.glow).not.toBe('none');
+  expect(darkAppearance.current.text).toBe('rgb(216, 196, 232)');
+  expect(darkAppearance.answered.text).toBe('rgb(160, 222, 199)');
+  expect(darkAppearance.review.text).toBe('rgb(233, 204, 159)');
 });
 
 
@@ -2079,7 +2846,7 @@ test('Fullscreen scratchpad keeps annotation toolbar inside the paper frame with
   await page.mouse.move(exposedCanvasPoint.x + 55, exposedCanvasPoint.y + 18, { steps: 4 });
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('medstudyflow-exam-draft-v1') || 'null')?.scratchpadStrokes?.length || 0
+    JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft?.scratchpadStrokes?.length || 0
   )).toBe(1);
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpad).not.toHaveClass(/is-maximized/);
@@ -2158,7 +2925,7 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
   const createButton = page.locator('.quizgen-create-button');
   await expect(hero).toBeVisible();
   await expect(createButton).toBeVisible();
-  await expect(createButton).toHaveCSS('background-color', 'rgb(142, 68, 173)');
+  expect(await createButton.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('142, 61, 180');
 
   await createButton.click();
   const createMenu = page.locator('.quizgen-create-menu');
@@ -2169,15 +2936,18 @@ test('QuizGen Personal Study Space and Create menu follow Lavender Twilight Ligh
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect.poll(() => page.locator('html').evaluate((el) =>
     getComputedStyle(el).getPropertyValue('--primary').trim()
+  )).toBe('#C6A0E8');
+  await expect.poll(() => page.locator('html').evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--primary-strong').trim()
   )).toBe('#B98AD6');
-  await expect(createMenu).toHaveCSS('background-color', 'rgb(48, 74, 99)');
-  await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('48, 74, 99');
+  await expect(createMenu).toHaveCSS('background-color', 'rgb(45, 61, 88)');
+  await expect.poll(() => hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('27, 40, 64');
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await expect.poll(() => page.locator('html').evaluate((el) =>
     getComputedStyle(el).getPropertyValue('--primary').trim()
-  )).toBe('#8E44AD');
+  )).toBe('#8E3DB4');
 });
 
 test('Exam Result replaces standalone Back and Fullscreen buttons with one circular dropdown', async ({ page }) => {
@@ -2560,7 +3330,7 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
       nested: token('--surface-secondary'),
       elevated: token('--surface-elevated'),
       body: body.backgroundColor,
-      sidebar: sidebar.backgroundColor,
+      sidebar: sidebar.backgroundImage,
       topbar: topbar.backgroundColor,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
       pairs
@@ -2573,7 +3343,8 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
   expect(palette.nested).toBe('#24334D');
   expect(palette.elevated).toBe('#2D3D58');
   expect(palette.body).toBe('rgb(16, 24, 39)');
-  expect(palette.sidebar).toBe('rgb(21, 31, 51)');
+  expect(palette.sidebar).toContain('16, 24, 39');
+  expect(palette.sidebar).toContain('84, 44, 112');
   expect(palette.topbar).toBe('rgb(21, 31, 51)');
   expect(palette.themeColor).toBe('#101827');
 
@@ -2593,7 +3364,7 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
   await page.locator('.nav-item[data-page="settings"]').click();
   await page.locator('#appearancePreference').selectOption('light');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F6FC');
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.locator('#appearancePreference').selectOption('system');
@@ -2602,7 +3373,7 @@ test('Blue Hour Lavender Dark Mode uses layered tokens, accessible contrast and 
 
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F7FB');
+  await expect.poll(() => page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#F5F6FC');
 });
 
 
@@ -2675,6 +3446,7 @@ test('QuizGen matches page width, retains Dashboard block spacing, and uses read
 
   const firstOption = page.locator('.exam-question-combined .study-answer-option').first();
   await expect(firstOption).toBeVisible();
+  await page.mouse.move(1, 1);
   const optionColors = await firstOption.evaluate((element) => ({
     label: getComputedStyle(element).color,
     text: getComputedStyle(element.querySelector('span')).color,
@@ -2714,4 +3486,1119 @@ test('QuizGen matches page width, retains Dashboard block spacing, and uses read
   });
   expect(dashboardGap.marginTop).toBe('20px');
   expect(dashboardGap.actualGap).toBeGreaterThanOrEqual(18);
+});
+
+
+test('QuizGen hero orbit stays behind tabs and library content in both themes and viewport sizes', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await openQuizGen(page);
+
+  for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const currentTheme = await page.evaluate(() => document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    if (currentTheme !== theme) {
+      await page.locator('#themeToggle').click();
+      await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^((?!dark).)*$/);
+    }
+
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const layers = await page.evaluate(() => {
+        const hero = document.querySelector('.quizgen-library-hero');
+        const circle = getComputedStyle(hero, '::after');
+        const tabs = document.querySelector('.quizgen-section-tabs');
+        const toolbar = document.querySelector('.quizgen-library-toolbar');
+        const librarySection = document.querySelector('.quizgen-library-section');
+        const emptyState = document.querySelector('.quizgen-library > .quizgen-empty');
+        const copy = hero.querySelector(':scope > div:first-child');
+        return {
+          theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+          heroIsolation: getComputedStyle(hero).isolation,
+          circle: {
+            position: circle.position,
+            zIndex: circle.zIndex,
+            top: circle.top,
+            right: circle.right,
+            width: circle.width,
+            height: circle.height,
+            borderRadius: circle.borderRadius,
+            pointerEvents: circle.pointerEvents
+          },
+          copyZIndex: getComputedStyle(copy).zIndex,
+          tabs: { position: getComputedStyle(tabs).position, zIndex: getComputedStyle(tabs).zIndex },
+          toolbar: { position: getComputedStyle(toolbar).position, zIndex: getComputedStyle(toolbar).zIndex },
+          section: librarySection ? {
+            position: getComputedStyle(librarySection).position,
+            zIndex: getComputedStyle(librarySection).zIndex
+          } : null,
+          empty: emptyState ? {
+            position: getComputedStyle(emptyState).position,
+            zIndex: getComputedStyle(emptyState).zIndex
+          } : null,
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth
+        };
+      });
+
+      expect(layers.theme).toBe(theme);
+      expect(layers.heroIsolation).toBe('isolate');
+      expect(layers.circle).toEqual({
+        position: 'absolute',
+        zIndex: '0',
+        top: '-65px',
+        right: '125px',
+        width: '230px',
+        height: '230px',
+        borderRadius: '50%',
+        pointerEvents: 'none'
+      });
+      expect(layers.copyZIndex).toBe('1');
+      expect(layers.tabs).toEqual({ position: 'relative', zIndex: '2' });
+      expect(layers.toolbar).toEqual({ position: 'relative', zIndex: '1' });
+      if (layers.section) {
+        expect(layers.section).toEqual({ position: 'relative', zIndex: '1' });
+      }
+      if (layers.empty) {
+        expect(layers.empty).toEqual({ position: 'relative', zIndex: '1' });
+      }
+      expect(layers.documentWidth).toBeLessThanOrEqual(layers.viewportWidth + 1);
+    }
+  }
+});
+
+
+test('Lavender Twilight reference shell matches the supplied dashboard layout', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const light = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const sidebar = document.querySelector('.sidebar');
+    const topbar = document.querySelector('.topbar');
+    const hero = document.querySelector('.hero-panel');
+    const active = document.querySelector('.nav-item.active');
+    const content = document.querySelector('.page-content');
+    return {
+      background: root.getPropertyValue('--background').trim(),
+      primary: root.getPropertyValue('--primary').trim(),
+      primaryStrong: root.getPropertyValue('--primary-strong').trim(),
+      text: root.getPropertyValue('--text-primary').trim(),
+      sidebarWidth: Math.round(sidebar.getBoundingClientRect().width),
+      sidebarGradient: getComputedStyle(sidebar).backgroundImage,
+      topbarHeight: Math.round(topbar.getBoundingClientRect().height),
+      topbarColor: getComputedStyle(topbar).backgroundColor,
+      activeFill: getComputedStyle(active).backgroundColor,
+      activeBorder: getComputedStyle(active).borderTopColor,
+      heroGradient: getComputedStyle(hero).backgroundImage,
+      contentOverflow: content.scrollWidth > content.clientWidth
+    };
+  });
+  expect(light.background).toBe('#F5F6FC');
+  expect(light.primary).toBe('#8E3DB4');
+  expect(light.primaryStrong).toBe('#753BA0');
+  expect(light.text).toBe('#1F2E52');
+  expect(light.sidebarWidth).toBe(264);
+  expect(light.sidebarGradient).toContain('23, 38, 77');
+  expect(light.sidebarGradient).toContain('117, 59, 160');
+  expect(light.topbarHeight).toBe(62);
+  expect(light.topbarColor).toBe('rgba(238, 242, 250, 0.94)');
+  expect(light.activeFill).toBe('rgba(198, 160, 232, 0.2)');
+  expect(light.activeBorder).toBe('rgba(218, 185, 240, 0.75)');
+  expect(light.heroGradient).toContain('224, 207, 251');
+  expect(light.contentOverflow).toBe(false);
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const dark = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const sidebar = getComputedStyle(document.querySelector('.sidebar')).backgroundImage;
+    const hero = getComputedStyle(document.querySelector('.hero-panel')).backgroundImage;
+    return {
+      background: root.getPropertyValue('--background').trim(),
+      primary: root.getPropertyValue('--primary').trim(),
+      sidebar,
+      hero
+    };
+  });
+  expect(dark.background).toBe('#101827');
+  expect(dark.primary).toBe('#C6A0E8');
+  expect(await page.locator('.sidebar').evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(264);
+  expect(dark.sidebar).toContain('16, 24, 39');
+  expect(dark.sidebar).toContain('84, 44, 112');
+  expect(dark.hero).toContain('56, 39, 77');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth,
+    sidebarPosition: getComputedStyle(document.querySelector('.sidebar')).position
+  }));
+  expect(mobile.document).toBeLessThanOrEqual(mobile.viewport);
+  expect(mobile.sidebarPosition).toBe('fixed');
+});
+
+
+test('Dashboard hero keeps the largest decorative ring clear of copy', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const readRingGeometry = () => page.evaluate(() => {
+    const hero = document.querySelector('.hero-panel');
+    const copy = document.querySelector('.hero-copy');
+    const ringStyle = getComputedStyle(hero, '::before');
+    const heroRect = hero.getBoundingClientRect();
+    const copyRect = copy.getBoundingClientRect();
+    const borderRight = parseFloat(getComputedStyle(hero).borderRightWidth) || 0;
+    return {
+      display: ringStyle.display,
+      right: ringStyle.right,
+      ringLeft: heroRect.right - borderRight - parseFloat(ringStyle.right) - parseFloat(ringStyle.width),
+      copyRight: copyRect.right
+    };
+  });
+
+  for (const width of [1440, 820, 761]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await readRingGeometry();
+    expect(geometry.display).not.toBe('none');
+    expect(geometry.right).toBe('-130px');
+    expect(geometry.ringLeft).toBeGreaterThan(geometry.copyRight + 12);
+  }
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  for (const width of [1440, 820, 761]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await readRingGeometry();
+    expect(geometry.display).not.toBe('none');
+    expect(geometry.right).toBe('-130px');
+    expect(geometry.ringLeft).toBeGreaterThan(geometry.copyRight + 12);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await readRingGeometry();
+  expect(mobile.display).toBe('none');
+
+  // The orbit around the sparkle and all three labels remain unchanged.
+  await expect(page.locator('.hero-orb span')).toHaveText('✦');
+  await expect(page.locator('.float-note.note-a')).toContainText('Study smart');
+  await expect(page.locator('.float-note.note-b')).toContainText('Lab tools');
+  await expect(page.locator('.float-note.note-c')).toContainText('Practice');
+});
+
+
+test('Theme switching changes colors only, keeps the default application fonts, and Automatic Calendar Sync follows Dark Mode', async ({ page }) => {
+  page.setDefaultTimeout(5000);
+  page.setDefaultNavigationTimeout(10000);
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    // Seed defaults once only; do not overwrite preferences on page.reload().
+    if (!localStorage.getItem('mt-studyflow-theme')) localStorage.setItem('mt-studyflow-theme', 'light');
+    localStorage.setItem('mt-studyflow-font', 'prompt');
+  });
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const captureGeometry = () => page.evaluate(() => {
+    const measure = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        width: Math.round(rect.width * 100) / 100,
+        height: Math.round(rect.height * 100) / 100,
+        fontSize: style.fontSize,
+        lineHeight: style.lineHeight,
+        fontFamily: style.fontFamily,
+        fontWeight: style.fontWeight,
+        letterSpacing: style.letterSpacing,
+        padding: style.padding,
+        margin: style.margin,
+        gap: style.gap,
+        borderRadius: style.borderRadius,
+        gridTemplateColumns: style.gridTemplateColumns
+      };
+    };
+    return {
+      body: {
+        fontSize: getComputedStyle(document.body).fontSize,
+        lineHeight: getComputedStyle(document.body).lineHeight,
+        fontFamily: getComputedStyle(document.body).fontFamily
+      },
+      sidebar: measure('.sidebar'),
+      topbar: measure('.topbar'),
+      pageContent: measure('.page-content'),
+      pageHeading: measure('.welcome-row h1'),
+      welcomeContainer: measure('.welcome-row'),
+      pageHeadingContainer: measure('.page-heading'),
+      hero: measure('.hero-panel'),
+      heroHeading: measure('.hero-copy h2'),
+      stats: measure('.stats-grid'),
+      statCard: measure('.stat-card'),
+      dashboardPanel: measure('.dashboard-grid > .panel'),
+      activeNavigation: measure('.nav-item.active'),
+      pageContentChildren: [...document.querySelector('.page-content').children].map((element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          tag: element.tagName,
+          className: typeof element.className === 'string' ? element.className : '',
+          top: Math.round(rect.top * 100) / 100,
+          height: Math.round(rect.height * 100) / 100,
+          bottom: Math.round(rect.bottom * 100) / 100,
+          margin: style.margin,
+          padding: style.padding,
+          lineHeight: style.lineHeight
+        };
+      })
+    };
+  });
+
+  // Wait for the selected web font to finish loading before measuring line boxes.
+  // Theme switching must not race the font-display swap and create a false 1px delta.
+  await page.evaluate(async () => {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 900))
+    ]);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const lightDesktop = await captureGeometry();
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.evaluate(async () => {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 900))
+    ]);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const darkDesktop = await captureGeometry();
+  expect(darkDesktop).toEqual(lightDesktop);
+  console.log('[theme-geometry] desktop parity passed');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(async () => {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 900))
+    ]);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const darkMobile = await captureGeometry();
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await page.evaluate(async () => {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 900))
+    ]);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const lightMobile = await captureGeometry();
+  expect(lightMobile).toEqual(darkMobile);
+  console.log('[theme-geometry] mobile parity passed');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  // Capture Dashboard numeric typography before navigating to Settings,
+  // where Dashboard statistic cards are intentionally not mounted.
+  const dashboardNumericFamily = await page.locator('.stat-card strong').first()
+    .evaluate((element) => getComputedStyle(element).fontFamily);
+
+  // Continue functional Settings and Calendar Sync assertions at desktop width;
+  // the mobile drawer is intentionally off-canvas until the menu toggle is opened.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#fontPreference')).toHaveCount(0);
+
+  const fontCheck = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const selectors = [
+      'body',
+      '.page-heading h1',
+      '.nav-item',
+      '.btn-primary',
+      '.page-content input'
+    ];
+    return {
+      families: selectors.map((selector) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element).fontFamily : null;
+      }),
+      legacyPreference: localStorage.getItem('mt-studyflow-font'),
+      preset: document.documentElement.dataset.fontPreset || null
+    };
+  });
+  for (const family of fontCheck.families) expect(family).toContain('IBM Plex Sans Thai');
+  expect(dashboardNumericFamily).toContain('Inter');
+  expect(fontCheck.legacyPreference).toBe(null);
+  expect(fontCheck.preset).toBe(null);
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
+    .toContain('IBM Plex Sans Thai');
+  await page.reload();
+  await page.locator('.nav-item[data-page="settings"]').click();
+  await expect(page.locator('#fontPreference')).toHaveCount(0);
+  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily))
+    .toContain('IBM Plex Sans Thai');
+  expect(await page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
+
+  await page.locator('.nav-item[data-page="planner"]').click();
+  const autoSync = page.locator('.mcv-auto-panel');
+  await expect(autoSync).toBeVisible();
+  console.log('[calendar-sync] Automatic Calendar Sync panel visible');
+  const calendarSurfaces = await page.evaluate(() => {
+    const colors = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, color: style.color, border: style.borderTopColor };
+    };
+    return {
+      panel: colors('.mcv-auto-panel'),
+      status: colors('.mcv-auto-status'),
+      input: colors('#mcvCalendarUrl'),
+      subject: colors('#mcvDefaultSubject')
+    };
+  });
+  expect(calendarSurfaces.panel.background).toBe('rgb(36, 51, 77)');
+  expect(calendarSurfaces.status.background).toBe('rgb(27, 40, 64)');
+  expect(calendarSurfaces.input.background).toBe('rgb(36, 51, 77)');
+  expect(calendarSurfaces.subject.background).toBe('rgb(36, 51, 77)');
+  for (const surface of Object.values(calendarSurfaces)) {
+    expect(surface.background).not.toBe('rgb(255, 255, 255)');
+    expect(surface.color).toBe('rgb(242, 239, 248)');
+  }
+});
+
+
+test('Supplied Sidebar SVG fills the complete Sidebar in both themes and responsive drawer', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+
+  const sidebar = page.locator('.sidebar');
+  const decoration = page.locator('.sidebar-decoration');
+  const artwork = page.locator('.sidebar-decoration-art-light');
+  await expect(sidebar).toBeVisible();
+  await expect(decoration).toBeAttached();
+  await expect(artwork).toBeVisible();
+
+  const inspectDecoration = () => page.evaluate(() => {
+    const sidebarEl = document.querySelector('.sidebar');
+    const decorationEl = sidebarEl?.querySelector('.sidebar-decoration');
+    const artworkEl = sidebarEl?.querySelector(
+      document.documentElement.classList.contains('dark')
+        ? '.sidebar-decoration-art-dark'
+        : '.sidebar-decoration-art-light'
+    );
+    const brand = sidebarEl?.querySelector('.brand');
+    const sidebarRect = sidebarEl?.getBoundingClientRect();
+    const decorationRect = decorationEl?.getBoundingClientRect();
+    const artworkRect = artworkEl?.getBoundingClientRect();
+    const decorationStyle = decorationEl ? getComputedStyle(decorationEl) : null;
+    const artworkStyle = artworkEl ? getComputedStyle(artworkEl) : null;
+    const brandStyle = brand ? getComputedStyle(brand) : null;
+    const pseudo = getComputedStyle(sidebarEl, '::before');
+    const round = (value) => Math.round(value * 100) / 100;
+
+    return {
+      width: round(sidebarRect?.width || 0),
+      height: round(sidebarRect?.height || 0),
+      decorationX: round(decorationRect?.x || 0),
+      decorationY: round(decorationRect?.y || 0),
+      decorationWidth: round(decorationRect?.width || 0),
+      decorationHeight: round(decorationRect?.height || 0),
+      artworkX: round(artworkRect?.x || 0),
+      artworkY: round(artworkRect?.y || 0),
+      artworkWidth: round(artworkRect?.width || 0),
+      artworkHeight: round(artworkRect?.height || 0),
+      position: decorationStyle?.position,
+      zIndex: decorationStyle?.zIndex,
+      pointerEvents: artworkStyle?.pointerEvents,
+      objectFit: artworkStyle?.objectFit,
+      artworkOpacity: artworkStyle?.opacity,
+      artworkSrc: artworkEl?.getAttribute('src'),
+      artworkComplete: artworkEl?.complete,
+      artworkNaturalWidth: artworkEl?.naturalWidth,
+      artworkNaturalHeight: artworkEl?.naturalHeight,
+      decorationBackgroundImage: decorationStyle?.backgroundImage,
+      decorationBackgroundSize: decorationStyle?.backgroundSize,
+      contentZIndex: brandStyle?.zIndex,
+      pseudoContent: pseudo.content,
+      overflowX: getComputedStyle(sidebarEl).overflowX,
+      gradient: getComputedStyle(sidebarEl).backgroundImage
+    };
+  });
+
+  const light = await inspectDecoration();
+  expect(light.width).toBe(264);
+  expect(light.height).toBe(900);
+  expect(light.decorationX).toBe(light.artworkX);
+  expect(light.decorationY).toBe(light.artworkY);
+  expect(light.decorationWidth).toBe(light.width);
+  expect(light.decorationHeight).toBe(light.height);
+  expect(light.artworkWidth).toBe(light.width);
+  expect(light.artworkHeight).toBe(light.height);
+  expect(light.position).toBe('absolute');
+  expect(light.zIndex).toBe('0');
+  expect(light.pointerEvents).toBe('none');
+  expect(light.objectFit).toBe('fill');
+  expect(light.contentZIndex).toBe('1');
+  expect(light.pseudoContent).toBe('none');
+  expect(light.overflowX).toBe('hidden');
+  expect(light.gradient).toContain('23, 38, 77');
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(() => page.locator('.sidebar-decoration-art-dark').evaluate((image) => getComputedStyle(image).opacity)).toBe('1');
+  await expect.poll(() => page.locator('.sidebar-decoration-art-light').evaluate((image) => getComputedStyle(image).opacity)).toBe('0');
+  const dark = await inspectDecoration();
+  expect(dark.width).toBe(light.width);
+  expect(dark.height).toBe(light.height);
+  expect(dark.decorationWidth).toBe(dark.width);
+  expect(dark.decorationHeight).toBe(dark.height);
+  expect(dark.artworkWidth).toBe(dark.width);
+  expect(dark.artworkHeight).toBe(dark.height);
+  await expect(page.locator('.sidebar-decoration-art-dark')).toBeVisible();
+  expect(dark.pointerEvents).toBe('none');
+  expect(dark.artworkOpacity).toBe('1');
+  expect(dark.artworkSrc).toBe('sidebar-background-dark.svg');
+  expect(dark.artworkComplete).toBe(true);
+  expect(dark.artworkNaturalWidth).toBe(268);
+  expect(dark.artworkNaturalHeight).toBe(880);
+  expect(dark.decorationBackgroundImage).toBe('none');
+  expect(dark.contentZIndex).toBe('1');
+  expect(dark.gradient).toContain('16, 24, 39');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#mobileMenu').click();
+  await expect(sidebar).toHaveClass(/open/);
+  const mobile = await inspectDecoration();
+  expect(mobile.width).toBeLessThanOrEqual(310);
+  expect(mobile.width).toBeGreaterThan(0);
+  expect(mobile.decorationWidth).toBe(mobile.width);
+  expect(mobile.decorationHeight).toBe(mobile.height);
+  expect(mobile.artworkWidth).toBe(mobile.width);
+  expect(mobile.artworkHeight).toBe(mobile.height);
+  await page.locator('.nav-item[data-page="planner"]').click();
+  await expect(page.locator('.mcv-import-panel')).toBeVisible();
+  await expect(sidebar).not.toHaveClass(/open/);
+});
+
+
+
+test('No font selector is shown and the existing platform typeface remains fixed in Light and Dark Mode', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('mt-studyflow-theme', 'light');
+    localStorage.setItem('mt-studyflow-font', 'prompt');
+  });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 900))
+    ]);
+  });
+  const inspectFonts = () => page.evaluate(() => {
+    const selectors = ['body','.brand-name','.nav-item','.welcome-row h1','.hero-copy h2','.btn-primary'];
+    return {
+      ui: selectors.map((selector) => {
+        const element = document.querySelector(selector);
+        return element ? getComputedStyle(element).fontFamily : '';
+      }),
+      number: getComputedStyle(document.querySelector('.stat-card strong')).fontFamily
+    };
+  });
+  const lightFonts = await inspectFonts();
+  for (const family of lightFonts.ui) expect(family).toContain('IBM Plex Sans Thai');
+  expect(lightFonts.number).toContain('Inter');
+  await expect(page.locator('#fontPreference')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('mt-studyflow-font'))).toBe(null);
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkFonts = await inspectFonts();
+  for (const family of darkFonts.ui) expect(family).toContain('IBM Plex Sans Thai');
+  expect(darkFonts.number).toContain('Inter');
+});
+
+test('Sidebar logo, text, spacing and navigation geometry match between Light and Dark modes', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await expect(page.locator('.sidebar-decoration-art-light')).toBeVisible();
+  await expect(page.locator('#themeToggle')).toBeVisible();
+
+  const readSidebarGeometry = () => page.evaluate(() => {
+    const selectors = [
+      '#sidebar',
+      '#sidebar .sidebar-decoration',
+      '#sidebar .brand',
+      '#sidebar .brand-mark',
+      '#sidebar .brand-mark img',
+      '#sidebar .brand-copy',
+      '#sidebar .brand-name',
+      '#sidebar .brand-caption',
+      '#sidebar .profile-mini',
+      '#sidebar .profile-mini .avatar',
+      '#sidebar .profile-name',
+      '#sidebar .profile-sub',
+      '#sidebar .nav-label',
+      '#sidebar .main-nav',
+      '#sidebar .main-nav .nav-item',
+      '#sidebar .main-nav .nav-item .nav-icon',
+      '#sidebar .sidebar-bottom',
+      '#sidebar .offline-card',
+      '#sidebar .online-dot',
+      '#sidebar .offline-card strong',
+      '#sidebar .offline-card small',
+      '#sidebar .sidebar-bottom .nav-item',
+      '#themeToggle'
+    ];
+
+    const geometry = Object.fromEntries(selectors.map((selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return [selector, null];
+
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const round = (value) => Math.round(value * 100) / 100;
+
+      return [selector, {
+        x: round(rect.x),
+        y: round(rect.y),
+        width: round(rect.width),
+        height: round(rect.height),
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize,
+        fontWeight: style.fontWeight,
+        lineHeight: style.lineHeight,
+        letterSpacing: style.letterSpacing,
+        display: style.display,
+        alignItems: style.alignItems,
+        gap: style.gap,
+        padding: style.padding,
+        margin: style.margin,
+        borderWidth: style.borderWidth,
+        borderRadius: style.borderRadius,
+        flexBasis: style.flexBasis
+      }];
+    }));
+    const activeArtwork = document.querySelector(
+      document.documentElement.classList.contains('dark')
+        ? '#sidebar .sidebar-decoration-art-dark'
+        : '#sidebar .sidebar-decoration-art-light'
+    );
+    const artworkRect = activeArtwork?.getBoundingClientRect();
+    const artworkStyle = activeArtwork ? getComputedStyle(activeArtwork) : null;
+    const round = (value) => Math.round(value * 100) / 100;
+    geometry['#sidebar .sidebar-decoration-art'] = activeArtwork && artworkRect ? {
+      x: round(artworkRect.x),
+      y: round(artworkRect.y),
+      width: round(artworkRect.width),
+      height: round(artworkRect.height),
+      fontFamily: artworkStyle.fontFamily,
+      fontSize: artworkStyle.fontSize,
+      fontWeight: artworkStyle.fontWeight,
+      lineHeight: artworkStyle.lineHeight,
+      letterSpacing: artworkStyle.letterSpacing,
+      display: artworkStyle.display,
+      alignItems: artworkStyle.alignItems,
+      gap: artworkStyle.gap,
+      padding: artworkStyle.padding,
+      margin: artworkStyle.margin,
+      borderWidth: artworkStyle.borderWidth,
+      borderRadius: artworkStyle.borderRadius,
+      flexBasis: artworkStyle.flexBasis
+    } : null;
+    return geometry;
+  });
+
+  const lightGeometry = await readSidebarGeometry();
+
+  expect(lightGeometry['#sidebar .sidebar-decoration-art'].x).toBe(0);
+  expect(lightGeometry['#sidebar .sidebar-decoration-art'].y).toBe(0);
+  expect(lightGeometry['#sidebar .sidebar-decoration-art'].width).toBe(264);
+  expect(lightGeometry['#sidebar .sidebar-decoration-art'].height).toBe(900);
+  expect(lightGeometry['#sidebar .brand-mark'].width).toBe(42);
+  expect(lightGeometry['#sidebar .brand-mark'].height).toBe(42);
+  expect(lightGeometry['#sidebar .profile-mini'].height).toBe(62);
+  expect(lightGeometry['#themeToggle'].width).toBeGreaterThan(0);
+  expect(lightGeometry['#themeToggle'].height).toBe(38);
+  expect(lightGeometry['#themeToggle'].flexBasis).toBe('auto');
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.locator('.sidebar-decoration-art-dark')).toBeVisible();
+  const darkGeometry = await readSidebarGeometry();
+
+  expect(darkGeometry).toEqual(lightGeometry);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileControlGeometry = await page.evaluate(() => {
+    const theme = document.querySelector('#themeToggle').getBoundingClientRect();
+    return { theme: { width: Math.round(theme.width), height: Math.round(theme.height) } };
+  });
+  expect(mobileControlGeometry.theme).toEqual({ width: 40, height: 40 });
+});
+
+test('Dashboard floating labels retain semantic colors in Light and Dark themes', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const readLabelColors = () => page.evaluate(() => {
+    const color = (selector) => getComputedStyle(document.querySelector(selector)).color;
+    const resolveToken = (token) => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${token})`;
+      document.body.appendChild(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      return resolved;
+    };
+    return {
+      studySmart: color('.float-note.note-a'),
+      practice: color('.float-note.note-c'),
+      labTools: color('.float-note.note-b'),
+      successToken: resolveToken('--success-text'),
+      infoToken: resolveToken('--info-text'),
+      primaryToken: resolveToken('--primary-strong')
+    };
+  });
+
+  const light = await readLabelColors();
+  expect(light.studySmart).toBe(light.successToken);
+  expect(light.practice).toBe(light.primaryToken);
+  expect(light.labTools).toBe(light.infoToken);
+  expect(new Set([light.studySmart, light.practice, light.labTools]).size).toBe(3);
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const dark = await readLabelColors();
+  expect(dark.studySmart).toBe(dark.successToken);
+  expect(dark.practice).toBe(dark.primaryToken);
+  expect(dark.labTools).toBe(dark.infoToken);
+  expect(new Set([dark.studySmart, dark.practice, dark.labTools]).size).toBe(3);
+});
+
+test('Dashboard hero gradient transitions through the sparkle color in Light Mode', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.hero-panel')).toBeVisible();
+
+  const readHeroGradient = () => page.locator('.hero-panel').evaluate((element) =>
+    getComputedStyle(element).backgroundImage
+  );
+
+  const lightGradient = await readHeroGradient();
+  expect(lightGradient).toContain('rgb(255, 255, 255) 0%');
+  expect(lightGradient).toContain('rgb(247, 246, 255) 45%');
+  expect(lightGradient).toContain('rgb(223, 229, 253) 72%');
+  expect(lightGradient).toContain('rgb(224, 207, 251) 100%');
+  expect(lightGradient).not.toContain('rgb(241, 232, 245)');
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkGradient = await readHeroGradient();
+  expect(darkGradient).toContain('rgb(27, 40, 64)');
+  expect(darkGradient).toContain('rgb(37, 39, 68)');
+  expect(darkGradient).toContain('rgb(56, 39, 77)');
+  expect(darkGradient).not.toContain('rgb(223, 229, 253)');
+});
+
+test('Sidebar uses the supplied background SVG and workspace icon sprite', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+
+  const artwork = page.locator('.sidebar-decoration-art-light');
+  await expect(artwork).toBeVisible();
+  await expect.poll(() => artwork.evaluate((image) => ({
+    complete: image.complete,
+    width: image.naturalWidth,
+    height: image.naturalHeight
+  }))).toEqual({ complete: true, width: 264, height: 900 });
+
+  const svgResponse = await page.request.get(new URL('sidebar-background-decor.svg', page.url()).toString());
+  expect(svgResponse.ok()).toBeTruthy();
+  const svgSource = await svgResponse.text();
+  expect(svgSource).toContain('width="264" height="900"');
+  expect(svgSource).toContain('preserveAspectRatio="none"');
+  expect(svgSource).toContain('stop-color="#223155"');
+  expect(svgSource).toContain('stop-color="#30305B"');
+
+  const darkSvgResponse = await page.request.get(new URL('sidebar-background-dark.svg', page.url()).toString());
+  expect(darkSvgResponse.ok()).toBeTruthy();
+  const darkSvgSource = await darkSvgResponse.text();
+  expect(darkSvgSource).toContain('width="268" height="880"');
+  expect(darkSvgSource).toContain('preserveAspectRatio="none"');
+  expect(darkSvgSource).toContain('M0 704C51 650');
+  expect(darkSvgSource).toContain('M53.9 657.1');
+  expect(darkSvgSource).toContain('M51.9 651.5');
+  expect(darkSvgSource).toContain('paint15_radial_0_1');
+  expect(darkSvgSource).toContain('paint16_radial_0_1');
+  expect(darkSvgSource).not.toContain('<text');
+  expect(darkSvgSource).not.toContain('MT StudyFlow');
+  expect(darkSvgSource).not.toContain('clip3_0_1');
+  expect(darkSvgSource).not.toContain('clip8_0_1');
+  expect(darkSvgSource).not.toContain('paint17_');
+
+  const iconMap = {
+    dashboard: 'overview',
+    analytics: 'learning-analytics',
+    recommendations: 'study-recommendations',
+    subjects: 'subjects',
+    planner: 'study-planner',
+    labmate: 'labmate',
+    quizgen: 'quizgen'
+  };
+
+  for (const [pageName, iconName] of Object.entries(iconMap)) {
+    const icon = page.locator(`.nav-item[data-page="${pageName}"] .nav-icon-svg`);
+    await expect(icon).toBeVisible();
+    await expect(icon.locator('use')).toHaveAttribute('href', `workspace-icons-sprite.svg#${iconName}`);
+    const size = await icon.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    });
+    expect(size).toEqual({ width: 18, height: 18 });
+  }
+
+  await expect(page.locator('.nav-item[data-page="settings"] .nav-icon')).toHaveText('⚙');
+});
+
+
+
+test('Only Sidebar-matched symbols are replaced and original icon styling is inherited', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('mt-studyflow-theme', 'light');
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [],
+      tasks: [],
+      questions: [],
+      attempts: [{
+        id: 'sidebar-icon-attempt',
+        title: 'RBC Practice',
+        subject: 'Hematology',
+        createdAt: Date.now(),
+        score: 8,
+        total: 10,
+        percent: 80
+      }],
+      bookmarks: []
+    }));
+  });
+  await page.goto('/');
+
+  const assertReplacement = async (selector, symbol) => {
+    await expect(page.locator(selector).locator('use').first())
+      .toHaveAttribute('href', `workspace-icons-sprite.svg#${symbol}-inherit`);
+  };
+
+  // Dashboard: replace only source glyphs that match a Sidebar feature.
+  await assertReplacement('.float-note.note-b', 'labmate');
+  await assertReplacement('.float-note.note-c', 'quizgen');
+  await assertReplacement('.stat-icon.blue', 'subjects');
+  await assertReplacement('.stat-icon.orange', 'study-planner');
+  await assertReplacement('.stat-icon.purple', 'quizgen');
+  await assertReplacement('.quick-icon.q-blue', 'subjects');
+  await assertReplacement('.quick-icon.q-green', 'labmate');
+  await assertReplacement('.quick-icon.q-purple', 'quizgen');
+  await assertReplacement('.quick-icon.q-orange', 'study-recommendations');
+  await assertReplacement('.recent-panel .attempt-badge', 'quizgen');
+  await assertReplacement('.empty-state .empty-icon', 'study-planner');
+
+  // The replacement inherits the original block's color and em-sized geometry.
+  const iconStyle = await page.locator('.stat-icon.blue').evaluate((element) => {
+    const block = getComputedStyle(element);
+    const svg = element.querySelector('svg');
+    const rect = svg.getBoundingClientRect();
+    return {
+      blockWidth: block.width,
+      blockHeight: block.height,
+      blockColor: block.color,
+      blockBackground: block.backgroundColor,
+      fontSize: block.fontSize,
+      borderRadius: block.borderRadius,
+      svgColor: getComputedStyle(svg).color,
+      svgWidth: rect.width,
+      svgHeight: rect.height
+    };
+  });
+  expect(iconStyle.blockWidth).toBe('44px');
+  expect(iconStyle.blockHeight).toBe('44px');
+  expect(iconStyle.blockColor).toBe(iconStyle.svgColor);
+  expect(iconStyle.svgWidth).toBeCloseTo(parseFloat(iconStyle.fontSize), 1);
+  expect(iconStyle.svgHeight).toBeCloseTo(parseFloat(iconStyle.fontSize), 1);
+  expect(iconStyle.blockBackground).not.toBe('rgba(0, 0, 0, 0)');
+  expect(iconStyle.borderRadius).not.toBe('0px');
+
+  // Similar-looking or action/decorative symbols stay untouched.
+  await expect(page.locator('.hero-orb span')).toHaveText('✦');
+  await expect(page.locator('.float-note.note-a')).toContainText('✓');
+  await expect(page.locator('.stat-icon.green')).toHaveText('✓');
+
+  await page.locator('.nav-item[data-page="subjects"]').click();
+  await assertReplacement('.section-grid .empty-icon', 'subjects');
+
+  await page.locator('.nav-item[data-page="labmate"]').click();
+  await assertReplacement('.calculator-panel .panel-icon', 'labmate');
+  await expect(page.locator('.calc-tab[data-tab="cfu"] span')).toHaveText('▦');
+
+  await page.locator('.nav-item[data-page="recommendations"]').click();
+  await assertReplacement('.recommendation-intro-icon', 'study-recommendations');
+
+  await page.locator('.nav-item[data-page="analytics"]').click();
+  await expect(page.locator('.analytics-stat-grid .stat-icon.purple')).toHaveText('◈');
+  await expect(page.locator('.analytics-stat-grid .stat-icon.orange')).toHaveText('▣');
+  await assertReplacement('.analytics-recent-panel .attempt-badge', 'quizgen');
+
+  await openQuizGen(page);
+  await expect(page.locator('.quizgen-empty:not(.quizgen-search-empty) .quizgen-empty-icon')).toHaveText('✦');
+  await expect(page.locator('.quizgen-section-empty > span').first()).toHaveText('▤');
+  await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="history"]').click();
+  await assertReplacement('.exam-history-icon', 'quizgen');
+
+  await page.locator('.quizgen-section-tabs [data-action="quizgen-view"][data-view="library"]').click();
+  await page.locator('.quizgen-create-button').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await expect(page.locator('.study-set-builder .panel-icon')).toHaveText('▤');
+});
+
+
+test('Sidebar logo dimensions and slogan color stay identical between Light and Dark Mode', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+  await expect(page.locator('.brand-mark img')).toBeVisible();
+
+  const readBrand = () => page.evaluate(() => {
+    const selectors = ['.brand', '.brand-mark', '.brand-mark img'];
+    const sizes = Object.fromEntries(selectors.map((selector) => {
+      const element = document.querySelector(selector);
+      const rect = element.getBoundingClientRect();
+      return [selector, {
+        width: Math.round(rect.width * 100) / 100,
+        height: Math.round(rect.height * 100) / 100
+      }];
+    }));
+    const markStyle = getComputedStyle(document.querySelector('.brand-mark'));
+    const caption = document.querySelector('.brand-caption');
+    const spans = [...caption.querySelectorAll('span')];
+    return {
+      sizes,
+      markShadow: markStyle.boxShadow,
+      markBorderColor: markStyle.borderColor,
+      markRadius: markStyle.borderRadius,
+      captionColor: getComputedStyle(caption).color,
+      lineColors: spans.map((span) => getComputedStyle(span).color)
+    };
+  });
+
+  const light = await readBrand();
+  expect(light.sizes['.brand-mark']).toEqual({ width: 42, height: 42 });
+  expect(light.sizes['.brand-mark img']).toEqual({ width: 34, height: 34 });
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const dark = await readBrand();
+  expect(dark).toEqual(light);
+
+  const svgResponse = await page.request.get(new URL('sidebar-background-decor.svg', page.url()).toString());
+  expect(svgResponse.ok()).toBeTruthy();
+  const svgSource = await svgResponse.text();
+  expect(svgSource).not.toContain('M208 743C209 769 214 788 217 804');
+  // The leafy PNG decoration and the remaining decorative path are preserved.
+  expect(svgSource).toContain('data:image/png;base64,');
+  expect(svgSource).toContain('M268 270C270 440 246 532 136 578');
+});
+
+
+test('Sidebar navigation labels and breadcrumbs use English', async ({ page }) => {
+  await preparePage(page);
+  await page.goto('/');
+
+  const expected = [
+    ['dashboard', 'Overview'],
+    ['analytics', 'Learning Analytics'],
+    ['recommendations', 'Study Recommendations'],
+    ['subjects', 'My Subjects'],
+    ['planner', 'Study Planner'],
+    ['labmate', 'LabMate'],
+    ['quizgen', 'QuizGen'],
+    ['settings', 'Settings & Backup']
+  ];
+
+  await expect(page.locator('.main-nav')).toHaveAttribute('aria-label', 'Primary navigation');
+  await expect(page.locator('.profile-name')).toHaveText('My Workspace');
+  await expect(page.locator('.offline-card strong')).toHaveText('Data stored on this device');
+  for (const [pageId, label] of expected) {
+    await expect(page.locator(`.nav-item[data-page="${pageId}"]`)).toContainText(label);
+    if (pageId !== 'settings') {
+      await page.locator(`.nav-item[data-page="${pageId}"]`).click();
+      await expect(page.locator('#breadcrumbCurrent')).toHaveText(label);
+    }
+  }
+});
+
+test('Sidebar theme crossfades its artwork and honors reduced-motion preferences', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+
+  const lightArtwork = page.locator('#sidebar .sidebar-decoration-art-light');
+  const darkArtwork = page.locator('#sidebar .sidebar-decoration-art-dark');
+  await expect(lightArtwork).toBeAttached();
+  await expect(darkArtwork).toBeAttached();
+  await expect.poll(() => lightArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('1');
+  await expect.poll(() => darkArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('0');
+
+  const readTransitionContract = () => page.evaluate(() => {
+    const read = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return {
+        properties: style.transitionProperty,
+        duration: style.transitionDuration
+      };
+    };
+    return {
+      sidebar: read('#sidebar'),
+      decoration: read('#sidebar .sidebar-decoration'),
+      artwork: read('#sidebar .sidebar-decoration-art-light'),
+      logo: read('#sidebar .brand-mark'),
+      navigation: read('#sidebar .nav-item')
+    };
+  });
+
+  const normal = await readTransitionContract();
+  const durationsInMs = (value) => value.split(',').map((part) => {
+    const duration = part.trim();
+    const amount = Number.parseFloat(duration);
+    return duration.endsWith('ms') ? amount : amount * 1000;
+  });
+  for (const key of Object.keys(normal)) {
+    expect(normal[key], key).not.toBeNull();
+    expect(durationsInMs(normal[key].duration)).toContain(420);
+  }
+  expect(normal.sidebar.properties).toContain('background-color');
+  expect(normal.artwork.properties).toContain('opacity');
+  expect(normal.logo.properties).toContain('color');
+  expect(normal.navigation.properties).toContain('background-color');
+
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(() => darkArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('1');
+  await expect.poll(() => lightArtwork.evaluate((image) => getComputedStyle(image).opacity)).toBe('0');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reduced = await readTransitionContract();
+  for (const key of Object.keys(reduced)) {
+    expect(reduced[key], key).not.toBeNull();
+    expect(reduced[key].duration.split(',').map((value) => value.trim())).toEqual(['0s']);
+  }
+});
+
+test('Dark Workspace card blends into Sidebar and the MT avatar crossfades without flashing', async ({ page }) => {
+  await preparePage(page);
+  await page.addInitScript(() => localStorage.setItem('mt-studyflow-theme', 'light'));
+  await page.goto('/');
+
+  const workspace = page.locator('#sidebar .profile-mini');
+  const avatar = page.locator('#sidebar .profile-mini .avatar');
+  await expect(workspace).toBeVisible();
+  await expect(avatar).toHaveText('MT');
+
+  const sampleAvatarTransition = () => page.evaluate(async () => {
+    const element = document.querySelector('#sidebar .profile-mini .avatar');
+    if (!element) throw new Error('Workspace avatar was not found');
+    const values = [];
+    for (let frame = 0; frame < 12; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const style = getComputedStyle(element);
+      values.push({
+        lightLayerOpacity: getComputedStyle(element, '::before').opacity,
+        darkLayerOpacity: getComputedStyle(element, '::after').opacity,
+        color: style.color
+      });
+    }
+    return values;
+  });
+
+  const lightAvatar = await avatar.evaluate((element) => {
+    const lightLayer = getComputedStyle(element, '::before');
+    return {
+      lightLayerImage: lightLayer.backgroundImage,
+      transitionProperty: lightLayer.transitionProperty,
+      transitionDuration: lightLayer.transitionDuration,
+      lightLayerOpacity: lightLayer.opacity,
+      darkLayerOpacity: getComputedStyle(element, '::after').opacity
+    };
+  });
+  expect(lightAvatar.lightLayerImage).toContain('238, 242, 255');
+  expect(lightAvatar.transitionProperty).toContain('opacity');
+  expect(lightAvatar.lightLayerOpacity).toBe('1');
+  expect(lightAvatar.darkLayerOpacity).toBe('0');
+  const avatarDurationsInMs = lightAvatar.transitionDuration.split(',').map((part) => {
+    const duration = part.trim();
+    const amount = Number.parseFloat(duration);
+    return duration.endsWith('ms') ? amount : amount * 1000;
+  });
+  expect(avatarDurationsInMs).toContain(420);
+
+  // Light -> Dark: the card surface should become a translucent layer over the
+  // sidebar gradient, while the avatar's matching linear gradients interpolate.
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const lightToDarkSamples = await sampleAvatarTransition();
+  expect(new Set(lightToDarkSamples.map((sample) => sample.lightLayerOpacity)).size).toBeGreaterThan(2);
+  expect(new Set(lightToDarkSamples.map((sample) => sample.darkLayerOpacity)).size).toBeGreaterThan(2);
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('0');
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element, '::after').opacity)).toBe('1');
+  await expect.poll(() => workspace.evaluate((element) =>
+    getComputedStyle(element).backgroundColor
+  )).toBe('rgba(255, 255, 255, 0.035)');
+  const darkCard = await workspace.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      backgroundColor: style.backgroundColor,
+      backgroundImage: style.backgroundImage,
+      borderColor: style.borderColor,
+      boxShadow: style.boxShadow
+    };
+  });
+  expect(darkCard.backgroundColor).toBe('rgba(255, 255, 255, 0.035)');
+  expect(darkCard.backgroundImage).toBe('none');
+  expect(darkCard.borderColor).toBe('rgba(198, 160, 232, 0.12)');
+  expect(darkCard.boxShadow).toContain('inset');
+
+  // Dark -> Light uses the same two opacity layers in reverse.
+  await page.locator('#themeToggle').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  const darkToLightSamples = await sampleAvatarTransition();
+  expect(new Set(darkToLightSamples.map((sample) => sample.lightLayerOpacity)).size).toBeGreaterThan(2);
+  expect(new Set(darkToLightSamples.map((sample) => sample.darkLayerOpacity)).size).toBeGreaterThan(2);
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('1');
+  await expect.poll(() => avatar.evaluate((element) => getComputedStyle(element, '::after').opacity)).toBe('0');
 });

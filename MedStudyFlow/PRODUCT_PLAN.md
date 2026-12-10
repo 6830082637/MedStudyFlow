@@ -361,3 +361,28 @@ E2E ใช้ Supabase mock เพื่อทดสอบ workflow โดยไ
 - Bumped the Service Worker cache to v50 so clients refetch the updated styles.
 
 - Final interaction pass: MCQ options now use the nested surface and control border in Default, raised surface on Hover, and Lavender-tinted surface/border when Selected or checked. E2E covers all three states.
+
+
+## Level F — Lavender Twilight reference-led visual redesign update (7 December 2026)
+
+The owner supplied a Dashboard reference screenshot and a detailed Master Prompt for **LAVENDER TWILIGHT — PREMIUM ACADEMIC WORKSPACE**. Implementation is continuing on the dedicated branch `feat/lavender-twilight-platform-redesign`, based on the latest Blue Hour Lavender branch. This is a presentation-only refinement layered on the existing Level F app foundation.
+
+- Light Mode is being aligned to the reference: navy-to-purple gradient sidebar, translucent Personal Workspace card, active Lavender navigation, soft blue topbar, pale Blue/Lavender workspace, orbital Dashboard hero, conditional exam-resume banner, four real statistics cards and two lower dashboard panels.
+- Dark Mode keeps the established Blue Hour Lavender palette and receives matching shell geometry / navy-violet gradient treatment.
+- Existing page renderers and controls remain the source of content and behavior. No new synthetic recommendations, exams, statistics or sync statuses are introduced.
+- Shared page components (cards, buttons, inputs, tabs, focus states and responsive layout) are normalized through the existing `design-system.css` layer. The original logo asset and tagline are retained.
+- The mobile drawer continues to use the existing JavaScript open/close, outside-click and Escape handlers. The visual layer adds only a backdrop and responsive shell spacing.
+- Browser theme-color is aligned with the new Light Mode canvas and Service Worker cache advances to v51.
+
+No business logic, Supabase schema/RLS, Cloud Sync, local storage structure, task/calendar logic, LabMate formulas, analytics calculations, QuizGen parsing/scoring, Spaced Repetition, Exam History, Draft Recovery, MathJax or PDF.js behavior is changed. The branch remains Preview-only; production rollout and Level F acceptance wait for passing CI plus rendered visual QA at desktop/tablet/mobile sizes.
+
+
+### Verification update — 7 December 2026
+- The latest GitHub Actions run (47687290365) is successful: **39 unit/E2E checks passed, 0 failed**.
+- New browser coverage confirms reference Light Mode tokens, navy-purple Sidebar gradient, pale Topbar, active navigation treatment, Dashboard hero gradient, paired Blue Hour Lavender Dark Mode, responsive Dark Mode geometry and no horizontal overflow at 390px.
+- The latest Vercel Preview deployment is READY: https://medstudyflow-ncgi5mwxq-supernova-73af.vercel.app
+- PR #55 remains Draft and Preview-only pending visual review on the owner's devices. Do not merge to Production until that review is complete.
+
+
+### Typography decision — supplied font package reviewed (7 December 2026)
+The supplied FC Vision Rounded archive contains only a Bold face, without Regular/Medium weights. The proposed app-wide font substitution was therefore cancelled to avoid forcing all interface text into a Bold-only face. The previous typography is restored: IBM Plex Sans Thai for Thai/UI text and Inter for numeric readouts. The font selector remains removed from Settings as requested. The old local font-choice key is cleared on startup; no font preference is exposed or synced.

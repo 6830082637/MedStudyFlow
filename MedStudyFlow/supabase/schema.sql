@@ -69,15 +69,21 @@ create table if not exists public.bookmarks (
   constraint bookmarks_has_flag check (is_bookmarked or marked_for_review)
 );
 
--- One unfinished exam draft per account. The ID is the owner UUID so all devices
--- reconcile the same draft row and same-record edits can be surfaced as conflicts.
+-- Each unfinished exam has an independent UUID; user_id scopes access to an account.
+-- revision supports compare-and-swap writes from multiple active devices.
 create table if not exists public.exam_drafts (
-  id uuid primary key references auth.users(id) on delete cascade,
-  user_id uuid not null unique references auth.users(id) on delete cascade,
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  exam_set_id text,
+  subject_id uuid references public.subjects(id) on delete set null,
+  title text not null default 'ข้อสอบที่ทำค้างไว้',
+  mode text not null default 'practice' check (mode in ('practice', 'timed')),
+  status text not null default 'in_progress' check (status in ('in_progress', 'expired')),
+  deadline_at timestamptz,
   draft jsonb not null check (jsonb_typeof(draft) = 'object'),
+  revision bigint not null default 1 check (revision > 0),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint exam_drafts_owner_id_match check (id = user_id)
+  updated_at timestamptz not null default now()
 );
 
 create index if not exists subjects_user_created_idx on public.subjects (user_id, created_at, id);
@@ -87,6 +93,7 @@ create index if not exists questions_subject_id_idx on public.questions (subject
 create index if not exists attempts_user_created_idx on public.attempts (user_id, created_at, id);
 create index if not exists bookmarks_user_updated_idx on public.bookmarks (user_id, updated_at desc, id);
 create index if not exists exam_drafts_user_updated_idx on public.exam_drafts (user_id, updated_at desc, id);
+create index if not exists exam_drafts_user_subject_idx on public.exam_drafts (user_id, subject_id);
 
 alter table public.subjects enable row level security;
 alter table public.tasks enable row level security;

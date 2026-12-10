@@ -138,14 +138,17 @@ test('unfinished exam draft round-trips as a separate cloud record', () => {
     durationMinutes: null
   };
   const source = [{
-    id: userId,
+    id: '30000000-0000-4000-8000-000000000001',
     createdAt: draft.startedAt,
     updatedAt: draft.savedAt,
+    version: 2,
     draft
   }];
   const row = core.toRows('exam_drafts', source, userId)[0];
-  assert.equal(row.id, userId);
+  assert.equal(row.id, source[0].id);
+  assert.notEqual(row.id, userId);
   assert.equal(row.user_id, userId);
+  assert.equal(row.revision, 2);
   assert.equal(row.draft.finished, false);
   const restored = core.fromRows('exam_drafts', [{
     ...row,
@@ -159,15 +162,32 @@ test('unfinished exam draft round-trips as a separate cloud record', () => {
   });
 });
 
+test('multiple exam drafts round-trip with independent IDs and version metadata', () => {
+  const source = [
+    { id: '30000000-0000-4000-8000-000000000011', createdAt: 1000, updatedAt: 1200, version: 3, draft: { title: 'Draft A', mode: 'practice', setId: 'exam-a', questions: [{ id: uid }], answers: [0] } },
+    { id: '30000000-0000-4000-8000-000000000012', createdAt: 1100, updatedAt: 1300, version: 1, draft: { title: 'Draft B', mode: 'timed', setId: 'exam-b', deadlineAt: 1800000000000, questions: [{ id: userId }], answers: [1] } }
+  ];
+  const rows = core.toRows('exam_drafts', source, userId);
+  assert.equal(rows.length, 2);
+  assert.notEqual(rows[0].id, rows[1].id);
+  assert.ok(rows.every((row) => row.user_id === userId));
+  assert.equal(rows[0].revision, 3);
+  assert.equal(rows[1].mode, 'timed');
+  const restored = core.fromRows('exam_drafts', rows.map((row) => ({ ...row, created_at: new Date(row.created_at).toISOString(), updated_at: new Date(row.updated_at).toISOString() })));
+  assert.deepEqual(restored.map((record) => record.id), source.map((record) => record.id));
+  assert.deepEqual(restored.map((record) => record.version), [3, 1]);
+});
+
 test('exam draft edits on two devices are detected as a conflict, never as an attempt', () => {
-  const baseDraft = { finished: false, answers: [null, null], answerStatus: [false, false], savedAt: 1000 };
-  const base = { exam_drafts: [{ id: userId, createdAt: 900, updatedAt: 1000, draft: baseDraft }] };
-  const local = { exam_drafts: [{ id: userId, createdAt: 900, updatedAt: 1100, draft: { ...baseDraft, answers: [1, null], answerStatus: [true, false], savedAt: 1100 } }] };
-  const remote = { exam_drafts: [{ id: userId, createdAt: 900, updatedAt: 1200, draft: { ...baseDraft, answers: [null, 2], answerStatus: [false, true], savedAt: 1200 } }] };
+  const draftId = '30000000-0000-4000-8000-000000000002';
+  const baseDraft = { draftId, finished: false, answers: [null, null], answerStatus: [false, false], savedAt: 1000 };
+  const base = { exam_drafts: [{ id: draftId, createdAt: 900, updatedAt: 1000, version: 1, draft: baseDraft }] };
+  const local = { exam_drafts: [{ id: draftId, createdAt: 900, updatedAt: 1100, version: 1, draft: { ...baseDraft, answers: [1, null], answerStatus: [true, false], savedAt: 1100 } }] };
+  const remote = { exam_drafts: [{ id: draftId, createdAt: 900, updatedAt: 1200, version: 2, draft: { ...baseDraft, answers: [null, 2], answerStatus: [false, true], savedAt: 1200 } }] };
   const conflicts = core.findSyncConflicts(base, local, remote);
   assert.equal(conflicts.length, 1);
   assert.equal(conflicts[0].table, 'exam_drafts');
-  const merged = core.mergeThreeWay(base, local, remote, new Map([['exam_drafts::' + userId, 'remote']]));
+  const merged = core.mergeThreeWay(base, local, remote, new Map([['exam_drafts::' + draftId, 'remote']]));
   assert.deepEqual(merged.exam_drafts[0].draft.answers, [null, 2]);
   assert.deepEqual(merged.attempts || [], []);
 });

@@ -1,6 +1,6 @@
 /* MT StudyFlow Appearance
- * Light/Dark/System modes are presentation-only. The selected preference is
- * stored locally and never written to Supabase or shared through Cloud Sync.
+ * The application keeps its existing IBM Plex Sans Thai / Inter font stack.
+ * Only the Light / Dark / System appearance preference is user-configurable.
  */
 (() => {
   "use strict";
@@ -20,12 +20,13 @@
     const saved = localStorage.getItem(STORAGE_KEY);
     if (VALID_THEMES.has(saved)) preference = saved;
     else {
-      // One-time compatibility with the earlier two-state toggle.
       const legacy = localStorage.getItem("mt-studyflow-theme-mode");
       if (VALID_THEMES.has(legacy)) preference = legacy;
     }
+    // Remove the retired font-picker preference; the app now has one fixed font stack.
+    localStorage.removeItem("mt-studyflow-font");
   } catch (error) {
-    console.warn("Appearance preference is unavailable in this browser:", error);
+    console.warn("Appearance preferences are unavailable in this browser:", error);
   }
 
   function resolveTheme(value = preference) {
@@ -33,7 +34,7 @@
     return value === "dark" ? "dark" : "light";
   }
 
-  function updateThemeControl() {
+  function updateAppearanceControls() {
     const button = document.getElementById("themeToggle");
     const icon = document.getElementById("themeToggleIcon");
     const label = document.getElementById("themeToggleLabel");
@@ -48,14 +49,13 @@
 
     const selector = document.getElementById("appearancePreference");
     if (selector && selector.value !== preference) selector.value = preference;
+
     const description = document.getElementById("appearanceCurrentMode");
     if (description) {
       const modeLabel = resolvedTheme === "dark" ? "Dark Mode" : "Light Mode";
       const source = preference === "system" ? "ตามการตั้งค่าของอุปกรณ์" : "ตามค่าที่เลือกไว้";
       const nextDescription = `กำลังใช้ ${modeLabel} · ${source}`;
-      if (description.textContent !== nextDescription) {
-        description.textContent = nextDescription;
-      }
+      if (description.textContent !== nextDescription) description.textContent = nextDescription;
     }
   }
 
@@ -64,8 +64,8 @@
     root.classList.toggle("dark", resolvedTheme === "dark");
     root.classList.toggle("light", resolvedTheme === "light");
     root.dataset.theme = resolvedTheme;
-    if (meta) meta.content = resolvedTheme === "dark" ? "#101827" : "#F5F7FB";
-    updateThemeControl();
+    if (meta) meta.content = resolvedTheme === "dark" ? "#101827" : "#F5F6FC";
+    updateAppearanceControls();
   }
 
   function setPreference(value) {
@@ -86,7 +86,6 @@
     setPreference
   });
 
-  // Set the selected system/user preference without reloading the application.
   applyResolvedTheme();
 
   const toggle = document.getElementById("themeToggle");
@@ -94,7 +93,6 @@
     setPreference(resolvedTheme === "dark" ? "light" : "dark");
   });
 
-  // Settings is rendered dynamically, so use a delegated change listener.
   document.addEventListener("change", (event) => {
     if (event.target?.id === "appearancePreference") {
       setPreference(event.target.value);
@@ -107,9 +105,7 @@
   if (media?.addEventListener) media.addEventListener("change", handleSystemChange);
   else if (media?.addListener) media.addListener(handleSystemChange);
 
-  // Settings is rendered dynamically. Re-sync once for each newly created
-  // selector only; changing the description itself must never retrigger a
-  // feedback loop that can freeze the browser's main thread.
+  // Settings is rendered dynamically; synchronize only its theme selector.
   const page = document.getElementById("pageContent");
   if (page && typeof MutationObserver !== "undefined") {
     let lastAppearanceSelector = null;
@@ -121,7 +117,7 @@
       }
       if (selector !== lastAppearanceSelector) {
         lastAppearanceSelector = selector;
-        updateThemeControl();
+        updateAppearanceControls();
       }
     });
     observer.observe(page, { childList: true, subtree: true });

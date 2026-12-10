@@ -1416,7 +1416,7 @@ body :not(mjx-container):not(mjx-container *) {
 .welcome-row .muted{margin:0;color:var(--text-secondary);font-size:14px}
 .date-chip{flex:none;border:1px solid var(--border);background:var(--surface);color:var(--text-secondary);box-shadow:var(--ds-shadow-sm)}
 .hero-panel{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,.9fr);align-items:center;gap:20px;min-height:238px;overflow:hidden;border:1px solid var(--border);border-radius:20px;background:linear-gradient(116deg,var(--surface) 0%,var(--surface-secondary) 68%,var(--primary-soft) 100%);box-shadow:var(--ds-shadow-card);color:var(--text-primary)}
-.hero-panel:before{content:"";position:absolute;z-index:-1;top:-120px;right:18%;width:300px;height:300px;border:1px solid var(--border-strong);border-radius:50%;opacity:.58}
+.hero-panel:before{content:"";position:absolute;z-index:-1;top:-120px;right:-130px;width:300px;height:300px;border:1px solid var(--border-strong);border-radius:50%;opacity:.58}
 .hero-copy{position:relative;z-index:1}
 .hero-kicker{color:var(--primary-strong);font-size:11px;font-weight:700;letter-spacing:1.8px}
 .hero-copy h2{max-width:540px;margin:10px 0 9px;color:var(--text-primary);font-size:clamp(25px,2.5vw,34px);line-height:1.35;letter-spacing:-.35px}
@@ -2884,4 +2884,2665 @@ html.dark .study-answer-option.selected,
 html.dark .study-answer-option:has(input:checked) {
   background: var(--primary-soft);
   border-color: var(--primary);
+}
+
+
+/* ==========================================================================
+   LAVENDER TWILIGHT — reference-led platform visual layer
+   Presentation only: retain existing component hooks, rendering and handlers.
+   ========================================================================== */
+
+:root:not(.dark) {
+  color-scheme: light;
+
+  /* Canvas and surfaces */
+  --background: #F5F6FC;
+  --surface: #FFFFFF;
+  --surface-secondary: #F1F2FA;
+  --surface-tertiary: #EAEAF7;
+  --surface-header: #EEF2FA;
+
+  /* Lavender brand */
+  --primary: #8E3DB4;
+  --primary-hover: #A25CC1;
+  --primary-strong: #753BA0;
+  --primary-soft: #F2E8F8;
+  --secondary: #6483A8;
+  --accent: #42A99B;
+  --lavender: #B98AD6;
+
+  /* Readable navy typography */
+  --text-primary: #1F2E52;
+  --text-secondary: #52647F;
+  /* Muted copy uses the accessible secondary tone; #75859B is reserved for disabled UI. */
+  --text-muted: #52647F;
+  --text-disabled: #AAB4C3;
+
+  /* Structure and semantic surfaces */
+  --border: #E2E6F0;
+  --border-strong: #D9C4E8;
+  --control-border: #8795AE;
+  --success: #187A60;
+  --warning: #956018;
+  --danger: #B33D4C;
+  --info: #496BA8;
+  --bg-success: #E5F4EE;
+  --bg-warning: #FFF4DA;
+  --bg-danger: #FDECEC;
+  --bg-info: #EEF2FA;
+
+  --primary-contrast-text: #FFFFFF;
+  --button-primary: #8E3DB4;
+  --button-primary-hover: #A25CC1;
+  --button-text: #FFFFFF;
+
+  /* Compatibility aliases for legacy page components */
+  --ds-canvas: var(--background);
+  --ds-surface: var(--surface);
+  --ds-surface-soft: var(--surface-secondary);
+  --ds-surface-muted: var(--surface-tertiary);
+  --ds-ink: var(--text-primary);
+  --ds-ink-soft: var(--text-secondary);
+  --ds-muted: var(--text-muted);
+  --ds-subtle: var(--text-muted);
+  --ds-border: var(--border);
+  --ds-border-strong: var(--border-strong);
+  --ds-nav: #17264D;
+  --ds-nav-raised: #26356F;
+  --ds-primary: var(--primary);
+  --ds-primary-strong: var(--primary-strong);
+  --ds-primary-soft: var(--primary-soft);
+  --ds-accent: var(--lavender);
+  --ds-success: var(--success);
+  --ds-success-soft: var(--bg-success);
+  --ds-warning: var(--warning);
+  --ds-warning-soft: var(--bg-warning);
+  --ds-danger: var(--danger);
+  --ds-danger-soft: var(--bg-danger);
+  --ds-info: var(--info);
+  --ds-info-soft: var(--bg-info);
+
+  --navy: #17264D;
+  --navy-2: #26356F;
+  --blue: var(--secondary);
+  --blue-2: var(--bg-info);
+  --ink: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--border);
+  --bg: var(--background);
+  --white: var(--surface);
+  --green: var(--success);
+  --orange: var(--warning);
+  --purple: var(--primary);
+  --red: var(--danger);
+
+  --ds-shadow-sm: 0 2px 8px rgba(35, 43, 83, .045);
+  --ds-shadow-card: 0 6px 18px rgba(35, 43, 83, .07);
+  --ds-shadow-raised: 0 14px 34px rgba(35, 43, 83, .11);
+  --ds-focus-ring: 0 0 0 3px rgba(142, 61, 180, .20);
+}
+
+/* Workspace frame and atmospheric canvas */
+html:not(.dark),
+html:not(.dark) body {
+  background: var(--background);
+  color: var(--text-primary);
+}
+html:not(.dark) .app-shell,
+html:not(.dark) .main-area {
+  background:
+    radial-gradient(ellipse at 84% 4%, rgba(216, 192, 234, .20), transparent 36%),
+    var(--background);
+}
+html:not(.dark) .sidebar {
+  position: fixed;
+  isolation: isolate;
+  width: 264px;
+  padding: 24px 17px 18px;
+  overflow: hidden;
+  background: linear-gradient(155deg, #17264D 0%, #26356F 42%, #413078 75%, #753BA0 100%);
+  color: #E1E7F5;
+  border-right: 1px solid rgba(255,255,255,.10);
+  box-shadow: 8px 0 28px rgba(23, 28, 76, .18);
+}
+html:not(.dark) .sidebar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 300px;
+  height: 300px;
+  right: -150px;
+  bottom: 72px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(185,138,214,.24), rgba(117,59,160,.06) 48%, transparent 72%);
+  pointer-events: none;
+}
+html:not(.dark) .sidebar::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 172px;
+  height: 178px;
+  right: -18px;
+  bottom: 88px;
+  opacity: .22;
+  transform: rotate(-16deg);
+  background:
+    radial-gradient(ellipse 12px 37px at 42% 22%, #D8C0EA 0 58%, transparent 62%),
+    radial-gradient(ellipse 12px 37px at 60% 38%, #C6A0E8 0 58%, transparent 62%),
+    radial-gradient(ellipse 11px 34px at 28% 48%, #B98AD6 0 58%, transparent 62%),
+    radial-gradient(ellipse 11px 35px at 76% 61%, #D8C0EA 0 58%, transparent 62%),
+    radial-gradient(ellipse 10px 32px at 48% 77%, #C6A0E8 0 58%, transparent 62%);
+  pointer-events: none;
+}
+html:not(.dark) .sidebar > * {
+  position: relative;
+  z-index: 1;
+}
+html:not(.dark) .brand {
+  gap: 12px;
+  padding: 0 3px 25px;
+}
+html:not(.dark) .brand-mark {
+  border: 1px solid rgba(255,255,255,.18);
+  box-shadow: 0 5px 17px rgba(8, 12, 48, .28);
+}
+html:not(.dark) .brand-name { color: #FFFFFF; font-size: 18px; }
+html:not(.dark) .brand-caption { color: #C5D2EA; }
+html:not(.dark) .profile-mini {
+  margin-bottom: 24px;
+  padding: 13px 11px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 15px;
+  background: rgba(255,255,255,.075);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.045);
+}
+html:not(.dark) .profile-mini .avatar {
+  background: linear-gradient(145deg, #EEF2FF, #B7C9F1);
+  color: #26356F;
+}
+html:not(.dark) .profile-name { color: #FFFFFF; }
+html:not(.dark) .profile-sub { color: #C0CBE2; }
+html:not(.dark) .nav-label {
+  padding: 0 11px 10px;
+  color: #BBC7E1;
+  font-size: 10px;
+  letter-spacing: 1.45px;
+}
+html:not(.dark) .main-nav { gap: 6px; }
+html:not(.dark) .nav-item {
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: #E1E7F5;
+  font-size: 14px;
+  transition: background 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+html:not(.dark) .nav-item .nav-icon { color: #C5D0E8; }
+html:not(.dark) .nav-item:hover {
+  background: rgba(198,160,232,.12);
+  color: #FFFFFF;
+}
+html:not(.dark) .nav-item:hover .nav-icon { color: #F0DDFB; }
+html:not(.dark) .nav-item.active {
+  border-color: rgba(218,185,240,.75);
+  border-left: 3px solid #D8B9F0;
+  padding-left: 11px;
+  background: rgba(198,160,232,.20);
+  color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.045), 0 5px 16px rgba(14,13,57,.13);
+}
+html:not(.dark) .nav-item.active .nav-icon { color: #F0DDFB; }
+html:not(.dark) .sidebar-bottom { margin-top: auto; }
+html:not(.dark) .offline-card {
+  border-top-color: rgba(255,255,255,.17);
+  border-bottom-color: rgba(255,255,255,.17);
+}
+html:not(.dark) .offline-card strong { color: #F5F2FF; }
+html:not(.dark) .offline-card small { color: #C0CBE2; }
+html:not(.dark) .online-dot { box-shadow: 0 0 0 4px rgba(92,206,160,.15); }
+html:not(.dark) .sidebar-bottom .nav-item { color: #E1E7F5; }
+html:not(.dark) .sidebar-bottom .nav-item .nav-icon { color: #C5D0E8; }
+
+/* Topbar mirrors the pale-blue reference header without inventing account state. */
+html:not(.dark) .main-area { margin-left: 264px; width: calc(100% - 264px); }
+html:not(.dark) .topbar {
+  height: 62px;
+  min-height: 62px;
+  padding: 0 clamp(20px, 2.5vw, 40px);
+  background: rgba(238,242,250,.94);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 2px 12px rgba(35,43,83,.035);
+}
+html:not(.dark) .breadcrumb { color: #647493; font-size: 13px; }
+html:not(.dark) .breadcrumb b { color: #9AA8C1; }
+html:not(.dark) .breadcrumb strong { color: var(--text-primary); }
+html:not(.dark) .today-label { color: var(--text-secondary); }
+html:not(.dark) .topbar-right { gap: 12px; }
+html:not(.dark) .top-avatar {
+  border: 1px solid #D8E0F0;
+  background: linear-gradient(145deg, #FFFFFF, #DDE7FA);
+  color: #31558D;
+}
+html:not(.dark) .theme-toggle,
+html:not(.dark) .cloud-account-button {
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid rgba(218,222,239,.94);
+  border-radius: 999px;
+  background: #FFFFFF;
+  color: #3F4D70;
+  box-shadow: 0 2px 7px rgba(35,43,83,.045);
+  font-size: 12px;
+}
+html:not(.dark) .cloud-account-button.is-connected {
+  border-color: #CBE8DC;
+  background: #EFF9F4;
+  color: #246B53;
+}
+html:not(.dark) .cloud-account-button:hover,
+html:not(.dark) .theme-toggle:hover {
+  border-color: #CDB3E2;
+  background: #FFFFFF;
+  color: var(--primary-strong);
+}
+html:not(.dark) .mobile-menu { color: #34436F; }
+
+/* Shared content geometry, typography and quiet card depth */
+html:not(.dark) .page-content {
+  width: 100%;
+  max-width: 1480px;
+  padding: 30px clamp(28px, 5vw, 76px) 48px;
+  color: var(--text-primary);
+  line-height: 1.68;
+}
+html:not(.dark) .welcome-row,
+html:not(.dark) .page-heading { margin-bottom: 23px; }
+html:not(.dark) .welcome-row h1,
+html:not(.dark) .page-heading h1 {
+  color: var(--text-primary);
+  font-size: clamp(28px, 2.25vw, 34px);
+  line-height: 1.3;
+  letter-spacing: -.35px;
+}
+html:not(.dark) .eyebrow { color: var(--primary-strong); }
+html:not(.dark) .muted,
+html:not(.dark) .panel-heading p { color: var(--text-secondary); }
+html:not(.dark) .panel,
+html:not(.dark) .stat-card,
+html:not(.dark) .date-chip,
+html:not(.dark) .heading-stat,
+html:not(.dark) .safe-chip {
+  border-color: var(--border);
+}
+html:not(.dark) .panel {
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--ds-shadow-card);
+}
+html:not(.dark) .panel-heading h3 { color: var(--text-primary); }
+html:not(.dark) .date-chip {
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--ds-shadow-sm);
+}
+html:not(.dark) .hero-panel {
+  min-height: 260px;
+  padding: 34px 36px;
+  border: 1px solid #E5D9F0;
+  border-radius: 20px;
+  background: linear-gradient(110deg, #FFFFFF 0%, #F7F6FF 45%, #EADCF7 100%);
+  box-shadow: 0 8px 24px rgba(35,43,83,.055);
+  color: var(--text-primary);
+}
+html:not(.dark) .hero-panel::before {
+  border-color: rgba(143,120,191,.26);
+}
+html:not(.dark) .hero-kicker { color: var(--primary-strong); }
+html:not(.dark) .hero-copy h2 { color: #1F2E52; }
+html:not(.dark) .hero-copy p { color: #52647F; }
+html:not(.dark) .hero-copy .btn-light {
+  border-color: transparent;
+  background: linear-gradient(135deg, #8E3DB4, #753BA0);
+  color: #FFFFFF;
+  box-shadow: 0 7px 16px rgba(117,59,160,.22);
+}
+html:not(.dark) .hero-copy .btn-light:hover {
+  background: linear-gradient(135deg, #A25CC1, #8E3DB4);
+  color: #FFFFFF;
+}
+html:not(.dark) .hero-orb {
+  background: linear-gradient(145deg, #B98AD6, #8E3DB4);
+  box-shadow: 0 12px 30px rgba(117,59,160,.24);
+}
+html:not(.dark) .orbit { border-color: rgba(121,103,173,.27); }
+html:not(.dark) .float-note {
+  border-color: rgba(221,211,236,.95);
+  background: rgba(255,255,255,.94);
+  color: var(--text-secondary);
+  box-shadow: 0 6px 16px rgba(35,43,83,.08);
+}
+html:not(.dark) .exam-resume-panel {
+  margin: 20px 0;
+  border: 1px solid #B98AD6;
+  border-radius: 15px;
+  background: linear-gradient(110deg, #FBFAFF, #F5EAFB);
+  box-shadow: 0 5px 16px rgba(117,59,160,.06);
+}
+html:not(.dark) .exam-resume-copy .eyebrow { color: #5E6E9C; }
+html:not(.dark) .exam-resume-copy h3 { color: var(--text-primary); }
+html:not(.dark) .exam-resume-copy p,
+html:not(.dark) .exam-resume-copy small { color: var(--text-secondary); }
+html:not(.dark) .stats-grid { gap: 15px; margin: 19px 0 21px; }
+html:not(.dark) .stat-card {
+  min-width: 0;
+  border-radius: 16px;
+  background: #FFFFFF;
+  box-shadow: var(--ds-shadow-sm);
+}
+html:not(.dark) .stat-label { color: var(--text-secondary); }
+html:not(.dark) .stat-card strong { color: var(--text-primary); }
+html:not(.dark) .stat-card small { color: var(--text-secondary); }
+html:not(.dark) .stat-icon.blue { background: #EAF0FF; color: #557DBA; }
+html:not(.dark) .stat-icon.orange { background: #FFF3D9; color: #9A6A16; }
+html:not(.dark) .stat-icon.green { background: #E4F5EF; color: #187A60; }
+html:not(.dark) .stat-icon.purple { background: #F2E8F8; color: #8E3DB4; }
+html:not(.dark) .dashboard-grid {
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr);
+  gap: 18px;
+}
+html:not(.dark) .dashboard-grid > .panel,
+html:not(.dark) .recent-panel {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--ds-shadow-sm);
+}
+html:not(.dark) .quick-link {
+  border-color: transparent;
+  border-radius: 12px;
+  background: transparent;
+}
+html:not(.dark) .quick-link:hover {
+  border-color: #E5D9F0;
+  background: #F8F5FC;
+}
+html:not(.dark) .quick-link b { color: var(--text-primary); }
+html:not(.dark) .quick-link small { color: var(--text-secondary); }
+
+/* Shared controls and interaction states */
+html:not(.dark) .btn-primary,
+html:not(.dark) .quizgen-create-button {
+  border-color: transparent;
+  background: linear-gradient(135deg, #8E3DB4, #753BA0);
+  color: #FFFFFF;
+  box-shadow: 0 5px 13px rgba(117,59,160,.16);
+}
+html:not(.dark) .btn-primary:hover,
+html:not(.dark) .quizgen-create-button:hover {
+  background: linear-gradient(135deg, #A25CC1, #8E3DB4);
+  color: #FFFFFF;
+}
+html:not(.dark) .btn-outline,
+html:not(.dark) .icon-button {
+  border-color: var(--border);
+  background: #FFFFFF;
+  color: var(--text-secondary);
+}
+html:not(.dark) .btn-outline:hover,
+html:not(.dark) .icon-button:hover {
+  border-color: var(--border-strong);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+html:not(.dark) .page-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+html:not(.dark) .page-content select,
+html:not(.dark) .page-content textarea,
+html:not(.dark) .stack-form input,
+html:not(.dark) .stack-form select,
+html:not(.dark) .stack-form textarea,
+html:not(.dark) .calc-form input,
+html:not(.dark) .calc-form select,
+html:not(.dark) .filter-select {
+  border-color: var(--control-border);
+  background: #FFFFFF;
+  color: var(--text-primary);
+}
+html:not(.dark) .page-content input:focus,
+html:not(.dark) .page-content select:focus,
+html:not(.dark) .page-content textarea:focus,
+html:not(.dark) .page-content input:focus-visible,
+html:not(.dark) .page-content select:focus-visible,
+html:not(.dark) .page-content textarea:focus-visible {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  box-shadow: var(--ds-focus-ring);
+}
+html:not(.dark) .quizgen-section-tabs {
+  border-color: var(--border);
+  background: var(--surface-secondary);
+}
+html:not(.dark) .quizgen-section-tabs button { color: var(--text-secondary); }
+html:not(.dark) .quizgen-section-tabs button.is-active {
+  border: 1px solid var(--border-accent, #D9C4E8);
+  background: #FFFFFF;
+  color: var(--primary-strong);
+  box-shadow: var(--ds-shadow-sm);
+}
+html:not(.dark) .quizgen-section-tabs button span {
+  background: #EAEAF7;
+  color: #52647F;
+}
+html:not(.dark) .quizgen-section-tabs button.is-active span {
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+/* Keep the same geometry and hierarchy in Blue Hour Lavender Dark Mode. */
+html.dark .sidebar {
+  background: linear-gradient(155deg, #101827 0%, #172342 42%, #302650 76%, #542C70 100%);
+  border-right-color: var(--border);
+}
+html.dark .sidebar::before,
+html.dark .sidebar::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .16;
+  background: radial-gradient(ellipse at center, rgba(198,160,232,.32), transparent 68%);
+}
+html.dark .sidebar::before {
+  width: 300px; height: 300px; right: -150px; bottom: 72px; border-radius: 50%;
+}
+html.dark .sidebar::after {
+  width: 172px; height: 178px; right: -18px; bottom: 88px;
+  background:
+    radial-gradient(ellipse 12px 37px at 42% 22%, #C6A0E8 0 58%, transparent 62%),
+    radial-gradient(ellipse 12px 37px at 60% 38%, #B98AD6 0 58%, transparent 62%),
+    radial-gradient(ellipse 11px 34px at 28% 48%, #D8B9F0 0 58%, transparent 62%),
+    radial-gradient(ellipse 11px 35px at 76% 61%, #C6A0E8 0 58%, transparent 62%),
+    radial-gradient(ellipse 10px 32px at 48% 77%, #B98AD6 0 58%, transparent 62%);
+}
+html.dark .sidebar > * { position: relative; z-index: 1; }
+html.dark .nav-item.active {
+  border: 1px solid rgba(218,185,240,.75);
+  border-left: 3px solid var(--primary);
+  padding-left: 11px;
+  background: rgba(198,160,232,.20);
+  color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.035);
+}
+html.dark .nav-item.active .nav-icon { color: #F0DDFB; }
+html.dark .topbar {
+  height: 62px;
+  min-height: 62px;
+  background: #151F33;
+  border-bottom-color: var(--border);
+}
+html.dark .main-area {
+  background:
+    radial-gradient(ellipse at 84% 4%, rgba(84,44,112,.16), transparent 36%),
+    var(--background);
+}
+html.dark .hero-panel {
+  background: linear-gradient(110deg, #1B2840 0%, #252744 55%, #38274D 100%);
+  border-color: var(--border);
+}
+html.dark .exam-resume-panel {
+  margin: 20px 0;
+  background: linear-gradient(110deg, #1B2840, #352744);
+  border-color: var(--primary-strong);
+}
+html.dark .stats-grid { gap: 15px; margin: 19px 0 21px; }
+
+/* Responsive geometry follows the existing drawer and focus-mode behavior. */
+@media (max-width: 1120px) {
+  html:not(.dark) .sidebar,
+  html.dark .sidebar { width: 236px; }
+  html:not(.dark) .main-area,
+  html.dark .main-area { margin-left: 236px; width: calc(100% - 236px); }
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding-left: 26px; padding-right: 26px; }
+}
+@media (max-width: 760px) {
+  html:not(.dark) .sidebar,
+  html.dark .sidebar {
+    width: min(86vw, 310px);
+    z-index: 40;
+  }
+  html:not(.dark) .main-area,
+  html.dark .main-area { margin-left: 0; width: 100%; }
+  html:not(.dark) .topbar,
+  html.dark .topbar {
+    height: 62px;
+    min-height: 62px;
+    padding: 0 15px;
+  }
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding: 24px 18px 34px; }
+  html:not(.dark) .stats-grid,
+  html.dark .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:not(.dark) .dashboard-grid,
+  html.dark .dashboard-grid,
+  html:not(.dark) .section-grid,
+  html.dark .section-grid { grid-template-columns: minmax(0, 1fr); }
+  html:not(.dark) .hero-panel,
+  html.dark .hero-panel { min-height: 220px; padding: 25px 23px; }
+  html:not(.dark) .hero-graphic,
+  html.dark .hero-graphic { display: none; }
+  body:has(.sidebar.open)::before {
+    content: "";
+    position: fixed;
+    z-index: 30;
+    inset: 0;
+    background: rgba(13, 20, 43, .46);
+    backdrop-filter: blur(2px);
+    pointer-events: auto;
+  }
+}
+@media (max-width: 430px) {
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding: 21px 15px 30px; }
+  html:not(.dark) .welcome-row h1,
+  html:not(.dark) .page-heading h1,
+  html.dark .welcome-row h1,
+  html.dark .page-heading h1 { font-size: 26px; }
+  html:not(.dark) .hero-panel,
+  html.dark .hero-panel { padding: 22px 19px; min-height: 205px; }
+  html:not(.dark) .panel,
+  html.dark .panel { padding: 17px; }
+  html:not(.dark) .stat-card,
+  html.dark .stat-card { padding: 13px 11px; gap: 9px; }
+  html:not(.dark) .stat-icon,
+  html.dark .stat-icon { width: 35px; height: 35px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(.dark) .nav-item,
+  html:not(.dark) .btn,
+  html:not(.dark) .stat-card {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+
+/* Final shared-geometry pass: both themes use the same desktop content frame. */
+html:not(.dark) .page-content,
+html.dark .page-content {
+  width: 100%;
+  max-width: 1480px;
+  background: transparent;
+}
+html.dark .sidebar {
+  width: 264px;
+}
+html.dark .main-area {
+  margin-left: 264px;
+  width: calc(100% - 264px);
+}
+html.dark .page-content {
+  padding: 30px clamp(28px, 5vw, 76px) 48px;
+}
+
+
+/* Restore mobile/tablet overrides after the final desktop geometry layer. */
+@media (max-width: 1120px) {
+  html.dark .sidebar { width: 236px; }
+  html.dark .main-area { margin-left: 236px; width: calc(100% - 236px); }
+  html.dark .page-content { padding: 26px; }
+}
+@media (max-width: 760px) {
+  html.dark .sidebar { width: min(86vw, 310px); z-index: 40; }
+  html.dark .main-area { margin-left: 0; width: 100%; }
+  html.dark .topbar { height: 62px; min-height: 62px; padding: 0 15px; }
+  html.dark .page-content { padding: 24px 18px 34px; }
+  html.dark .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.dark .dashboard-grid,
+  html.dark .section-grid { grid-template-columns: minmax(0, 1fr); }
+  html.dark .hero-panel { min-height: 220px; padding: 25px 23px; }
+  html.dark .hero-graphic { display: none; }
+}
+@media (max-width: 430px) {
+  html.dark .page-content { padding: 21px 15px 30px; }
+  html.dark .welcome-row h1,
+  html.dark .page-heading h1 { font-size: 26px; }
+  html.dark .hero-panel { padding: 22px 19px; min-height: 205px; }
+  html.dark .panel { padding: 17px; }
+  html.dark .stat-card { padding: 13px 11px; gap: 9px; }
+  html.dark .stat-icon { width: 35px; height: 35px; }
+}
+
+
+/* ==========================================================================
+   Appearance consistency — color-only theme switch + fixed platform typeface
+   Shared geometry and typography are intentionally identical in both themes.
+   ========================================================================== */
+
+/* One source of truth for all typography metrics. The active theme never
+   modifies these values; only the user-selected font family may change. */
+:root,
+html.dark {
+  --font-size-body: 15px;
+  --font-leading-body: 1.65;
+  --font-size-caption: 11px;
+  --font-size-small: 12px;
+  --font-size-medium: 14px;
+  --font-size-large: 16px;
+  --font-size-title-small: 18px;
+  --font-size-title-medium: 24px;
+  --font-size-title-large: 30px;
+  --ds-text-xs: 11px;
+  --ds-text-sm: 12px;
+  --ds-text-md: 14px;
+  --ds-text-lg: 16px;
+  --ds-title-sm: 18px;
+  --ds-title-md: 24px;
+  --ds-title-lg: 30px;
+  --ds-font-display: var(--font-ui);
+  --ds-font-ui: var(--font-ui);
+  --ds-font-number: var(--font-number);
+  --font-number: "Inter", "IBM Plex Sans Thai", sans-serif;
+}
+
+/* Use the existing IBM Plex Sans Thai / Inter platform typography.
+   MathJax and code samples preserve their dedicated typesetting fonts. */
+body {
+  font-family: var(--font-ui) !important;
+  font-size: var(--font-size-body);
+  line-height: var(--font-leading-body);
+}
+body :not(mjx-container):not(mjx-container *) {
+  font-family: var(--font-ui) !important;
+}
+body pre,
+body code,
+body kbd,
+body samp {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
+}
+
+/* Keep the branded numeric family for scores and measurement readouts. */
+body .stat-card strong,
+body .heading-stat strong,
+body .score-ring strong,
+body .score-text,
+body .result-top strong,
+body .heading-stat,
+body .analytics-stat-grid strong {
+  font-family: var(--font-number) !important;
+}
+
+/* Desktop geometry is the same in Light and Dark. */
+html:not(.dark) .sidebar,
+html.dark .sidebar {
+  width: 264px;
+  padding: 24px 17px 18px;
+}
+html:not(.dark) .main-area,
+html.dark .main-area {
+  margin-left: 264px;
+  width: calc(100% - 264px);
+}
+html:not(.dark) .topbar,
+html.dark .topbar {
+  height: 62px;
+  min-height: 62px;
+  padding: 0 clamp(20px, 2.5vw, 40px);
+}
+html:not(.dark) .page-content,
+html.dark .page-content {
+  width: 100%;
+  max-width: 1480px;
+  padding: 30px clamp(28px, 5vw, 76px) 48px;
+  font-size: var(--font-size-body);
+  line-height: var(--font-leading-body);
+}
+/* Explicitly equalize the Dashboard hero; only its surface colors differ. */
+html:not(.dark) .hero-panel,
+html.dark .hero-panel {
+  min-height: 260px;
+  padding: 34px 36px;
+  border-radius: 20px;
+}
+html:not(.dark) .exam-resume-panel,
+html.dark .exam-resume-panel {
+  margin: 20px 0;
+}
+html:not(.dark) .stats-grid,
+html.dark .stats-grid {
+  gap: 15px;
+  margin: 19px 0 21px;
+}
+
+/* Tablet and mobile geometry is shared by both themes as well. */
+@media (max-width: 1120px) {
+  html:not(.dark) .sidebar,
+  html.dark .sidebar { width: 236px; }
+  html:not(.dark) .main-area,
+  html.dark .main-area { margin-left: 236px; width: calc(100% - 236px); }
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding: 26px; }
+}
+@media (max-width: 760px) {
+  html:not(.dark) .sidebar,
+  html.dark .sidebar { width: min(86vw, 310px); z-index: 40; }
+  html:not(.dark) .main-area,
+  html.dark .main-area { margin-left: 0; width: 100%; }
+  html:not(.dark) .topbar,
+  html.dark .topbar { height: 62px; min-height: 62px; padding: 0 15px; }
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding: 24px 18px 34px; }
+  html:not(.dark) .stats-grid,
+  html.dark .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:not(.dark) .dashboard-grid,
+  html.dark .dashboard-grid,
+  html:not(.dark) .section-grid,
+  html.dark .section-grid { grid-template-columns: minmax(0, 1fr); }
+  html:not(.dark) .hero-panel,
+  html.dark .hero-panel { min-height: 220px; padding: 25px 23px; }
+  html:not(.dark) .hero-graphic,
+  html.dark .hero-graphic { display: none; }
+}
+@media (max-width: 430px) {
+  html:not(.dark) .page-content,
+  html.dark .page-content { padding: 21px 15px 30px; }
+  html:not(.dark) .welcome-row h1,
+  html:not(.dark) .page-heading h1,
+  html.dark .welcome-row h1,
+  html.dark .page-heading h1 { font-size: 26px; }
+  html:not(.dark) .hero-panel,
+  html.dark .hero-panel { padding: 22px 19px; min-height: 205px; }
+  html:not(.dark) .panel,
+  html.dark .panel { padding: 17px; }
+  html:not(.dark) .stat-card,
+  html.dark .stat-card { padding: 13px 11px; gap: 9px; }
+  html:not(.dark) .stat-icon,
+  html.dark .stat-icon { width: 35px; height: 35px; }
+}
+
+/* Automatic Calendar Sync previously hard-coded white child surfaces in
+   styles.css. Route every part of this component through the theme tokens. */
+html:not(.dark) .mcv-auto-panel,
+html.dark .mcv-auto-panel {
+  border-color: var(--border);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-head b,
+html.dark .mcv-auto-head b,
+html:not(.dark) .mcv-auto-preview-head b,
+html.dark .mcv-auto-preview-head b,
+html:not(.dark) .mcv-auto-event b,
+html.dark .mcv-auto-event b {
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-head > div > span,
+html.dark .mcv-auto-head > div > span,
+html:not(.dark) .mcv-auto-preview-head small,
+html.dark .mcv-auto-preview-head small,
+html:not(.dark) .mcv-auto-selection-footer span,
+html.dark .mcv-auto-selection-footer span,
+html:not(.dark) .mcv-auto-description,
+html.dark .mcv-auto-description,
+html:not(.dark) .mcv-auto-security,
+html.dark .mcv-auto-security,
+html:not(.dark) .mcv-auto-event small,
+html.dark .mcv-auto-event small {
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-state,
+html.dark .mcv-auto-state {
+  background: var(--surface-tertiary);
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-state.is-connected,
+html.dark .mcv-auto-state.is-connected {
+  background: var(--bg-success);
+  color: var(--success);
+}
+html:not(.dark) .mcv-auto-form label,
+html.dark .mcv-auto-form label {
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-form input,
+html:not(.dark) .mcv-auto-form select,
+html.dark .mcv-auto-form input,
+html.dark .mcv-auto-form select {
+  border-color: var(--control-border);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-form input::placeholder,
+html.dark .mcv-auto-form input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+html:not(.dark) .mcv-auto-form input:focus,
+html:not(.dark) .mcv-auto-form select:focus,
+html.dark .mcv-auto-form input:focus,
+html.dark .mcv-auto-form select:focus {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  box-shadow: var(--ds-focus-ring);
+}
+html:not(.dark) .mcv-auto-status,
+html.dark .mcv-auto-status {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-status small,
+html.dark .mcv-auto-status small {
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-status .mcv-auto-error,
+html.dark .mcv-auto-status .mcv-auto-error {
+  color: var(--danger);
+}
+html:not(.dark) .mcv-auto-preview,
+html.dark .mcv-auto-preview {
+  border-top-color: var(--border);
+}
+html:not(.dark) .mcv-auto-event,
+html.dark .mcv-auto-event {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+html:not(.dark) .mcv-auto-event.is-cancelled,
+html.dark .mcv-auto-event.is-cancelled {
+  opacity: .58;
+}
+html:not(.dark) .mcv-auto-event-description,
+html.dark .mcv-auto-event-description {
+  color: var(--text-muted) !important;
+}
+html:not(.dark) .mcv-auto-new-events,
+html.dark .mcv-auto-new-events {
+  border-color: var(--border-strong);
+  background: var(--bg-warning);
+}
+html:not(.dark) .mcv-auto-new-events b,
+html.dark .mcv-auto-new-events b {
+  color: var(--warning);
+}
+html:not(.dark) .mcv-auto-new-events small,
+html.dark .mcv-auto-new-events small {
+  color: var(--text-secondary);
+}
+html:not(.dark) .mcv-auto-actions .mcv-disconnect,
+html.dark .mcv-auto-actions .mcv-disconnect {
+  color: var(--danger);
+}
+html:not(.dark) .appearance-help,
+html.dark .appearance-help { color: var(--text-secondary); }
+
+
+/* Close the remaining legacy theme-specific type and shape differences. */
+html:not(.dark) .nav-item,
+html.dark .nav-item {
+  min-height: 46px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+html:not(.dark) .nav-item.active,
+html.dark .nav-item.active {
+  font-weight: 700;
+}
+html:not(.dark) .welcome-row h1,
+html:not(.dark) .page-heading h1,
+html.dark .welcome-row h1,
+html.dark .page-heading h1 {
+  font-size: clamp(27px, 2.25vw, 34px);
+  line-height: 1.3;
+  letter-spacing: -.35px;
+}
+html:not(.dark) .panel,
+html.dark .panel {
+  border-radius: 16px;
+}
+html:not(.dark) .dashboard-grid > .panel,
+html.dark .dashboard-grid > .panel,
+html:not(.dark) .recent-panel,
+html.dark .recent-panel {
+  border-radius: 16px;
+}
+@media (max-width: 760px) {
+  html:not(.dark) .welcome-row h1,
+  html:not(.dark) .page-heading h1,
+  html.dark .welcome-row h1,
+  html.dark .page-heading h1 {
+    font-size: 26px;
+  }
+}
+@media (max-width: 430px) {
+  html:not(.dark) .panel,
+  html.dark .panel,
+  html:not(.dark) .dashboard-grid > .panel,
+  html.dark .dashboard-grid > .panel {
+    border-radius: 14px;
+  }
+}
+
+
+/* Light and Dark share identical spacing beneath page and Dashboard headings. */
+html:not(.dark) .welcome-row,
+html.dark .welcome-row,
+html:not(.dark) .page-heading,
+html.dark .page-heading {
+  margin-bottom: 23px;
+}
+
+
+/* Automatic Calendar Sync inputs use the nested control surface in Dark Mode. */
+html.dark .page-content .mcv-auto-form input,
+html.dark .page-content .mcv-auto-form select {
+  border-color: var(--control-border);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+
+/* ==========================================================================
+   Sidebar decorative refinement — flowing Lavender Twilight waves + sprig
+   Decoration only: existing gradients, dimensions, navigation and controls
+   remain owned by their original rules above.
+   ========================================================================== */
+html:not(.dark) .sidebar::before,
+html:not(.dark) .sidebar::after,
+html.dark .sidebar::before,
+html.dark .sidebar::after {
+  content: none !important;
+  display: none !important;
+}
+
+html:not(.dark) .sidebar > .sidebar-decoration,
+html.dark .sidebar > .sidebar-decoration {
+  position: absolute;
+  inset: 0 -1px 0 0;
+  z-index: 0;
+  display: block;
+  overflow: hidden;
+  width: auto;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html:not(.dark) .sidebar-decoration-art,
+html.dark .sidebar-decoration-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+html:not(.dark) .sidebar > :not(.sidebar-decoration),
+html.dark .sidebar > :not(.sidebar-decoration) {
+  position: relative;
+  z-index: 1;
+}
+
+html:not(.dark) .sidebar-decoration {
+  opacity: .96;
+}
+
+html.dark .sidebar-decoration {
+  opacity: .78;
+}
+
+html:not(.dark) .sidebar-decoration .sidebar-wave-one,
+html:not(.dark) .sidebar-decoration .sidebar-wave-two,
+html:not(.dark) .sidebar-decoration .sidebar-wave-three {
+  mix-blend-mode: screen;
+}
+
+html.dark .sidebar-decoration .sidebar-wave-one,
+html.dark .sidebar-decoration .sidebar-wave-two,
+html.dark .sidebar-decoration .sidebar-wave-three {
+  mix-blend-mode: screen;
+  opacity: .76;
+}
+
+html:not(.dark) .sidebar-decoration .botanical-stem {
+  opacity: .82;
+}
+
+html.dark .sidebar-decoration .botanical-stem {
+  stroke: #B98AD6;
+  stroke-opacity: .42;
+}
+
+html:not(.dark) .sidebar-decoration .botanical-leaf {
+  opacity: .78;
+}
+
+html.dark .sidebar-decoration .botanical-leaf {
+  opacity: .64;
+}
+
+@media (max-width: 760px) {
+  html:not(.dark) .sidebar-decoration,
+  html.dark .sidebar-decoration {
+    opacity: .84;
+  }
+}
+
+/* ==========================================================================
+   Sidebar theme parity — Light Mode is the geometry reference.
+   Dark Mode changes color and surface treatment only; typography, spacing,
+   logo dimensions and navigation alignment remain exactly the same.
+   ========================================================================== */
+html:not(.dark) .brand,
+html.dark .brand {
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0 3px 25px;
+}
+
+html:not(.dark) .brand-mark,
+html.dark .brand-mark {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  padding: 3px;
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+
+html:not(.dark) .brand-mark img,
+html.dark .brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+html:not(.dark) .brand-copy,
+html.dark .brand-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+html:not(.dark) .brand-name,
+html.dark .brand-name {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+html:not(.dark) .brand-caption,
+html.dark .brand-caption {
+  display: grid;
+  gap: 1px;
+  font-family: 'Inter', sans-serif;
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: .55px;
+}
+
+html:not(.dark) .brand-caption span,
+html.dark .brand-caption span {
+  white-space: nowrap;
+}
+
+html:not(.dark) .profile-mini,
+html.dark .profile-mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+  padding: 13px 11px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 15px;
+}
+
+html:not(.dark) .profile-mini .avatar,
+html.dark .profile-mini .avatar {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+}
+
+html:not(.dark) .profile-name,
+html.dark .profile-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+html:not(.dark) .profile-sub,
+html.dark .profile-sub {
+  margin-top: 2px;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+html:not(.dark) .nav-label,
+html.dark .nav-label {
+  padding: 0 11px 10px;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 1.45px;
+}
+
+html:not(.dark) .main-nav,
+html.dark .main-nav {
+  display: grid;
+  gap: 6px;
+}
+
+html:not(.dark) .nav-item,
+html.dark .nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+html:not(.dark) .nav-item:not(.active),
+html.dark .nav-item:not(.active) {
+  border: 1px solid transparent;
+}
+
+html:not(.dark) .nav-item.active,
+html.dark .nav-item.active {
+  border-width: 1px;
+  border-style: solid;
+  border-left-width: 3px;
+  padding-left: 11px;
+}
+
+html:not(.dark) .nav-icon,
+html.dark .nav-icon {
+  width: 18px;
+  flex: 0 0 18px;
+  text-align: center;
+  font-size: 18px;
+  line-height: 1;
+}
+
+html:not(.dark) .sidebar-bottom,
+html.dark .sidebar-bottom {
+  margin-top: auto;
+}
+
+html:not(.dark) .offline-card,
+html.dark .offline-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 15px 8px;
+  border-top-width: 1px;
+  border-bottom-width: 1px;
+}
+
+html:not(.dark) .online-dot,
+html.dark .online-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+}
+
+html:not(.dark) .offline-card strong,
+html.dark .offline-card strong {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+html:not(.dark) .offline-card small,
+html.dark .offline-card small {
+  display: block;
+  margin-top: 3px;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+/* Lavender Twilight Dashboard labels — preserve semantic text colours in both themes.
+   The labels use the same role-specific palette in Light and Dark Mode. */
+html:not(.dark) .float-note.note-a,
+html.dark .float-note.note-a {
+  color: var(--success-text);
+}
+html:not(.dark) .float-note.note-b,
+html.dark .float-note.note-b {
+  color: var(--info-text);
+}
+html:not(.dark) .float-note.note-c,
+html.dark .float-note.note-c {
+  color: var(--primary-strong);
+}
+
+/* Hero journey gradient — retain the original light left transition and right edge,
+   while adding lavender at the start of the right-hand section. */
+html:not(.dark) .hero-panel {
+  background: linear-gradient(116deg, #FFFFFF 0%, #F7F6FF 45%, #DFE5FD 72%, #E0CFFB 100%);
+}
+/* Uploaded Sidebar SVG artwork and workspace icon sprite. */
+html:not(.dark) .sidebar-decoration-art,
+html.dark .sidebar-decoration-art {
+  object-fit: fill;
+}
+
+html:not(.dark) .nav-icon-svg,
+html.dark .nav-icon-svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Sidebar / control geometry correction
+   The supplied SVG must occupy the exact sidebar frame. Each topbar control
+   keeps its own content-driven width; only its own geometry is shared across
+   Light and Dark themes.
+   ========================================================================== */
+html:not(.dark) .sidebar,
+html.dark .sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+html:not(.dark) .sidebar > .sidebar-decoration,
+html.dark .sidebar > .sidebar-decoration {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: block;
+  width: calc(100% + 1px);
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  z-index: 0;
+  pointer-events: none;
+}
+
+html:not(.dark) .sidebar-decoration-art,
+html.dark .sidebar-decoration-art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  object-position: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+
+/* The logo and workspace identity panel have one shared size in both themes. */
+html:not(.dark) .brand-mark,
+html.dark .brand-mark {
+  box-sizing: border-box;
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+  flex: 0 0 42px;
+  padding: 3px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+html:not(.dark) .brand-mark img,
+html.dark .brand-mark img {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+html:not(.dark) .profile-mini,
+html.dark .profile-mini {
+  box-sizing: border-box;
+  min-height: 62px;
+  padding: 13px 11px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 15px;
+}
+
+html:not(.dark) .profile-mini .avatar,
+html.dark .profile-mini .avatar {
+  box-sizing: border-box;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  flex: 0 0 34px;
+}
+
+/* Cloud Login / Cloud Sync: content determines its own width in both themes. */
+html:not(.dark) .topbar-right .cloud-account-button,
+html.dark .topbar-right .cloud-account-button {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  flex: 0 0 auto;
+  padding: 8px 13px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Dark Mode toggle has its own natural width, independent from Cloud Login. */
+html:not(.dark) #themeToggle,
+html.dark #themeToggle {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  flex: 0 0 auto;
+  padding: 8px 13px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  html:not(.dark) #themeToggle,
+  html.dark #themeToggle {
+    width: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    flex: 0 0 40px;
+    padding: 0;
+  }
+
+  #themeToggleLabel {
+    display: none;
+  }
+}
+
+
+/* Replaced Sidebar glyphs keep each location's original typography and foreground color. */
+.sidebar-symbol-replacement {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: 0 0 auto;
+  vertical-align: -0.125em;
+  overflow: visible;
+  pointer-events: none;
+  color: inherit;
+}
+
+.stat-icon.blue,
+.quick-icon.q-blue { --sidebar-symbol-cutout: var(--bg-info); }
+.stat-icon.orange { --sidebar-symbol-cutout: var(--bg-warning); }
+.empty-icon { --sidebar-symbol-cutout: var(--ds-primary-soft); }
+
+/* Sidebar identity parity: use the Light Mode logo dimensions in both themes. */
+html:not(.dark) .brand-mark,
+html.dark .brand-mark {
+  box-sizing: border-box;
+  width: 42px !important;
+  min-width: 42px !important;
+  max-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  flex: 0 0 42px !important;
+  padding: 3px !important;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+html:not(.dark) .brand-mark img,
+html.dark .brand-mark img {
+  display: block;
+  box-sizing: border-box;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  object-fit: contain !important;
+  object-position: center;
+  transform: none !important;
+}
+
+/* Keep the Sidebar slogan at its Light Mode contrast in Dark Mode too. */
+html.dark .brand-caption,
+html.dark .brand-caption span {
+  color: #C5D2EA !important;
+}
+
+
+/* Keep the logo tile's visible footprint identical across themes. */
+html:not(.dark) .brand-mark,
+html.dark .brand-mark {
+  border-color: rgba(255, 255, 255, .18) !important;
+  box-shadow: 0 5px 17px rgba(8, 12, 48, .28) !important;
+}
+
+
+/* Exam page background artwork only — preserve the original exam component styling. */
+#pageContent:has(.exam-navigation-panel) {
+  background-image:
+    radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 36%),
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--secondary) 8%, transparent), transparent 34%),
+    linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
+}
+html.dark #pageContent:has(.exam-navigation-panel) {
+  background-image:
+    radial-gradient(ellipse at 95% 0%, rgba(181,145,222,.15), transparent 36%),
+    radial-gradient(ellipse at 0% 100%, rgba(126,104,190,.075), transparent 34%),
+    linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
+}
+
+
+/* ==========================================================================
+   Exam focus background — stretch the artwork across the complete viewport.
+   The page content stays at its normal readable width; only its parent carries
+   the background so there are no visible edges around the centered content.
+   ========================================================================== */
+body.exam-focus-mode .main-area {
+  min-width: 0;
+  min-height: 100vh;
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 36%),
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--secondary) 8%, transparent), transparent 34%),
+    linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+html.dark body.exam-focus-mode .main-area {
+  background-image:
+    radial-gradient(ellipse at 95% 0%, rgba(181,145,222,.15), transparent 36%),
+    radial-gradient(ellipse at 0% 100%, rgba(126,104,190,.075), transparent 34%),
+    linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
+}
+
+body.exam-focus-mode #pageContent {
+  background: transparent !important;
+}
+
+/* The countdown is a text readout, not a card. Keep it transparent in both
+   themes, including the urgent state, while preserving its numeric emphasis. */
+body.exam-focus-mode .exam-countdown,
+html.dark body.exam-focus-mode .exam-countdown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0 !important;
+  min-height: 0;
+  width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
+  font-family: var(--font-number) !important;
+  font-size: clamp(15px, 1.2vw, 19px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: .045em;
+  font-variant-numeric: tabular-nums;
+}
+
+body.exam-focus-mode .exam-countdown.is-urgent,
+html.dark body.exam-focus-mode .exam-countdown.is-urgent {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--danger) !important;
+}
+
+body.exam-focus-mode .exam-countdown::before,
+body.exam-focus-mode .exam-countdown::after,
+html.dark body.exam-focus-mode .exam-countdown::before,
+html.dark body.exam-focus-mode .exam-countdown::after {
+  content: none !important;
+  display: none !important;
+}
+
+@media (max-width: 760px) {
+  body.exam-focus-mode .main-area,
+  html.dark body.exam-focus-mode .main-area {
+    background-attachment: scroll;
+    background-size: auto 100vh;
+  }
+}
+
+
+/* ==========================================================================
+   Exam full-viewport backdrop + high-contrast question status legend.
+   Keep the content column centered while the background extends edge-to-edge.
+   ========================================================================== */
+html body.exam-focus-mode:has(.exam-navigation-panel) {
+  position: relative;
+  isolation: isolate;
+  background: var(--background) !important;
+}
+
+html body.exam-focus-mode:has(.exam-navigation-panel)::before {
+  content: "";
+  position: fixed;
+  inset: -2px;
+  z-index: -1;
+  display: block;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--primary) 17%, transparent), transparent 39%),
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--secondary) 11%, transparent), transparent 39%),
+    linear-gradient(135deg, var(--background) 0%, var(--surface-secondary) 58%, var(--background) 100%);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+}
+
+html.dark body.exam-focus-mode:has(.exam-navigation-panel)::before {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(198,160,232,.19), transparent 39%),
+    radial-gradient(ellipse at 0% 100%, rgba(142,173,235,.11), transparent 39%),
+    linear-gradient(135deg, #101827 0%, #1B2840 58%, #101827 100%);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+}
+
+/* The sidebar is hidden in exam focus mode. Cancel its normal desktop offset,
+   which otherwise leaves an uncovered strip along the left edge. */
+html body.exam-focus-mode .app-shell,
+html body.exam-focus-mode .main-area,
+html body.exam-focus-mode #pageContent {
+  background: transparent !important;
+}
+
+html body.exam-focus-mode .main-area {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 100vh;
+  margin-left: 0 !important;
+}
+
+html body.exam-focus-mode #pageContent {
+  background-image: none !important;
+}
+
+/* Strong, aligned status colors in Light Mode. */
+html body.exam-focus-mode .exam-navigation-legend {
+  gap: 14px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+html body.exam-focus-mode .exam-navigation-legend i {
+  width: 11px;
+  height: 11px;
+  flex: 0 0 11px;
+  border-radius: 3px;
+  opacity: 1;
+}
+
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-current) {
+  color: #753BA0;
+  font-weight: 750;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-current {
+  border: 1px solid #753BA0;
+  background: #8E3DB4;
+  box-shadow: 0 0 0 2px rgba(142,61,180,.12);
+}
+
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-answered) {
+  color: #176B51;
+  font-weight: 750;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-answered {
+  border: 1px solid #176B51;
+  background: #218764;
+}
+
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-review) {
+  color: #92590F;
+  font-weight: 750;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-review {
+  border: 1px solid #92590F;
+  background: #C17A18;
+}
+
+/* The current question number uses the same purple family as its tile. */
+html body.exam-focus-mode .exam-question-jump.is-current {
+  color: #753BA0 !important;
+  border-color: #8E3DB4 !important;
+}
+
+/* Dark Mode: brighter labels and restrained neon glow on the three states. */
+html.dark body.exam-focus-mode .exam-navigation-legend {
+  color: #C2CCDE;
+}
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-current) {
+  color: #E4C5FF;
+  text-shadow: 0 0 8px rgba(198,160,232,.34);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-current {
+  border-color: #F0D5FF;
+  background: #D8A5FF;
+  box-shadow:
+    0 0 0 1px rgba(216,165,255,.38),
+    0 0 8px rgba(216,165,255,.92),
+    0 0 18px rgba(175,105,255,.58);
+}
+
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-answered) {
+  color: #8AF4CF;
+  text-shadow: 0 0 8px rgba(87,230,182,.30);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-answered {
+  border-color: #BCFFE8;
+  background: #57E6B6;
+  box-shadow:
+    0 0 0 1px rgba(87,230,182,.34),
+    0 0 8px rgba(87,230,182,.86),
+    0 0 17px rgba(44,211,158,.48);
+}
+
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-review) {
+  color: #FFDA9B;
+  text-shadow: 0 0 8px rgba(255,197,110,.30);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-review {
+  border-color: #FFF0C9;
+  background: #FFC56E;
+  box-shadow:
+    0 0 0 1px rgba(255,197,110,.34),
+    0 0 8px rgba(255,197,110,.88),
+    0 0 17px rgba(255,158,54,.48);
+}
+
+html.dark body.exam-focus-mode .exam-question-jump.is-current {
+  color: #E6C6FF !important;
+  border-color: #D9A8FF !important;
+  box-shadow:
+    0 0 0 1px rgba(217,168,255,.32),
+    0 0 9px rgba(217,168,255,.72);
+}
+
+@media (max-width: 760px) {
+  html body.exam-focus-mode .main-area {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+  html body.exam-focus-mode:has(.exam-navigation-panel)::before {
+    background-size: auto 100%;
+  }
+}
+
+
+/* Exam state legend: soften the light palette and keep dark neon restrained. */
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-current) {
+  color: #79568A;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-current {
+  border-color: #9C72AC;
+  background: #A984B8;
+  box-shadow: 0 0 0 2px rgba(169,132,184,.10);
+}
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-answered) {
+  color: #3F755F;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-answered {
+  border-color: #6F9C82;
+  background: #83A995;
+}
+html body.exam-focus-mode .exam-navigation-legend span:has(.legend-review) {
+  color: #8D6D43;
+}
+html body.exam-focus-mode .exam-navigation-legend .legend-review {
+  border-color: #B18B56;
+  background: #C3A16F;
+}
+html body.exam-focus-mode .exam-question-jump.is-current {
+  color: #79568A !important;
+  border-color: #9C72AC !important;
+}
+
+/* Reduce neon brightness without removing the visual distinction in Dark Mode. */
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-current) {
+  color: #D8C4E8;
+  text-shadow: 0 0 4px rgba(198,160,232,.20);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-current {
+  border-color: #DFC7F1;
+  background: #C49BE0;
+  box-shadow:
+    0 0 0 1px rgba(196,155,224,.26),
+    0 0 5px rgba(196,155,224,.58),
+    0 0 10px rgba(175,105,255,.30);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-answered) {
+  color: #A0DEC7;
+  text-shadow: 0 0 4px rgba(87,230,182,.16);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-answered {
+  border-color: #A5EBD0;
+  background: #65C7A4;
+  box-shadow:
+    0 0 0 1px rgba(101,199,164,.22),
+    0 0 5px rgba(101,199,164,.50),
+    0 0 10px rgba(44,211,158,.22);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend span:has(.legend-review) {
+  color: #E9CC9F;
+  text-shadow: 0 0 4px rgba(255,197,110,.16);
+}
+html.dark body.exam-focus-mode .exam-navigation-legend .legend-review {
+  border-color: #F0D8B8;
+  background: #D7AD70;
+  box-shadow:
+    0 0 0 1px rgba(215,173,112,.22),
+    0 0 5px rgba(215,173,112,.50),
+    0 0 10px rgba(255,158,54,.22);
+}
+html.dark body.exam-focus-mode .exam-question-jump.is-current {
+  color: #D8C4E8 !important;
+  border-color: #C49BE0 !important;
+  box-shadow:
+    0 0 0 1px rgba(196,155,224,.22),
+    0 0 6px rgba(196,155,224,.46);
+}
+
+/* Scratchpad paper is a clean, unruled writing surface in both themes. */
+.exam-scratchpad-paper {
+  background-image: none !important;
+}
+
+/* Keep the maximized toolbar as a floating control over the writing canvas. */
+.exam-scratchpad-toolbar-dock {
+  height: auto;
+  min-height: 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+.exam-scratchpad-toolbar-dock::before,
+.exam-scratchpad-toolbar-dock::after {
+  content: none !important;
+}
+.exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
+  position: relative;
+  z-index: 3;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--ds-shadow-card);
+  pointer-events: auto;
+}
+.exam-scratchpad-canvas-wrap {
+  z-index: 1;
+}
+.exam-scratchpad-toolbar-dock {
+  z-index: 3;
+}
+
+/* Dark scratchpad controls should use the same nested surfaces as the toolbar. */
+html.dark .exam-scratchpad-titlebar button {
+  border-color: var(--control-border) !important;
+  background: var(--surface-secondary) !important;
+  color: var(--text-primary) !important;
+}
+html.dark .exam-scratchpad-titlebar button:hover {
+  border-color: var(--primary) !important;
+  background: var(--surface-elevated) !important;
+  color: var(--text-primary) !important;
+}
+html.dark .exam-scratchpad-toolbar-dock .exam-annotation-toolbar {
+  border-color: var(--border) !important;
+  background: var(--surface) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Timed Exam keeps its original theme-aware hover; the duration block mirrors it. */
+html:not(.dark) .quizgen-launch-option.timed-option:hover,
+html.dark .quizgen-launch-option.timed-option:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* Keep the duration select as a standalone control with no label container. */
+.quizgen-launch-option.timed-option .quizgen-launch-duration-select {
+  transition: background-color var(--ds-motion-fast), border-color var(--ds-motion-fast);
+}
+html:not(.dark) .quizgen-launch-option.timed-option:hover .quizgen-launch-duration-select,
+html.dark .quizgen-launch-option.timed-option:hover .quizgen-launch-duration-select {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+html:not(.dark) .quizgen-launch-option.timed-option .quizgen-launch-duration-select:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-soft) 88%, var(--primary) 12%);
+}
+html.dark .quizgen-launch-option.timed-option .quizgen-launch-duration-select:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-soft) 88%, #101827 12%);
+}
+
+/* Smooth Light/Dark theme transition for the Sidebar.
+   Keep both fitted SVG layers mounted and crossfade their opacity; the frame,
+   dimensions and stacking order remain unchanged. */
+#sidebar {
+  transition:
+    background-color 420ms cubic-bezier(.22, 1, .36, 1),
+    border-color 420ms cubic-bezier(.22, 1, .36, 1),
+    box-shadow 420ms cubic-bezier(.22, 1, .36, 1),
+    color 420ms cubic-bezier(.22, 1, .36, 1);
+}
+
+#sidebar .sidebar-decoration {
+  transition: opacity 420ms cubic-bezier(.22, 1, .36, 1);
+}
+
+#sidebar .sidebar-decoration-art {
+  display: block !important;
+  opacity: 0;
+  transition:
+    opacity 420ms cubic-bezier(.22, 1, .36, 1),
+    filter 420ms cubic-bezier(.22, 1, .36, 1);
+}
+
+html:not(.dark) #sidebar .sidebar-decoration-art-light {
+  opacity: 1 !important;
+}
+
+html:not(.dark) #sidebar .sidebar-decoration-art-dark {
+  opacity: 0 !important;
+  filter: none;
+}
+
+html.dark #sidebar .sidebar-decoration-art-light {
+  opacity: 0 !important;
+}
+
+html.dark #sidebar .sidebar-decoration-art-dark {
+  opacity: 1 !important;
+  filter: saturate(1.5) contrast(1.2) brightness(1.1);
+}
+
+/* Theme colors ease together without animating any layout or sizing values. */
+#sidebar .brand-mark,
+#sidebar .brand-name,
+#sidebar .brand-caption,
+#sidebar .profile-mini,
+#sidebar .avatar,
+#sidebar .profile-name,
+#sidebar .profile-sub,
+#sidebar .nav-label,
+#sidebar .nav-item,
+#sidebar .nav-icon,
+#sidebar .offline-card,
+#sidebar .offline-card strong,
+#sidebar .offline-card small {
+  transition-property: color, background-color, border-color, box-shadow, fill, stroke;
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sidebar,
+  #sidebar .sidebar-decoration,
+  #sidebar .sidebar-decoration-art,
+  #sidebar .brand-mark,
+  #sidebar .brand-name,
+  #sidebar .brand-caption,
+  #sidebar .profile-mini,
+  #sidebar .avatar,
+  #sidebar .profile-name,
+  #sidebar .profile-sub,
+  #sidebar .nav-label,
+  #sidebar .nav-item,
+  #sidebar .nav-icon,
+  #sidebar .offline-card,
+  #sidebar .offline-card strong,
+  #sidebar .offline-card small {
+    transition: none !important;
+  }
+}
+
+/* Workspace identity card: let the Dark Sidebar artwork show through softly. */
+html.dark #sidebar .profile-mini {
+  background-color: rgba(255, 255, 255, .035);
+  background-image: none;
+  border-color: rgba(198, 160, 232, .12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);
+}
+
+/* Keep the MT avatar gradients structurally identical across themes.
+   Explicitly transition background-image as well as color so Chromium can
+   interpolate the matching gradients instead of swapping one for a flat fill. */
+#sidebar .profile-mini .avatar {
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  transition-property: background-color, background-image, color, border-color, box-shadow;
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+
+html:not(.dark) #sidebar .profile-mini .avatar {
+  background-color: #EEF2FF;
+  background-image: linear-gradient(145deg, #EEF2FF 0%, #B7C9F1 100%);
+  color: #26356F;
+}
+
+html.dark #sidebar .profile-mini .avatar {
+  background-color: #D9C4F0;
+  background-image: linear-gradient(145deg, #D9C4F0 0%, #8EADEB 100%);
+  color: #172342;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sidebar .profile-mini .avatar {
+    transition: none !important;
+  }
+}
+
+
+/* On narrow screens, keep the large hero ring out of the full-width copy area. */
+@media (max-width: 760px) {
+  html:not(.dark) .hero-panel::before,
+  html.dark .hero-panel::before {
+    display: none;
+  }
+}
+
+
+/* Spaced Flashcards layout refinement: status metadata blends into the page,
+   and the confidence row is centered to the same 720px axis as the card. */
+.study-session-progress {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.study-session-progress > span {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.spaced-current-state {
+  margin: 8px 0 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+}
+.spaced-study-controls {
+  display: block;
+  position: relative;
+  width: 100%;
+}
+.spaced-study-controls > .btn {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  margin: 0;
+}
+.spaced-rating-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, 720px);
+  margin: 0 auto;
+}
+.spaced-rating-actions p {
+  grid-column: 1 / -1;
+  margin: 0;
+  line-height: 20px;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .spaced-study-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .spaced-study-controls > .btn {
+    position: static;
+    width: 100%;
+    margin: 0;
+  }
+  .spaced-rating-actions {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* Spaced Flashcards — on-card navigation, icon-only bookmark and wider ratings. */
+.study-flashcard-wrap {
+  position: relative;
+}
+.study-flashcard {
+  padding: 54px 52px;
+}
+.study-flashcard-navigation {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.study-flashcard-navigation button {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font: 500 20px/1 Inter, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background .15s ease, color .15s ease, opacity .15s ease;
+}
+.study-flashcard-navigation button:hover:not(:disabled) {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+.study-flashcard-navigation button:disabled {
+  opacity: .3;
+  cursor: not-allowed;
+}
+.study-flashcard-navigation button:focus-visible,
+.study-flashcard-bookmark:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.study-flashcard-navigation span {
+  min-width: 34px;
+  color: var(--text-secondary);
+  font: 600 .82rem/1 Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.study-flashcard-bookmark {
+  position: absolute;
+  z-index: 6;
+  top: 10px;
+  right: 12px;
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 50%;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-secondary);
+  font: 400 21px/1 Inter, sans-serif;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.study-flashcard-bookmark:hover {
+  background: var(--surface-secondary) !important;
+  color: var(--text-primary);
+}
+.study-flashcard-bookmark.is-active {
+  color: #bd8b22;
+}
+.spaced-study-controls {
+  display: block;
+  position: relative;
+  width: 100%;
+  margin: 16px auto 0;
+}
+.spaced-rating-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: min(calc(720px + 8cm), 100%);
+  max-width: calc(720px + 8cm);
+  margin: 0 auto;
+}
+.spaced-rating-button {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .study-flashcard {
+    min-height: 260px;
+    padding: 52px 22px;
+  }
+  .study-flashcard-navigation {
+    top: 9px;
+    gap: 6px;
+  }
+  .study-flashcard-bookmark {
+    top: 7px;
+    right: 7px;
+    width: 34px;
+    height: 34px;
+  }
+  .spaced-rating-actions {
+    width: 100%;
+    max-width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* Spaced Flashcards — General Mode toolbar and immersive Test Mode. */
+.study-flashcard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 0;
+  flex-wrap: nowrap;
+  margin: 18px auto 0;
+  width: min(100%, 720px);
+}
+.study-flashcard-toolbar .study-flashcard-bookmark {
+  position: relative;
+  inset: auto;
+  top: auto;
+  right: auto;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+}
+.study-flashcard-tool-button {
+  position: relative;
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 50%;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color .15s ease, background .15s ease, transform .15s ease;
+}
+.study-flashcard-tool-button svg { display: block; width: 22px; height: 22px; }
+.study-flashcard-tool-button:hover,
+.study-flashcard-tool-button:focus-visible {
+  background: var(--surface-secondary) !important;
+  color: var(--text-primary);
+}
+.study-flashcard-tool-button:active { transform: scale(.94); }
+.study-flashcard-tool-button.is-active { color: var(--primary-strong); }
+.study-flashcard-tool-button.is-active:hover { color: var(--primary); }
+.study-flashcard-tool-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.study-flashcard-tool-button[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-elevated, var(--surface));
+  color: var(--text-primary);
+  box-shadow: var(--ds-shadow-card);
+  font: 600 11px/1.4 var(--font-ui, sans-serif);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 3px);
+  transition: opacity .12s ease, transform .12s ease, visibility .12s ease;
+}
+.study-flashcard-tool-button:hover::after,
+.study-flashcard-tool-button:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+.study-flashcard-heading .study-test-session-actions { flex: 0 0 auto; margin-left: auto; }
+.study-test-session-actions .exam-session-menu-toggle { width: 38px; height: 38px; }
+body.study-test-focus-mode .sidebar,
+body.study-test-focus-mode #mobileMenu,
+body.study-test-focus-mode .topbar { display: none !important; }
+body.study-test-focus-mode .app-shell,
+body.study-test-focus-mode .main-area {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 100vh;
+  margin-left: 0 !important;
+}
+body.study-test-focus-mode .page-content {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 26px clamp(15px, 4vw, 48px) 48px;
+}
+body.study-test-focus-mode .study-flashcard { padding: 34px 52px; }
+body.study-test-focus-mode .study-session-controls { margin-top: 18px; }
+@media (max-width: 560px) {
+  .study-flashcard-toolbar { justify-content: space-evenly; margin-top: 14px; }
+  .study-flashcard-toolbar .study-flashcard-tool-button { width: 38px; height: 38px; flex-basis: 38px; }
+  .study-flashcard-toolbar .study-flashcard-bookmark { width: 38px; height: 38px; flex-basis: 38px; }
+  body.study-test-focus-mode .page-content { padding: 18px 12px 32px; }
+  body.study-test-focus-mode .study-flashcard { min-height: 260px; padding: 34px 22px; }
+}
+
+
+/* Spaced repetition empty-state shell: keep its surface, remove only outer edge and shadow. */
+.spaced-no-due {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Flashcard sessions use the available screen canvas to center the active card in either mode. */
+body.study-flashcard-session-active .page-content {
+  display: flex;
+  flex-direction: column;
+}
+.study-flashcard-session {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1120px;
+  min-height: calc(100dvh - 190px);
+  margin: 0 auto;
+}
+.study-flashcard-heading {
+  flex: 0 0 auto;
+  width: 100%;
+}
+.study-flashcard-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 420px;
+  gap: 0;
+}
+.study-flashcard-stage .study-flashcard-wrap {
+  width: min(100%, 720px);
+  margin: 0 auto;
+}
+.study-test-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(100%, 720px);
+  margin: 0 auto 17px;
+}
+.study-test-progress-label {
+  color: var(--text-secondary);
+  font: 600 13px/1.2 Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.study-test-progress-track {
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-tertiary);
+}
+.study-test-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--secondary), var(--primary));
+  transition: width .24s ease;
+}
+body.study-test-focus-mode .study-flashcard-session {
+  min-height: calc(100dvh - 110px);
+}
+body.study-test-focus-mode .app-footer {
+  display: none !important;
+}
+
+/* Keep General Mode controls centered across the same 720px canvas as the card. */
+.study-flashcard-toolbar {
+  width: min(100%, 720px);
+  max-width: 100%;
+  justify-content: center;
+  gap: 10px;
+}
+@media (max-width: 560px) {
+  .study-flashcard-session { min-height: calc(100dvh - 150px); }
+  body.study-test-focus-mode .study-flashcard-session { min-height: calc(100dvh - 95px); }
+  .study-flashcard-stage { min-height: 360px; }
+  .study-flashcard-toolbar { justify-content: center; gap: 8px; }
+}
+
+
+/* Flashcards at 150% desktop scale, with responsive bounds for smaller screens. */
+.study-flashcard-session .study-flashcard-stage .study-flashcard-wrap {
+  width: min(100%, 1080px);
+  max-width: 1080px;
+}
+.study-flashcard-session .study-flashcard-stage .study-flashcard-wrap .study-flashcard {
+  min-height: 465px;
+  padding: 51px;
+  gap: 27px;
+  border-radius: 27px;
+}
+.study-flashcard-session .study-flashcard-stage .study-flashcard-wrap .study-flashcard strong {
+  max-width: 870px;
+  font-size: clamp(27px, 4.5vw, 40.5px);
+  line-height: 1.5;
+}
+.study-flashcard-session .study-flashcard-stage .study-flashcard-wrap .study-flashcard .study-card-side {
+  font-size: 15px;
+}
+.study-flashcard-session .study-flashcard-stage .study-flashcard-wrap .study-flashcard small {
+  font-size: 15px;
+}
+
+/* Dark Mode rating colors are applied only after the answer is revealed in Test Mode. */
+html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .spaced-rating-button.rating-again:not(:disabled) {
+  border-color: #85556A !important;
+  background: #3B2635 !important;
+  color: #FFE0E8 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+}
+html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .spaced-rating-button.rating-again small {
+  color: #D9AEBB !important;
+}
+html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .spaced-rating-button.rating-hard:not(:disabled) {
+  border-color: #8E744B !important;
+  background: #3D3325 !important;
+  color: #FFE7BF !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+}
+html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .spaced-rating-button.rating-hard small {
+  color: #D9BE94 !important;
+}
+html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .spaced-rating-button.rating-good:not(:disabled) {
+  border-color: #4D806F !important;
+  background: #203A34 !important;
+  color: #CFF3E5 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+}
+html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .spaced-rating-button.rating-good small {
+  color: #A8D5C6 !important;
+}
+html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .spaced-rating-button.rating-easy:not(:disabled) {
+  border-color: #5B78A7 !important;
+  background: #263752 !important;
+  color: #DBE8FF !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+}
+html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .spaced-rating-button.rating-easy small {
+  color: #B8CBEA !important;
+}
+
+@media (max-width: 760px) {
+  .study-flashcard-session .study-flashcard-stage {
+    min-height: 470px;
+  }
+  .study-flashcard-session .study-flashcard-stage .study-flashcard-wrap {
+    width: 100%;
+    max-width: 100%;
+  }
+  .study-flashcard-session .study-flashcard-stage .study-flashcard-wrap .study-flashcard {
+    min-height: 390px;
+    padding: 33px;
+    gap: 22px;
+    border-radius: 22px;
+  }
+  .study-flashcard-session .study-flashcard-stage .study-flashcard-wrap .study-flashcard strong {
+    max-width: 100%;
+    font-size: clamp(22px, 7vw, 32px);
+    line-height: 1.5;
+  }
+  .study-flashcard-session .study-flashcard-stage .study-flashcard-wrap .study-flashcard .study-card-side,
+  .study-flashcard-session .study-flashcard-stage .study-flashcard-wrap .study-flashcard small {
+    font-size: 13px;
+  }
+}
+
+
+/* Keep the QuizGen decorative orbit inside its Hero stacking layer:
+   the circle remains visible over the Hero surface but never covers tabs,
+   search/filter controls, empty states, or the study library cards. */
+.quizgen-library-hero {
+  isolation: isolate;
+}
+.quizgen-library-hero::after {
+  z-index: 0;
+}
+.quizgen-library-hero > div:first-child {
+  position: relative;
+  z-index: 1;
+}
+.quizgen-library-hero .quizgen-create-wrap {
+  position: relative;
+  z-index: 5;
+}
+.quizgen-section-tabs {
+  position: relative;
+  z-index: 2;
+}
+.quizgen-library > .quizgen-library-toolbar,
+.quizgen-library > .quizgen-library-section,
+.quizgen-library > .quizgen-empty {
+  position: relative;
+  z-index: 1;
+}
+
+/* Center the Test Mode item count above its progress track. */
+.study-test-progress-label {
+  width: 100%;
+  text-align: center;
+}
+
+
+/* The "no cards due" heading remains visible as plain page content.
+   Remove only the outer .spaced-no-due surface; keep the inner
+   .spaced-empty "ทบทวนครบแล้ว" panel exactly as it is. */
+.quizgen-library.spaced-no-due {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+
+/* Let the breadcrumb shrink before the right-side theme/avatar controls on narrow screens. */
+@media (max-width: 430px) {
+  html:not(.dark) .topbar .breadcrumb,
+  html.dark .topbar .breadcrumb {
+    flex: 1 1 0%;
+    min-width: 0;
+    gap: 6px;
+  }
+  html:not(.dark) .topbar .breadcrumb > span,
+  html.dark .topbar .breadcrumb > span,
+  html:not(.dark) .topbar .breadcrumb > b,
+  html.dark .topbar .breadcrumb > b { flex: 0 0 auto; }
+  html:not(.dark) .topbar .breadcrumb > strong,
+  html.dark .topbar .breadcrumb > strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html:not(.dark) .topbar .topbar-right,
+  html.dark .topbar .topbar-right {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+}
+
+
+/* Equalize the theme control in both themes (ID specificity beats the base theme styles). */
+html:not(.dark) #themeToggle,
+html.dark #themeToggle {
+  box-sizing: border-box;
+  width: 108px;
+  min-width: 108px;
+  max-width: 108px;
+  flex: 0 0 auto;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  html:not(.dark) #themeToggle,
+  html.dark #themeToggle {
+    width: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    flex: 0 0 40px;
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    padding: 0;
+  }
+}
+
+/* Crossfade the Workspace MT avatar with two fixed gradient layers.
+   CSS image interpolation is not consistent across browsers, so transition
+   each layer's opacity instead of swapping background-image directly. */
+#sidebar .profile-mini .avatar {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: transparent !important;
+  background-image: none !important;
+  transition-property: color, border-color, box-shadow;
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+#sidebar .profile-mini .avatar::before,
+#sidebar .profile-mini .avatar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  transition: opacity 420ms cubic-bezier(.22, 1, .36, 1);
+}
+#sidebar .profile-mini .avatar::before {
+  background-image: linear-gradient(145deg, #EEF2FF 0%, #B7C9F1 100%);
+  opacity: 1;
+}
+#sidebar .profile-mini .avatar::after {
+  background-image: linear-gradient(145deg, #D9C4F0 0%, #8EADEB 100%);
+  opacity: 0;
+}
+html.dark #sidebar .profile-mini .avatar::before { opacity: 0; }
+html.dark #sidebar .profile-mini .avatar::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  #sidebar .profile-mini .avatar,
+  #sidebar .profile-mini .avatar::before,
+  #sidebar .profile-mini .avatar::after {
+    transition: none !important;
+  }
 }
