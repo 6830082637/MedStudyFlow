@@ -1404,15 +1404,20 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(incomingMotionCard).toHaveClass(/is-sliding-in-from-bottom/);
   // The entire current card travels out while its neighbour enters from below.
   await page.waitForTimeout(330);
-  const outgoingOffset = await outgoingToFirst.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42);
-  expect(Math.abs(outgoingOffset)).toBeGreaterThan(compactHeight * 0.8);
+  const outgoingOffset = await outgoingToFirst.evaluate((node) => ({
+    offset: new DOMMatrixReadOnly(getComputedStyle(node).transform).m42,
+    height: node.getBoundingClientRect().height
+  }));
+  expect(Math.abs(outgoingOffset.offset)).toBeGreaterThan(outgoingOffset.height * 0.8);
   await expect(incomingFirst).toHaveAttribute('aria-hidden', 'true');
 
   const firstActive = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(firstActive).toContainText('E2E Multi Draft One');
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 1 / 2');
-  await expect(firstActive).toHaveClass(/is-collapsed/);
-  await expect(firstActive.locator('.draft-card-content')).toBeHidden();
+  await expect(firstActive).not.toHaveClass(/is-collapsed/);
+  await expect(firstActive.locator('.draft-card-content')).toBeVisible();
+  await expect(firstActive.locator('[data-action="exam-session-resume"]')).toBeVisible();
+  await expect(firstActive.locator('[data-action="exam-draft-discard"]')).toBeVisible();
   await expect.poll(visibleDraftCount).toBe(1);
   await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]').first()).toHaveCSS('visibility', 'hidden');
   await expect(restoredCenter.locator('.exam-draft-item.is-previous')).toHaveCount(0);
@@ -1426,8 +1431,11 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(outgoingToSecond).toContainText('E2E Multi Draft One');
   await expect(outgoingToSecond).toHaveClass(/is-sliding-out-down/);
   await page.waitForTimeout(330);
-  const reverseOffset = await outgoingToSecond.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42);
-  expect(Math.abs(reverseOffset)).toBeGreaterThan(compactHeight * 0.8);
+  const reverseOffset = await outgoingToSecond.evaluate((node) => ({
+    offset: new DOMMatrixReadOnly(getComputedStyle(node).transform).m42,
+    height: node.getBoundingClientRect().height
+  }));
+  expect(Math.abs(reverseOffset.offset)).toBeGreaterThan(reverseOffset.height * 0.8);
   await expect.poll(visibleDraftCount).toBe(2);
   const incomingSecond = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
   await expect(incomingSecond).toHaveAttribute('aria-hidden', 'true');
@@ -1435,7 +1443,6 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(second).toContainText('E2E Multi Draft Two');
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 2 / 2');
   await expect.poll(visibleDraftCount).toBe(1);
-  await second.locator('[data-action="exam-draft-toggle"]').click();
   await expect(second.locator('.draft-card-content')).toBeVisible();
   await expect(second.locator('[data-action="exam-session-resume"]')).toBeVisible();
   await expect(second.locator('[data-action="exam-draft-discard"]')).toBeVisible();
@@ -1454,7 +1461,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(enteringBeforeDelete).toHaveClass(/is-sliding-in-from-bottom/);
   const first = page.locator('.exam-draft-center .exam-draft-item[aria-hidden="false"]');
   await expect(first).toContainText('E2E Multi Draft One');
-  await first.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(first.locator('.draft-card-content')).toBeVisible();
   await first.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(1);
   await expect(page.locator('.exam-draft-center')).toContainText('E2E Multi Draft Two');
