@@ -1389,6 +1389,8 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(firstActive.locator('.draft-card-content')).toBeHidden();
   await expect.poll(visibleDraftCount).toBe(1);
   await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]').first()).toHaveCSS('visibility', 'hidden');
+  // Let the incoming slide finish and release the navigation lock before reversing.
+  await page.waitForTimeout(450);
 
   // Reverse direction: the current card moves down and the previous card enters from above.
   await feedStage.hover();
