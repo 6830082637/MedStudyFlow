@@ -2962,7 +2962,9 @@
 
     activeExamSession = originalSession;
     if (submittedCount > 0) {
-      if (currentPage === 'quizgen') render();
+      // Refresh the current workspace so expired drafts disappear from Dashboard
+      // resume panels and QuizGen lists immediately after being submitted.
+      render();
       toast('ระบบส่งข้อสอบจับเวลาที่หมดอายุแล้ว ' + submittedCount + ' ชุด และบันทึกผลสอบให้อัตโนมัติ');
     }
     return submittedCount;

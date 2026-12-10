@@ -1433,6 +1433,7 @@ test('expired timed exam drafts are submitted once when the app reopens', async 
   await expect.poll(() => page.evaluate(() =>
     JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]').length
   )).toBe(0);
+  await expect(page.locator('.exam-resume-panel')).toHaveCount(0);
   const savedAttempt = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('medstudyflow-personal-v1') || '{}').attempts?.[0] || null
   );
@@ -1448,6 +1449,7 @@ test('expired timed exam drafts are submitted once when the app reopens', async 
   await expect.poll(() => page.evaluate(() =>
     JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]').length
   )).toBe(0);
+  await expect(page.locator('.exam-resume-panel')).toHaveCount(0);
 });
 
 
@@ -1537,11 +1539,11 @@ test('first login requires an explicit choice when local and Cloud exam drafts d
   await page.locator('#cloudPassword').fill('test-password-123');
   await page.locator('#cloudLogin').click();
 
+  const conflictPanel = page.locator('#cloudConflictPanel');
+  await expect(conflictPanel).toBeVisible();
   const migratedDrafts = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
   expect(migratedDrafts).toHaveLength(1);
   expect(migratedDrafts[0].id).toBe(ownerId);
-  const conflictPanel = page.locator('#cloudConflictPanel');
-  await expect(conflictPanel).toBeVisible();
   await expect(conflictPanel).toContainText('ร่างข้อสอบ');
   await expect(conflictPanel).toContainText('ตัวเลือก 1');
   await expect(conflictPanel).toContainText('ตัวเลือก 2');
