@@ -5704,7 +5704,7 @@ html.dark .exam-draft-center,
     linear-gradient(118deg, var(--edc-card-solid) 0%, var(--edc-card) 58%, var(--edc-primary-soft) 140%);
   box-shadow: var(--edc-card-shadow);
   backdrop-filter: blur(22px);
-  transition: padding .28s ease, border-radius .28s ease, background .28s ease, box-shadow .28s ease, border-color .28s ease;
+  transition: border-radius .28s ease, background .28s ease, box-shadow .28s ease, border-color .28s ease;
 }
 html.dark .exam-draft-item,
 .dark .exam-draft-item {
