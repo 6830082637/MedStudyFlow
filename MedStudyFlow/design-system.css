@@ -5680,7 +5680,7 @@ html.dark .exam-draft-center,
   padding: 14px 8px;
   overflow: hidden;
   overscroll-behavior: contain;
-  touch-action: pan-y;
+  touch-action: auto;
   transition: height .32s cubic-bezier(.22,.72,.24,1);
 }
 .exam-draft-feed-track {
