@@ -2337,7 +2337,7 @@
     });
 
     const stageHeight = Math.ceil(activeCard.getBoundingClientRect().height + 28);
-    const offsetTop = Math.max(0, activeCard.offsetTop);
+    const offsetTop = Math.max(0, activeCard.offsetTop - track.offsetTop);
     if (options.animate === false) {
       stage.style.transition = 'none';
       track.style.transition = 'none';
