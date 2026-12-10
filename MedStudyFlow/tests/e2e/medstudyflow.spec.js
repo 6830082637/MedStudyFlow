@@ -2563,7 +2563,7 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
 
   await menuToggle.click();
-  await page.locator('.exam-question-divider').click();
+  await page.locator('.exam-page-heading h1').click();
   await expect(page.locator('#examSessionMenu')).toHaveCount(0);
   await page.locator('[data-action="exam-question-picker-open"]').click();
   const statusLegend = page.locator('.exam-question-picker-modal .exam-navigation-legend');

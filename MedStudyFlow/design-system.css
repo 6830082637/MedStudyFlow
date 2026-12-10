@@ -5479,23 +5479,27 @@ html.dark body.study-test-focus-mode .spaced-study-controls.is-answer-visible .s
 }
 
 
-/* Keep the topbar theme control the same size in both themes. */
-html:not(.dark) .topbar .theme-toggle,
-html.dark .topbar .theme-toggle {
+/* Equalize the theme control in both themes (ID specificity beats the base theme styles). */
+html:not(.dark) #themeToggle,
+html.dark #themeToggle {
   box-sizing: border-box;
   width: 108px;
   min-width: 108px;
-  flex: 0 1 auto;
+  max-width: 108px;
+  flex: 0 0 auto;
   justify-content: center;
 }
 @media (max-width: 760px) {
-  html:not(.dark) .topbar .theme-toggle,
-  html.dark .topbar .theme-toggle {
+  html:not(.dark) #themeToggle,
+  html.dark #themeToggle {
     width: 40px;
     min-width: 40px;
+    max-width: 40px;
     flex: 0 0 40px;
     height: 40px;
-    padding: 8px;
+    min-height: 40px;
+    max-height: 40px;
+    padding: 0;
   }
 }
 
