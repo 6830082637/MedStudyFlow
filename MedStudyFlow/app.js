@@ -2313,7 +2313,8 @@
       examDraftCenterCollapsed = true;
     }
 
-    cards.forEach((card) => {
+    const activeIndex = cards.indexOf(activeCard);
+    cards.forEach((card, index) => {
       const isActive = card === activeCard;
       const content = card.querySelector('.draft-card-content');
       const summary = card.querySelector('.collapsed-summary');
@@ -2321,6 +2322,8 @@
       const collapsed = !isActive || examDraftCenterCollapsed;
 
       card.classList.toggle('is-active', isActive);
+      card.classList.toggle('is-previous', index === activeIndex - 1);
+      card.classList.toggle('is-next', index === activeIndex + 1);
       card.classList.toggle('is-collapsed', collapsed);
       card.setAttribute('aria-hidden', String(!isActive));
       card.inert = !isActive;
@@ -2339,13 +2342,10 @@
     });
 
     const counter = center.querySelector('.edc-draft-counter');
-    if (counter) {
-      const activeIndex = Math.max(0, cards.indexOf(activeCard));
-      counter.textContent = 'DRAFT ' + (activeIndex + 1) + ' / ' + cards.length;
-    }
+    if (counter) counter.textContent = 'DRAFT ' + (activeIndex + 1) + ' / ' + cards.length;
 
-    // Only the active card contributes to the panel height. Inactive drafts
-    // stay hidden and do not occupy any space in the page layout.
+    // The stage measures only the active card. The stage and track themselves
+    // stay transparent and do not clip the outgoing/incoming card animation.
     const stageHeight = Math.max(1, Math.ceil(
       activeCard.getBoundingClientRect().height || activeCard.scrollHeight || (examDraftCenterCollapsed ? 56 : 70)
     ));
@@ -2376,81 +2376,64 @@
 
     const currentCard = currentIndex >= 0 ? cards[currentIndex] : null;
     const nextCard = cards[nextIndex];
-    if (!nextCard) return false;
+    if (!currentCard || !nextCard) return false;
 
     examDraftFeedWheelLocked = true;
     clearTimeout(examDraftFeedUnlockTimer);
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    const leaveDirection = direction > 0 ? 'is-leaving-up' : 'is-leaving-down';
-    const enterDirection = direction > 0 ? 'is-entering-from-bottom' : 'is-entering-from-top';
-    const transitionMs = 380;
+    const transitionMs = 500;
+    const leaveClass = direction > 0 ? 'is-sliding-out-up' : 'is-sliding-out-down';
+    const enterClass = direction > 0 ? 'is-sliding-in-from-bottom' : 'is-sliding-in-from-top';
 
     const unlockFeed = () => {
       examDraftFeedUnlockTimer = window.setTimeout(() => {
         examDraftFeedWheelLocked = false;
         examDraftFeedUnlockTimer = null;
-      }, 40);
+      }, 60);
     };
 
-    const finishEnter = () => {
-      nextCard.classList.remove('is-entering', 'is-entering-now', 'is-entering-from-bottom', 'is-entering-from-top');
+    const finishMove = () => {
+      currentCard.classList.remove('is-sliding-out', 'is-sliding-out-up', 'is-sliding-out-down', 'is-sliding-out-now');
+      nextCard.classList.remove('is-sliding-in', 'is-sliding-in-from-bottom', 'is-sliding-in-from-top', 'is-sliding-in-now');
+      examDraftActiveId = nextCard.dataset.draftId || '';
+      examDraftCenterCollapsed = true;
       syncExamDraftFeedLayout();
       unlockFeed();
     };
 
-    const beginEnter = () => {
-      // Keep the incoming card hidden until the outgoing card has fully left.
-      // Apply its start-state before making it the active card.
-      nextCard.classList.add('is-entering', enterDirection);
-      examDraftActiveId = nextCard.dataset.draftId || '';
-      examDraftCenterCollapsed = true;
-      syncExamDraftFeedLayout();
+    const beginSlide = () => {
+      // Start with the current card centered and the adjacent card just outside
+      // the viewport. Both cards then travel together in the same scroll step.
+      currentCard.classList.add('is-sliding-out', leaveClass);
+      nextCard.classList.add('is-sliding-in', enterClass);
+      void currentCard.offsetWidth;
+      void nextCard.offsetWidth;
 
       if (reducedMotion) {
-        finishEnter();
+        finishMove();
         return;
       }
 
-      void nextCard.offsetWidth;
       window.requestAnimationFrame(() => {
-        nextCard.classList.add('is-entering-now');
-        examDraftFeedUnlockTimer = window.setTimeout(finishEnter, transitionMs);
+        currentCard.classList.add('is-sliding-out-now');
+        nextCard.classList.add('is-sliding-in-now');
+        examDraftFeedUnlockTimer = window.setTimeout(finishMove, transitionMs);
       });
     };
 
-    const finishLeave = () => {
-      currentCard?.classList.remove('is-leaving', 'is-leaving-up', 'is-leaving-down');
-      beginEnter();
-    };
-
-    const beginLeave = () => {
-      if (!currentCard) {
-        beginEnter();
-        return;
-      }
-
-      // The active ID deliberately remains unchanged while this card exits.
-      // Inactive drafts remain visibility:hidden and cannot overlap it.
-      currentCard.classList.add('is-leaving', leaveDirection);
-      if (reducedMotion) {
-        finishLeave();
-        return;
-      }
-      examDraftFeedUnlockTimer = window.setTimeout(finishLeave, transitionMs);
-    };
-
     if (!examDraftCenterCollapsed) {
-      // Collapse the full design first; only the collapsed card participates
-      // in the directional transition and no expanded content is clipped.
+      // Preserve the established behavior: minimize the active draft first,
+      // then let the complete compact card move to the adjacent feed position.
       examDraftCenterCollapsed = true;
       syncExamDraftFeedLayout();
-      if (reducedMotion) beginLeave();
-      else examDraftFeedUnlockTimer = window.setTimeout(beginLeave, 240);
+      if (reducedMotion) beginSlide();
+      else examDraftFeedUnlockTimer = window.setTimeout(beginSlide, 220);
     } else {
-      beginLeave();
+      beginSlide();
     }
     return true;
   }
+
   function handleExamDraftFeedWheel(event) {
     const stage = event.target?.closest?.('.exam-draft-feed-stage');
     if (!stage || Math.abs(event.deltaY) < 12) return;
@@ -2535,6 +2518,7 @@
         '<div class="collapsed-copy"><span class="collapsed-eyebrow">EXAM DRAFT CENTER</span><strong>' + titleSafe + ' <span>·</span> ' + subjectSafe + '</strong></div>' +
         '<span class="collapsed-status"><span></span> บันทึกฉบับร่าง</span></div>' +
         '<div class="draft-card-content" hidden aria-hidden="true" inert>' +
+        '<div class="draft-card-main">' +
         '<div class="hero-row"><div class="hero-copy"><div class="hero-heading-row"><div class="draft-icon">' + docIcon +
         '</div><div class="heading-divider" aria-hidden="true"></div><div class="heading-copy"><div class="eyebrow">EXAM DRAFT CENTER</div>' +
         '<h1>' + titleSafe + '</h1><p class="exam-subtitle">' + subjectSafe + ' <span class="subtitle-separator">·</span> บันทึกไว้แล้ว กลับมาทำต่อได้ทุกเมื่อ</p>' +
@@ -2546,7 +2530,7 @@
         '<div class="meta-item"><div class="meta-icon">' + progressIcon + '</div><div class="meta-copy"><span class="meta-label">ความคืบหน้า</span><strong>' + answered + ' <small>/ ' + total + ' ข้อ</small></strong>' +
         '<div class="mini-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '"><span style="width:' + progress + '%"></span></div></div></div>' +
         '<div class="meta-item"><div class="meta-icon">' + timeIcon + '</div><div class="meta-copy"><span class="meta-label">' + (draft.mode === 'timed' ? 'เวลาสอบที่เหลือ' : 'ตำแหน่งล่าสุด') + '</span><strong class="time-value">' + escapeHTML(timeLabel) + '</strong></div></div></div>' +
-        '<div class="action-row"><button class="btn edc-btn-primary" type="button" data-action="exam-session-resume" data-draft-id="' + id + '">' +
+        '</div><div class="action-row"><button class="btn edc-btn-primary" type="button" data-action="exam-session-resume" data-draft-id="' + id + '">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11l3 3v12H5z"/><path d="M8 4.5v6h8v-6M8.5 19.5v-6h7v6"/></svg><span>ทำข้อสอบต่อ</span>' +
         '<svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button>' +
         '<button class="btn edc-btn-secondary" type="button" data-action="exam-draft-discard" data-draft-id="' + id + '">' +
