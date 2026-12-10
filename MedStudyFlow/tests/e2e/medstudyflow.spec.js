@@ -1357,26 +1357,50 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(restoredCenter).not.toContainText('บันทึกไว้ 2 ชุด');
   await expect(restoredCenter).not.toContainText('บันทึกในเครื่อง · Cloud Sync');
   await expect(restoredCenter).not.toContainText('เลื่อน Mouse Wheel หรือปัดขึ้นลง');
+  await expect(restoredCenter).not.toContainText('ฉบับร่างยังไม่ถูกนับเป็นผลสอบจนกว่าจะส่งข้อสอบ');
   await expect(feedStage).toHaveCSS('overflow', 'hidden');
+  await expect(restoredCenter).toHaveCSS('position', 'fixed');
+  await expect(restoredCenter).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(restoredCenter).toHaveCSS('border-top-width', '0px');
+  await expect(restoredCenter).toHaveCSS('box-shadow', 'none');
+  const compactHeight = await activeDraft.evaluate((node) => Math.round(node.getBoundingClientRect().height));
+  expect(compactHeight).toBeLessThanOrEqual(60);
+  expect(compactHeight).toBeGreaterThanOrEqual(50);
+  const visibleDraftCount = () => restoredCenter.locator('.exam-draft-item').evaluateAll((nodes) =>
+    nodes.filter((node) => getComputedStyle(node).visibility === 'visible').length
+  );
 
-  // Expanding the active draft and scrolling down collapses it before the next
-  // independent card moves into the fixed feed viewport.
+  // The current card exits completely before the next card is made visible.
+  // Expanding first also verifies that the full design is collapsed, not clipped.
   await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
   await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
   await feedStage.hover();
   await page.mouse.wheel(0, 520);
+  const outgoingToFirst = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
+  await expect(outgoingToFirst).toContainText('E2E Multi Draft Two');
+  await expect(outgoingToFirst).toHaveClass(/is-leaving-up/);
+  const incomingFirst = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
+  await expect(incomingFirst).toHaveAttribute('aria-hidden', 'true');
+  await expect.poll(visibleDraftCount).toBeLessThanOrEqual(1);
+
   const firstActive = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(firstActive).toContainText('E2E Multi Draft One');
   await expect(firstActive).toHaveClass(/is-collapsed/);
   await expect(firstActive.locator('.draft-card-content')).toBeHidden();
-  await page.waitForTimeout(600);
+  await expect.poll(visibleDraftCount).toBe(1);
   await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]').first()).toHaveCSS('visibility', 'hidden');
 
-  // Navigate back up, open the details and resume the selected draft.
+  // Reverse direction: the current card moves down and the previous card enters from above.
   await feedStage.hover();
   await page.mouse.wheel(0, -520);
+  const outgoingToSecond = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
+  await expect(outgoingToSecond).toContainText('E2E Multi Draft One');
+  await expect(outgoingToSecond).toHaveClass(/is-leaving-down/);
+  const incomingSecond = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
+  await expect(incomingSecond).toHaveAttribute('aria-hidden', 'true');
   const second = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(second).toContainText('E2E Multi Draft Two');
+  await expect.poll(visibleDraftCount).toBe(1);
   await second.locator('[data-action="exam-draft-toggle"]').click();
   await second.locator('[data-action="exam-draft-details-toggle"]').click();
   await expect(second.locator('.exam-draft-detail')).toContainText('1 ข้อ');
@@ -1388,6 +1412,8 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   // Select the first draft through the vertical feed, then delete it.
   await page.locator('.exam-draft-feed-stage').hover();
   await page.mouse.wheel(0, 520);
+  const outgoingBeforeDelete = page.locator('.exam-draft-center .exam-draft-item[aria-hidden="false"]');
+  await expect(outgoingBeforeDelete).toHaveClass(/is-leaving-up/);
   const first = page.locator('.exam-draft-center .exam-draft-item[aria-hidden="false"]');
   await expect(first).toContainText('E2E Multi Draft One');
   await first.locator('[data-action="exam-draft-toggle"]').click();
