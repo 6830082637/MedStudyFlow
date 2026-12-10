@@ -2321,10 +2321,12 @@
       const summary = card.querySelector('.collapsed-summary');
       const toggle = card.querySelector('[data-action="exam-draft-toggle"]');
       const collapsed = !isActive || examDraftCenterCollapsed;
+
       card.classList.toggle('is-active', isActive);
       card.classList.toggle('is-collapsed', collapsed);
       card.setAttribute('aria-hidden', String(!isActive));
       card.inert = !isActive;
+
       if (content) {
         content.hidden = collapsed;
         content.inert = collapsed;
@@ -2338,36 +2340,18 @@
       }
     });
 
-    const stageHeight = Math.ceil(activeCard.getBoundingClientRect().height + 28);
-    const offsetTop = Math.max(0, activeCard.offsetTop - track.offsetTop);
+    // Only the active card contributes to the panel height. Inactive drafts
+    // stay hidden and do not occupy any space in the page layout.
+    const stageHeight = Math.max(70, Math.ceil(
+      activeCard.getBoundingClientRect().height || activeCard.scrollHeight || 70
+    ));
+    stage.style.height = stageHeight + 'px';
+    track.style.height = stageHeight + 'px';
+    track.style.transform = 'none';
+
     if (options.animate === false) {
       stage.style.transition = 'none';
-      track.style.transition = 'none';
-    } else {
-      stage.style.removeProperty('transition');
-      track.style.removeProperty('transition');
-    }
-    stage.style.height = stageHeight + 'px';
-    track.style.transform = 'translate3d(0, -' + offsetTop + 'px, 0)';
-
-    const counter = center.querySelector('.edc-feed-counter');
-    if (counter) {
-      const activeIndex = cards.indexOf(activeCard) + 1;
-      counter.textContent = 'DRAFT ' + activeIndex + ' / ' + cards.length;
-      counter.setAttribute('aria-label', 'Draft ' + activeIndex + ' จาก ' + cards.length + ' ชุด');
-    }
-    const dots = center.querySelectorAll('.edc-feed-dot');
-    const activeIndex = cards.indexOf(activeCard);
-    dots.forEach((dot, index) => {
-      dot.classList.toggle('is-active', index === activeIndex);
-      dot.setAttribute('aria-current', index === activeIndex ? 'true' : 'false');
-    });
-
-    if (options.animate === false) {
-      window.requestAnimationFrame(() => {
-        stage.style.removeProperty('transition');
-        track.style.removeProperty('transition');
-      });
+      window.requestAnimationFrame(() => stage.style.removeProperty('transition'));
     }
   }
 
@@ -2381,29 +2365,57 @@
     if (examDraftFeedWheelLocked) return false;
     const cards = getExamDraftFeedCards();
     if (cards.length < 2) return false;
+
     const currentIndex = cards.findIndex((card) => card.dataset.draftId === String(examDraftActiveId || ''));
     const nextIndex = Math.max(0, Math.min(cards.length - 1, (currentIndex < 0 ? 0 : currentIndex) + direction));
     if (nextIndex === currentIndex) return false;
 
+    const currentCard = currentIndex >= 0 ? cards[currentIndex] : null;
+    const nextCard = cards[nextIndex];
+    if (!nextCard) return false;
+
     examDraftFeedWheelLocked = true;
+    clearTimeout(examDraftFeedUnlockTimer);
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    const collapseDelay = !examDraftCenterCollapsed && !reducedMotion ? 260 : 0;
-    const completeMove = () => {
-      examDraftActiveId = cards[nextIndex].dataset.draftId || '';
-      examDraftCenterCollapsed = true;
+    const leaveDirection = direction > 0 ? 'is-leaving-up' : 'is-leaving-down';
+    const enterDirection = direction > 0 ? 'is-entering-from-bottom' : 'is-entering-from-top';
+
+    const finishMove = () => {
+      currentCard?.classList.remove('is-leaving', 'is-leaving-up', 'is-leaving-down');
+      nextCard.classList.remove('is-entering', 'is-entering-now', 'is-entering-from-bottom', 'is-entering-from-top');
       syncExamDraftFeedLayout();
-      clearTimeout(examDraftFeedUnlockTimer);
       examDraftFeedUnlockTimer = window.setTimeout(() => {
         examDraftFeedWheelLocked = false;
-      }, reducedMotion ? 30 : 540);
+        examDraftFeedUnlockTimer = null;
+      }, 30);
+    };
+
+    const beginMove = () => {
+      currentCard?.classList.add('is-leaving', leaveDirection);
+      nextCard.classList.add('is-entering', enterDirection);
+      examDraftActiveId = nextCard.dataset.draftId || '';
+      examDraftCenterCollapsed = true;
+      syncExamDraftFeedLayout();
+
+      if (reducedMotion) {
+        finishMove();
+        return;
+      }
+
+      // Commit the incoming card's starting frame before fading/sliding it in.
+      void nextCard.offsetWidth;
+      window.requestAnimationFrame(() => nextCard.classList.add('is-entering-now'));
+      examDraftFeedUnlockTimer = window.setTimeout(finishMove, 420);
     };
 
     if (!examDraftCenterCollapsed) {
       examDraftCenterCollapsed = true;
       syncExamDraftFeedLayout();
+      if (reducedMotion) beginMove();
+      else window.setTimeout(beginMove, 180);
+    } else {
+      beginMove();
     }
-    if (collapseDelay) window.setTimeout(completeMove, collapseDelay);
-    else completeMove();
     return true;
   }
 
@@ -2524,19 +2536,10 @@
         '<p>ฉบับร่างยังไม่ถูกนับเป็นผลสอบจนกว่าจะส่งข้อสอบ</p><span class="notice-rule"></span></footer></div></article>';
     }).join('');
 
-    const dots = drafts.length > 1
-      ? '<div class="edc-feed-dots" aria-hidden="true">' + drafts.map((record) =>
-        '<span class="edc-feed-dot' + (String(record.id) === String(examDraftActiveId) ? ' is-active' : '') + '"></span>'
-      ).join('') + '</div>' : '';
-    return '<section class="exam-draft-center" aria-label="Exam Draft Center">' +
-      '<div class="edc-feed-heading"><div><span class="edc-feed-kicker">YOUR SAVED EXAMS</span><strong>ข้อสอบที่ทำค้างไว้</strong>' +
-      '<span class="edc-feed-count">บันทึกไว้ ' + drafts.length + ' ชุด</span></div><span class="exam-draft-local-pill">บันทึกในเครื่อง · Cloud Sync</span></div>' +
-      '<div class="exam-draft-feed-stage" role="region" tabindex="0" aria-label="รายการข้อสอบฉบับร่าง เลื่อนเมาส์ขึ้นหรือลงเพื่อเปลี่ยนชุด">' +
-      '<div class="exam-draft-feed-track">' + draftItems + '</div></div>' +
-      '<div class="edc-feed-footer"><span class="edc-feed-counter" aria-live="polite">DRAFT 1 / ' + drafts.length + '</span>' +
-      '<span class="edc-feed-hint">' + (drafts.length > 1 ? 'เลื่อน Mouse Wheel หรือปัดขึ้นลงเพื่อดูฉบับร่างชุดอื่น' : 'ฉบับร่างของคุณพร้อมกลับมาทำต่อ') + '</span>' + dots + '</div></section>';
+    return '<aside class="panel exam-draft-center exam-draft-floating" aria-label="Exam Draft Center">' +
+      '<div class="exam-draft-feed-stage" role="region" tabindex="0" aria-label="Exam Draft Center">' +
+      '<div class="exam-draft-feed-track">' + draftItems + '</div></div></aside>';
   }
-
   function renderNewQuizGen() {
     const sets = getStudySets();
     const exams = getExamSets();
