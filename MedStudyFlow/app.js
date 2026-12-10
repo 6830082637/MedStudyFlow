@@ -70,6 +70,9 @@
   let examDraftCenterCollapsed = false;
   let examDraftDetailsOpen = new Set();
   let examAnnotationResizeObservers = [];
+  let pendingCloudRender = false;
+  let pendingCloudRenderTimer = null;
+  let pendingCloudFormSnapshot = null;
   let quizGenExamCustomMinutes = 90;
   let calculatorTab = 'dilution';
   let editingSubjectId = null;
@@ -437,12 +440,21 @@
     return JSON.stringify(value);
   }
 
+  function hasActiveExamInteraction() {
+    const active = document.activeElement;
+    if (active?.closest?.('#examQuestionAnswerForm, #examScratchpadPanel')) return true;
+    return ['#examAnnotationCanvas', '#examScratchpadCanvas'].some((selector) => {
+      const canvas = $(selector);
+      return Boolean(canvas?.__msfActiveStroke);
+    });
+  }
+
   function applyExamDraftFromCloud(records) {
     const sourceRecords = Array.isArray(records) ? records : [];
     if (sourceRecords.some((record) => !isValidExamDraftPayload(record?.draft))) {
       console.warn('Cloud exam draft payload is incomplete; preserving all local drafts.');
       toast('พบร่างข้อสอบจาก Cloud ที่ไม่สมบูรณ์ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
-      return;
+      return false;
     }
     const incoming = sourceRecords
       .filter((record) => EXAM_DRAFT_UUID_RE.test(String(record?.id || '')) && isValidExamDraftPayload(record?.draft))
@@ -459,9 +471,6 @@
         };
       });
     const current = getExamDraftSyncRecords();
-    const pendingLegacy = incoming.filter((record) => record.legacyIdPending);
-    const cloudRecords = incoming.filter((record) => !record.legacyIdPending);
-    const matchedLegacyIds = new Set();
     const comparableDraft = (value) => {
       const copy = JSON.parse(JSON.stringify(value || {}));
       delete copy.draftId;
@@ -469,33 +478,72 @@
       delete copy.questionNavPage;
       delete copy.showAllQuestions;
       delete copy.examMenuOpen;
+      delete copy.savedAt;
+      delete copy.remainingSeconds;
+      delete copy.elapsedSeconds;
       return stableExamDraftValue(copy);
     };
+    const comparableRecords = (items) => items.map((record) => ({
+      id: String(record.id),
+      draft: comparableDraft(record.draft)
+    })).sort((a, b) => a.id.localeCompare(b.id));
+
+    const pendingLegacy = incoming.filter((record) => record.legacyIdPending);
+    const cloudRecords = incoming.filter((record) => !record.legacyIdPending);
+    const matchedLegacyIds = new Set();
     pendingLegacy.forEach((legacy) => {
-      if (cloudRecords.some((remote) => comparableDraft(remote.draft) === comparableDraft(legacy.draft))) matchedLegacyIds.add(legacy.id);
+      if (cloudRecords.some((remote) => comparableDraft(remote.draft) === comparableDraft(legacy.draft))) {
+        matchedLegacyIds.add(legacy.id);
+      }
     });
     const deduplicated = [...new Map(incoming.filter((record) => !matchedLegacyIds.has(record.id))
       .map((record) => [record.id, record])).values()]
       .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
-    if (stableExamDraftValue(current) === stableExamDraftValue(deduplicated)) return;
+    if (stableExamDraftValue(current) === stableExamDraftValue(deduplicated)) return false;
 
     const activeId = activeExamSession && !activeExamSession.reviewOnly
       ? String(activeExamSession.draftId || '') : '';
     const currentActive = current.find((record) => record.id === activeId);
     const incomingActive = deduplicated.find((record) => record.id === activeId);
-    const activeChanged = Boolean(activeId && stableExamDraftValue(currentActive) !== stableExamDraftValue(incomingActive));
-    if (activeChanged) clearExamTimer();
+    const activeChanged = Boolean(activeId &&
+      comparableDraft(currentActive?.draft) !== comparableDraft(incomingActive?.draft));
+    const preserveActiveDraft = Boolean(activeChanged && currentActive && hasActiveExamInteraction());
+
+    let recordsToStore = deduplicated;
+    if (preserveActiveDraft) {
+      recordsToStore = deduplicated.filter((record) => record.id !== activeId);
+      recordsToStore.push(currentActive);
+      recordsToStore.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+    }
+    const meaningfulChanges =
+      stableExamDraftValue(comparableRecords(current)) !==
+      stableExamDraftValue(comparableRecords(recordsToStore));
+
     try {
-      writeExamDraftRecords(deduplicated);
+      writeExamDraftRecords(recordsToStore);
     } catch (error) {
       console.error('Could not apply Cloud exam drafts:', error);
       toast('รับร่างข้อสอบจาก Cloud ไม่สำเร็จ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
-      return;
+      return false;
     }
-    if (activeChanged) {
+
+    if (activeChanged && !preserveActiveDraft) {
+      const activeUiState = activeExamSession ? {
+        examMenuOpen: Boolean(activeExamSession.examMenuOpen),
+        scratchpadOpen: Boolean(activeExamSession.scratchpadOpen),
+        scratchpadMaximized: Boolean(activeExamSession.scratchpadMaximized),
+        scratchpadRect: activeExamSession.scratchpadRect ? { ...activeExamSession.scratchpadRect } : null,
+        annotationTool: activeExamSession.annotationTool,
+        annotationColor: activeExamSession.annotationColor,
+        questionNavPage: activeExamSession.questionNavPage,
+        showAllQuestions: activeExamSession.showAllQuestions
+      } : null;
+      clearExamTimer();
       activeExamSession = incomingActive ? readSavedExamDraft(activeId) : null;
+      if (activeExamSession && activeUiState) Object.assign(activeExamSession, activeUiState);
       if (!activeExamSession) quizGenView = 'library';
     }
+    return meaningfulChanges;
   }
 
   function persistExamDraft(session = activeExamSession) {
@@ -636,8 +684,126 @@
     typesetQuizGenMath($('#pageContent'));
   });
 
-  function render() {
+  function isEditableControl(element) {
+    return Boolean(element?.matches?.('input, textarea, select, [contenteditable="true"]'));
+  }
+
+  function hasActivePointerInteraction() {
+    const hasStroke = ['#examAnnotationCanvas', '#examScratchpadCanvas'].some((selector) => {
+      const canvas = $(selector);
+      return Boolean(canvas?.__msfActiveStroke);
+    });
+    const isDragging = $$('[data-scratchpad-drag-handle], .exam-scratchpad-paper')
+      .some((surface) => surface.__msfActivePointerId !== undefined);
+    return hasStroke || isDragging;
+  }
+
+  function hasActiveUiInteraction() {
+    return isEditableControl(document.activeElement) || hasActivePointerInteraction();
+  }
+
+  function capturePendingFormState() {
+    const active = document.activeElement;
+    if (!isEditableControl(active)) return null;
     const container = $('#pageContent');
+    const form = active.closest?.('form');
+    if (!form || !container?.contains(form)) {
+      return {
+        formIndex: -1,
+        fields: [{
+          index: -1, id: active.id || '', name: active.name || '',
+          tag: active.tagName, type: active.type || '',
+          value: active.isContentEditable ? active.textContent : active.value,
+          checked: Boolean(active.checked)
+        }]
+      };
+    }
+    const forms = Array.from(container.querySelectorAll('form'));
+    return {
+      formIndex: forms.indexOf(form),
+      formId: form.id || '',
+      fields: Array.from(form.elements).map((field, index) => ({
+        index, id: field.id || '', name: field.name || '',
+        tag: field.tagName, type: field.type || '',
+        value: field.type === 'file' ? '' : field.value,
+        checked: Boolean(field.checked),
+        selectedValues: field.tagName === 'SELECT' && field.multiple
+          ? Array.from(field.selectedOptions).map((option) => option.value) : null
+      })).filter((field) => field.type !== 'file')
+    };
+  }
+
+  function restorePendingFormState(container, snapshot) {
+    if (!snapshot || !container) return;
+    const forms = Array.from(container.querySelectorAll('form'));
+    const form = snapshot.formId
+      ? forms.find((item) => item.id === snapshot.formId)
+      : forms[snapshot.formIndex];
+    const controls = form
+      ? Array.from(form.elements)
+      : Array.from(container.querySelectorAll('input, textarea, select, [contenteditable="true"]'));
+    snapshot.fields.forEach((saved) => {
+      let field = saved.index >= 0 ? controls[saved.index] : null;
+      if (!field || (saved.id && field.id !== saved.id) ||
+          (!saved.id && saved.name && field.name !== saved.name) ||
+          (saved.tag && field.tagName !== saved.tag)) {
+        field = saved.id
+          ? document.getElementById(saved.id)
+          : controls.find((candidate) => candidate.name === saved.name && candidate.tagName === saved.tag);
+      }
+      if (!field || saved.type === 'file') return;
+      if (field.type === 'checkbox' || field.type === 'radio') field.checked = Boolean(saved.checked);
+      else if (field.isContentEditable) field.textContent = String(saved.value ?? '');
+      else if (saved.selectedValues && field.multiple) {
+        Array.from(field.options).forEach((option) => {
+          option.selected = saved.selectedValues.includes(option.value);
+        });
+      } else if ('value' in field) field.value = String(saved.value ?? '');
+    });
+  }
+
+  function schedulePendingCloudRenderFlush(delay = 260) {
+    if (!pendingCloudRender) return;
+    clearTimeout(pendingCloudRenderTimer);
+    pendingCloudRenderTimer = window.setTimeout(() => {
+      pendingCloudRenderTimer = null;
+      flushPendingCloudRender();
+    }, delay);
+  }
+
+  function flushPendingCloudRender() {
+    if (!pendingCloudRender || hasActiveUiInteraction()) return false;
+    clearTimeout(pendingCloudRenderTimer);
+    pendingCloudRenderTimer = null;
+    const formSnapshot = pendingCloudFormSnapshot;
+    pendingCloudFormSnapshot = null;
+    pendingCloudRender = false;
+    render({ preserveUi: true, flushPending: true, formSnapshot });
+    return true;
+  }
+
+  function render(options = {}) {
+    const container = $('#pageContent');
+    const preserveUi = Boolean(options.preserveUi || options.flushPending);
+    if (options.preserveUi && hasActiveUiInteraction()) {
+      pendingCloudRender = true;
+      pendingCloudFormSnapshot = capturePendingFormState() || pendingCloudFormSnapshot;
+      return;
+    }
+    if (!options.flushPending) {
+      pendingCloudRender = false;
+      pendingCloudFormSnapshot = null;
+      clearTimeout(pendingCloudRenderTimer);
+      pendingCloudRenderTimer = null;
+    }
+    const scrollState = preserveUi ? {
+      x: Number(window.scrollX) || 0,
+      y: Number(window.scrollY) || 0,
+      pageContentTop: Number(container.scrollTop) || 0,
+      mainAreaTop: Number(document.querySelector('.main-area')?.scrollTop) || 0
+    } : null;
+    const openDetails = preserveUi
+      ? Array.from(container.querySelectorAll('details')).map((item) => Boolean(item.open)) : [];
     try {
       document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
       document.body.classList.toggle('study-test-focus-mode', currentPage === 'quizgen' && Boolean(activeStudySession?.mode === 'flashcards' && activeStudySession?.testMode));
@@ -656,6 +822,18 @@
       typesetQuizGenMath(container);
       const legacyDetails = container.querySelector('.legacy-quiz-details');
       if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
+      if (preserveUi) {
+        Array.from(container.querySelectorAll('details')).forEach((item, index) => {
+          if (openDetails[index]) item.open = true;
+        });
+        restorePendingFormState(container, options.formSnapshot || null);
+        window.requestAnimationFrame(() => {
+          try { window.scrollTo(scrollState.x, scrollState.y); } catch (error) {}
+          container.scrollTop = scrollState.pageContentTop;
+          const mainArea = document.querySelector('.main-area');
+          if (mainArea) mainArea.scrollTop = scrollState.mainAreaTop;
+        });
+      }
       if (currentPage === 'quizgen' && activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
         initializeExamAnnotationTools();
       } else {
@@ -673,6 +851,7 @@
       container.querySelector('[data-render-retry]')?.addEventListener('click', render);
     }
   }
+
   function renderDashboard() {
     const pending = state.tasks.filter((task) => !task.done);
     const overdue = pending.filter((task) => task.due && task.due < todayISO());
@@ -3298,6 +3477,7 @@
           if (event?.cancelable) event.preventDefault();
           canvas.__msfActiveStroke = null;
           persistExamDraft(activeExamSession);
+          schedulePendingCloudRenderFlush(180);
         };
         canvas.addEventListener('pointerup', finishStroke);
         canvas.addEventListener('pointercancel', finishStroke);
@@ -3351,6 +3531,7 @@
           const originY = event.clientY;
           const startLeft = rect.left;
           const startTop = rect.top;
+          dragSurface.__msfActivePointerId = event.pointerId;
           try { dragSurface.setPointerCapture(event.pointerId); } catch (error) {}
           const move = (moveEvent) => {
             const left = Math.max(0, Math.min(Math.max(0, window.innerWidth - rect.width), startLeft + moveEvent.clientX - originX));
@@ -3361,6 +3542,7 @@
             scratchpadPanel.style.bottom = 'auto';
           };
           const end = () => {
+            dragSurface.__msfActivePointerId = undefined;
             dragSurface.removeEventListener('pointermove', move);
             dragSurface.removeEventListener('pointerup', end);
             dragSurface.removeEventListener('pointercancel', end);
@@ -3370,6 +3552,7 @@
               latest.scratchpadRect = { left: finalRect.left, top: finalRect.top, width: finalRect.width, height: finalRect.height };
               persistExamDraft(latest);
             }
+            schedulePendingCloudRenderFlush(180);
           };
           dragSurface.addEventListener('pointermove', move);
           dragSurface.addEventListener('pointerup', end);
@@ -4106,6 +4289,8 @@
       <section class="panel danger-zone"><div class="panel-heading"><div><h3>จัดการข้อมูลทั้งหมด</h3><p>การลบข้อมูลไม่สามารถย้อนกลับได้</p></div><span class="panel-icon danger-icon">!</span></div><p class="muted">ใช้เมื่อต้องการเริ่มต้นพื้นที่ทำงานใหม่ทั้งหมด ควรสำรองข้อมูลก่อนดำเนินการ</p><button class="btn btn-danger" data-action="clear-data">ล้างข้อมูลทั้งหมด</button></section>
     </div>`;
   }
+
+  document.addEventListener('focusout', () => schedulePendingCloudRenderFlush(320));
 
   // Global navigation and event delegation.
   $$('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
@@ -5219,9 +5404,8 @@
     replaceState(nextState, options = {}) {
       const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
       const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
-      // Cloud Sync refreshes the application state regularly. Do not let a remote
-      // snapshot dismiss an in-progress QuizGen creation menu or discard its form.
-      const preserveQuizGenCreateFlow = currentPage === 'quizgen' &&
+      const preserveQuizGenUi = Boolean(options.preserveStudySession && currentPage === 'quizgen');
+      const preserveQuizGenCreateFlow = preserveQuizGenUi &&
         (quizGenCreateMenuOpen || Boolean(quizGenCreateType));
       if (preserveQuizGenCreateFlow && quizGenCreateType === 'flashcards') {
         const form = $('#studySetImportForm');
@@ -5259,17 +5443,20 @@
         }
       }
       const clean = nextState && typeof nextState === 'object' ? nextState : {};
-      state = {
+      const nextAppState = {
         subjects: Array.isArray(clean.subjects) ? clean.subjects : [],
         tasks: Array.isArray(clean.tasks) ? clean.tasks : [],
         questions: Array.isArray(clean.questions) ? clean.questions : [],
         attempts: Array.isArray(clean.attempts) ? clean.attempts : [],
         bookmarks: Array.isArray(clean.bookmarks) ? clean.bookmarks : []
       };
-      if (Array.isArray(clean.exam_drafts)) applyExamDraftFromCloud(clean.exam_drafts);
+      const appDataChanged = stableExamDraftValue(state) !== stableExamDraftValue(nextAppState);
+      state = nextAppState;
+      const examDraftsChanged = Array.isArray(clean.exam_drafts)
+        ? Boolean(applyExamDraftFromCloud(clean.exam_drafts)) : false;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
-      activeQuiz = null;
+      if (!options.preserveStudySession) activeQuiz = null;
       if (previousStudySession) {
         const questionsById = new Map(state.questions.map((question) => [String(question.id), question]));
         const reboundCards = previousStudySession.cards.map((card) => questionsById.get(String(card.id)));
@@ -5279,10 +5466,10 @@
         } else {
           activeStudySession = null;
         }
-      } else {
+      } else if (!options.preserveStudySession) {
         activeStudySession = null;
       }
-      if (!preserveQuizGenCreateFlow) {
+      if (!preserveQuizGenUi) {
         studySetDraft = null;
         examSetDraft = null;
         quizGenCreateType = '';
@@ -5292,7 +5479,9 @@
         quizGenCardMenu = null;
         quizGenExamLaunchId = '';
       }
-      render();
+      if (appDataChanged || examDraftsChanged) {
+        render({ preserveUi: Boolean(options.preserveStudySession) });
+      }
       autoSubmitExpiredExamDrafts();
       if (activeExamSession?.mode === 'timed' && !activeExamSession.finished && !activeExamSession.timerId && currentPage === 'quizgen') startExamTimer();
     }
