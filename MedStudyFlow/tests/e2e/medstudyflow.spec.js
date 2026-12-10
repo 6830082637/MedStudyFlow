@@ -2494,8 +2494,9 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   expect(await readFill(timedLaunchOption)).toBe(lightIdleTimedFill);
   expect(await readFill(timeDurationSelect)).toBe(lightIdleSelectFill);
 
-  // Repeat the same parent/select hover contract in Dark Mode.
-  await page.locator('#themeToggle').click();
+  // The launch modal backdrop intentionally sits above the topbar, so change
+  // the theme through the same preference controller while the modal is open.
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
   const sidebarDecoration = page.locator('#sidebar > .sidebar-decoration');
   const darkSidebarArtwork = sidebarDecoration.locator('.sidebar-decoration-art-dark');
@@ -2531,7 +2532,7 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   expect(await readFill(timedLaunchOption)).toBe(darkIdleTimedFill);
   expect(await readFill(timeDurationSelect)).toBe(darkIdleSelectFill);
 
-  await page.locator('#themeToggle').click();
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await page.locator('[data-action="exam-launch-timed"]').click();
 
@@ -4559,6 +4560,9 @@ test('Dark Workspace card blends into Sidebar and the MT avatar crossfades witho
   // sidebar gradient, while the avatar's matching linear gradients interpolate.
   await page.locator('#themeToggle').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(() => workspace.evaluate((element) =>
+    getComputedStyle(element).backgroundColor
+  )).toBe('rgba(255, 255, 255, 0.035)');
   const darkCard = await workspace.evaluate((element) => {
     const style = getComputedStyle(element);
     return {

@@ -4179,10 +4179,10 @@ html.dark .sidebar {
 html:not(.dark) .sidebar > .sidebar-decoration,
 html.dark .sidebar > .sidebar-decoration {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 0;
   display: block;
-  width: auto;
-  height: auto;
+  width: calc(100% + 1px);
+  height: 100%;
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -5303,9 +5303,9 @@ body.study-test-focus-mode .app-footer {
   display: none !important;
 }
 
-/* Keep General Mode controls close as a compact, centered group. */
+/* Keep General Mode controls centered across the same 720px canvas as the card. */
 .study-flashcard-toolbar {
-  width: max-content;
+  width: min(100%, 720px);
   max-width: 100%;
   justify-content: center;
   gap: 10px;
