@@ -1168,6 +1168,7 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   await draftToggle.click();
   await expect(draftBody).toBeVisible();
   await expect(draftToggle).toHaveAttribute('aria-expanded', 'true');
+  await page.waitForTimeout(600);
   await draftToggle.click();
   await expect(draftBody).toBeHidden();
   await expect(draftToggle).toHaveAttribute('aria-expanded', 'false');
