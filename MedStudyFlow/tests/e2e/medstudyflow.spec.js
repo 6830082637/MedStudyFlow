@@ -1099,7 +1099,7 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await expect(page.locator('#examQuestionAnswerForm')).toBeVisible();
   const stopwatch = page.locator('#practiceElapsedClock');
   await expect(stopwatch).toBeVisible();
-  await expect(stopwatch).toHaveText(/^\\d{2}:\\d{2}:\\d{2}$/);
+  await expect(stopwatch).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
   const parseClock = (value) => {
     const [hours, minutes, seconds] = value.split(':').map(Number);
     return hours * 3600 + minutes * 60 + seconds;
@@ -3012,7 +3012,9 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
-  expect((await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
+  await page.locator('.exam-page-heading h1').hover();
+  console.log('Exam Tools dark idle styles:', JSON.stringify(await readIdleToolStyles()));
+  await expect.poll(async () => (await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
   expect(await readAddSpaceStyle()).toEqual(addSpaceLightStyle);
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
   await expect(page.locator('html')).not.toHaveClass(/dark/);
