@@ -364,6 +364,10 @@
       const saved = JSON.parse(JSON.stringify(record.draft));
       if (!isValidExamDraftPayload(saved)) return null;
       saved.draftId = record.id;
+      saved.practiceElapsedMs = Math.max(0, Number(saved.practiceElapsedMs) || 0);
+      saved.practiceStartedAt = 0;
+      saved.practiceTimerId = null;
+      saved.practiceLastCheckpointAt = 0;
       const total = saved.questions.length;
       saved.answers = Array.from({ length: total }, (_, index) =>
         Array.isArray(saved.answers) && index < saved.answers.length ? saved.answers[index] : null);
@@ -512,6 +516,8 @@
     const activeChanged = Boolean(activeId &&
       comparableDraft(currentActive?.draft) !== comparableDraft(incomingActive?.draft));
     const preserveActiveDraft = Boolean(activeChanged && currentActive && hasActiveExamInteraction());
+    const activePracticeElapsedMs = activeChanged && !preserveActiveDraft && activeExamSession?.mode === 'practice'
+      ? getPracticeElapsedMs(activeExamSession) : 0;
 
     let recordsToStore = deduplicated;
     if (preserveActiveDraft) {
@@ -542,15 +548,26 @@
         questionNavPage: activeExamSession.questionNavPage,
         showAllQuestions: activeExamSession.showAllQuestions
       } : null;
+      if (activeExamSession?.mode === 'practice') pausePracticeExamStopwatch(activeExamSession);
       clearExamTimer();
       activeExamSession = incomingActive ? readSavedExamDraft(activeId) : null;
       if (activeExamSession && activeUiState) Object.assign(activeExamSession, activeUiState);
+      if (activeExamSession?.mode === 'practice') {
+        activeExamSession.practiceElapsedMs = Math.max(
+          Number(activeExamSession.practiceElapsedMs) || 0,
+          activePracticeElapsedMs
+        );
+        if (currentPage === 'quizgen') {
+          startPracticeExamStopwatch(activeExamSession);
+          persistExamDraft(activeExamSession);
+        }
+      }
       if (!activeExamSession) quizGenView = 'library';
     }
     return meaningfulChanges;
   }
 
-  function persistExamDraft(session = activeExamSession) {
+  function persistExamDraft(session = activeExamSession, options = {}) {
     if (!session || session.finished || session.reviewOnly) return false;
     try {
       const now = Date.now();
@@ -558,7 +575,13 @@
         ? String(session.draftId) : createExamDraftId();
       session.draftId = draftId;
       const snapshot = JSON.parse(JSON.stringify(session));
+      if (snapshot.mode === 'practice') {
+        snapshot.practiceElapsedMs = getPracticeElapsedMs(session);
+      }
       delete snapshot.timerId;
+      delete snapshot.practiceStartedAt;
+      delete snapshot.practiceTimerId;
+      delete snapshot.practiceLastCheckpointAt;
       delete snapshot.questionNavPage;
       delete snapshot.showAllQuestions;
       delete snapshot.examMenuOpen;
@@ -579,7 +602,7 @@
       if (existingIndex >= 0) records[existingIndex] = record;
       else records.push(record);
       writeExamDraftRecords(records);
-      notifyExamDraftCloudChange();
+      if (options.notifyCloud !== false) notifyExamDraftCloudChange();
       return true;
     } catch (error) {
       console.warn('Could not save exam draft:', error);
@@ -623,16 +646,24 @@
       render();
       return;
     }
-    if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly &&
-        String(activeExamSession.draftId || '') !== String(savedDraft.draftId || '')) {
+    if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      const previousDraftId = String(activeExamSession.draftId || '');
+      pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
+      if (previousDraftId && previousDraftId === String(savedDraft.draftId || '') && savedDraft !== activeExamSession) {
+        savedDraft = readSavedExamDraft(previousDraftId) || savedDraft;
+      }
     }
     clearExamTimer();
     activeExamSession = savedDraft;
     activeExamSession.timerId = null;
+    activeExamSession.practiceStartedAt = 0;
+    activeExamSession.practiceTimerId = null;
+    activeExamSession.practiceLastCheckpointAt = 0;
     goTo('quizgen');
     if (activeExamSession.mode === 'timed') startExamTimer();
+    else startPracticeExamStopwatch();
   }
 
   function toast(message) {
@@ -654,6 +685,7 @@
     // The saved draft remains available through the Dashboard resume action.
     if (page !== 'quizgen' && activeExamSession) {
       if (!activeExamSession.finished) {
+        pausePracticeExamStopwatch(activeExamSession);
         captureCurrentExamQuestionDraft();
         persistExamDraft(activeExamSession);
       }
@@ -2695,7 +2727,7 @@
       const modeLabel = draft.mode === 'timed' ? 'Timed Exam' : 'Practice Mode';
       const timeLabel = draft.mode === 'timed'
         ? (Number(draft.deadlineAt) <= Date.now() ? 'หมดเวลาแล้ว' : formatExamTime(Math.max(0, Math.ceil((Number(draft.deadlineAt) - Date.now()) / 1000))))
-        : 'ข้อปัจจุบัน ' + (Math.max(0, Number(draft.index) || 0) + 1) + ' / ' + total;
+        : formatExamTime(Math.floor(Math.max(0, Number(draft.practiceElapsedMs) || 0) / 1000));
       const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
       const subjectLabel = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา' ? draftSubject : 'ไม่ระบุรายวิชา';
       const title = draft.title || 'ข้อสอบฉบับร่าง';
@@ -2751,7 +2783,7 @@
         '<div class="meta-item"><div class="meta-icon">' + savedIcon + '</div><div class="meta-copy"><span class="meta-label">บันทึกล่าสุด</span><strong>' + escapeHTML(savedLabel) + '</strong></div></div>' +
         '<div class="meta-item"><div class="meta-icon">' + progressIcon + '</div><div class="meta-copy"><span class="meta-label">ความคืบหน้า</span><strong>' + answered + ' <small>/ ' + total + ' ข้อ</small></strong>' +
         '<div class="mini-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '"><span style="width:' + progress + '%"></span></div></div></div>' +
-        '<div class="meta-item"><div class="meta-icon">' + timeIcon + '</div><div class="meta-copy"><span class="meta-label">' + (draft.mode === 'timed' ? 'เวลาสอบที่เหลือ' : 'ตำแหน่งล่าสุด') + '</span><strong class="time-value">' + escapeHTML(timeLabel) + '</strong></div></div></div>' +
+        '<div class="meta-item"><div class="meta-icon">' + timeIcon + '</div><div class="meta-copy"><span class="meta-label">' + (draft.mode === 'timed' ? 'เวลาสอบที่เหลือ' : 'เวลาที่ใช้') + '</span><strong class="time-value">' + escapeHTML(timeLabel) + '</strong></div></div></div>' +
         '</div><div class="action-row"><button class="btn edc-btn-primary" type="button" data-action="exam-session-resume" data-draft-id="' + id + '">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11l3 3v12H5z"/><path d="M8 4.5v6h8v-6M8.5 19.5v-6h7v6"/></svg><span>ทำข้อสอบต่อ</span>' +
         '<svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button>' +
@@ -3291,6 +3323,52 @@
     }
   }
 
+  function getPracticeElapsedMs(session = activeExamSession) {
+    if (!session || session.mode !== 'practice') return 0;
+    const savedElapsed = Math.max(0, Number(session.practiceElapsedMs) || 0);
+    const startedAt = Math.max(0, Number(session.practiceStartedAt) || 0);
+    return Math.floor(savedElapsed + (startedAt ? Math.max(0, Date.now() - startedAt) : 0));
+  }
+
+  function updatePracticeExamStopwatch() {
+    const session = activeExamSession;
+    if (!session || session.mode !== 'practice' || session.finished || session.reviewOnly) return;
+    const elapsedMs = getPracticeElapsedMs(session);
+    const display = $('#practiceElapsedClock');
+    if (display) display.textContent = formatExamTime(Math.floor(elapsedMs / 1000));
+
+    const now = Date.now();
+    if (session.practiceLastCheckpointAt && now - session.practiceLastCheckpointAt >= 10000) {
+      session.practiceLastCheckpointAt = now;
+      // Save the accumulated time locally without pushing a Cloud Sync update every tick.
+      persistExamDraft(session, { notifyCloud: false });
+    }
+  }
+
+  function startPracticeExamStopwatch(session = activeExamSession) {
+    if (!session || session.mode !== 'practice' || session.finished || session.reviewOnly) return;
+    if (session.practiceTimerId) clearInterval(session.practiceTimerId);
+    session.practiceElapsedMs = Math.max(0, Number(session.practiceElapsedMs) || 0);
+    session.practiceStartedAt = Date.now();
+    session.practiceLastCheckpointAt = Date.now();
+    updatePracticeExamStopwatch();
+    session.practiceTimerId = window.setInterval(updatePracticeExamStopwatch, 1000);
+  }
+
+  function pausePracticeExamStopwatch(session = activeExamSession) {
+    if (!session || session.mode !== 'practice') return 0;
+    session.practiceElapsedMs = getPracticeElapsedMs(session);
+    session.practiceStartedAt = 0;
+    if (session.practiceTimerId) clearInterval(session.practiceTimerId);
+    session.practiceTimerId = null;
+    session.practiceLastCheckpointAt = 0;
+    const display = $('#practiceElapsedClock');
+    if (display && activeExamSession === session) {
+      display.textContent = formatExamTime(Math.floor(session.practiceElapsedMs / 1000));
+    }
+    return session.practiceElapsedMs;
+  }
+
   function startExamSet(setId, mode = 'practice', durationMinutes = 30, options = {}) {
     quizGenView = 'library';
     viewingAttemptId = '';
@@ -3298,6 +3376,7 @@
     const set = getExamSets().find((item) => item.id === setId);
     if (!set || !set.questions.length) { toast('ไม่พบชุดข้อสอบนี้'); return; }
     if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
     }
@@ -3321,6 +3400,7 @@
       deadlineAt: isTimed ? Date.now() + minutes * 60000 : null,
       remainingSeconds: isTimed ? minutes * 60 : null,
       timerId: null,
+      practiceElapsedMs: 0, practiceStartedAt: 0, practiceTimerId: null, practiceLastCheckpointAt: 0,
       annotationsByQuestion: {}, scratchpadStrokes: [], annotationTool: 'transform',
       annotationColor: '#c36b63', scratchpadOpen: false, scratchpadMaximized: false, scratchpadRect: null,
       examMenuOpen: false
@@ -3330,6 +3410,7 @@
     render();
     persistExamDraft(activeExamSession);
     if (isTimed) startExamTimer();
+    else startPracticeExamStopwatch();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function startSavedQuestionReview(questionId) {
@@ -3340,6 +3421,7 @@
     const savedFlags = getQuestionBookmark(question.id);
 
     if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
     }
@@ -3471,10 +3553,13 @@
       return { question, correct: graded.correct, selected: graded.selected, answered: graded.answered };
     })());
     session.finishedAt = Date.now();
-    const elapsed = Math.max(0, Math.floor((session.finishedAt - (session.startedAt || session.finishedAt)) / 1000));
-    session.elapsedSeconds = session.mode === 'timed'
-      ? Math.min(session.durationMinutes * 60, elapsed)
-      : elapsed;
+    if (session.mode === 'practice') {
+      pausePracticeExamStopwatch(session);
+      session.elapsedSeconds = Math.floor(Math.max(0, Number(session.practiceElapsedMs) || 0) / 1000);
+    } else {
+      const elapsed = Math.max(0, Math.floor((session.finishedAt - (session.startedAt || session.finishedAt)) / 1000));
+      session.elapsedSeconds = Math.min(session.durationMinutes * 60, elapsed);
+    }
     session.reviewVisible = false;
     const details = session.results.map((entry) => {
       const meta = getExamQuestionMeta(entry.question);
@@ -3709,7 +3794,8 @@
       : '';
     const headerActions = (isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
-      : '') + renderExamSessionActionMenu(session);
+      : '<div class="exam-practice-stopwatch" aria-label="เวลาที่ใช้ไปในโหมดฝึก"><span>เวลาที่ใช้</span><strong id="practiceElapsedClock" role="timer" aria-live="off">' +
+        formatExamTime(Math.floor(getPracticeElapsedMs(session) / 1000)) + '</strong></div>') + renderExamSessionActionMenu(session);
     const questionBookmark = getQuestionBookmark(question.id);
     const questionFlags = '<div class="exam-question-flags">' +
       '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' + (questionBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.isBookmarked) + '">' +
@@ -4776,6 +4862,7 @@
   });
   window.addEventListener('pagehide', () => {
     if (activeExamSession && !activeExamSession.finished) {
+      pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
     }
