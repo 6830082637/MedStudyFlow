@@ -2460,9 +2460,17 @@
       contentAnimation?.cancel();
       card.style.removeProperty('height');
       if (content) content.style.removeProperty('opacity');
+      // Prevent the stage's normal CSS height transition from running a second
+      // time after the coordinated WAAPI expansion has already completed.
+      stage.style.transition = 'none';
+      track.style.transition = 'none';
       stage.style.height = targetStageHeight + 'px';
       track.style.height = targetTrackHeight + 'px';
       syncExamDraftFeedLayout();
+      window.requestAnimationFrame(() => {
+        restoreTransition(stage, originalStageTransition);
+        restoreTransition(track, originalTrackTransition);
+      });
       clearTimeout(examDraftFeedUnlockTimer);
       examDraftFeedUnlockTimer = null;
       examDraftFeedWheelLocked = false;
