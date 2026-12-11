@@ -7276,3 +7276,99 @@ html.dark .exam-draft-item,
   height: 0 !important;
   background: transparent !important;
 }
+
+
+/* Exam Draft Center — one persistent header for both card states.
+   Pin the same icon and one-line title to the bottom edge so neither element
+   jumps or crossfades when the card morphs open or closed. */
+.exam-draft-center .exam-draft-item .collapsed-summary {
+  display: flex !important;
+  position: absolute !important;
+  left: 12px !important;
+  right: 49px !important;
+  bottom: 6px !important;
+  z-index: 4 !important;
+  box-sizing: border-box !important;
+  width: auto !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  align-items: center !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+  pointer-events: none;
+  opacity: 1 !important;
+  transform: none !important;
+  visibility: visible !important;
+}
+.exam-draft-center .exam-draft-item .collapsed-draft-icon {
+  display: grid !important;
+  flex: 0 0 32px !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  border-radius: 9px !important;
+}
+.exam-draft-center .exam-draft-item .collapsed-draft-icon svg {
+  width: 23px !important;
+  height: 23px !important;
+}
+.exam-draft-center .exam-draft-item .collapsed-copy {
+  display: flex !important;
+  flex: 1 1 0% !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  gap: 2px !important;
+  overflow: hidden !important;
+}
+.exam-draft-center .exam-draft-item .collapsed-eyebrow {
+  display: block;
+  flex: 0 0 auto;
+  font-size: 7px !important;
+  line-height: 1.1 !important;
+  letter-spacing: .12em !important;
+  white-space: nowrap;
+}
+.exam-draft-center .exam-draft-item .collapsed-copy strong {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+.exam-draft-center .exam-draft-item .collapsed-copy strong > span {
+  color: var(--edc-text) !important;
+  padding: 0 !important;
+}
+.exam-draft-center .exam-draft-item .collapsed-copy strong > .draft-separator {
+  color: var(--edc-muted) !important;
+  padding: 0 3px !important;
+}
+.exam-draft-center .exam-draft-item .collapsed-status {
+  display: none !important;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-content {
+  padding-bottom: 36px !important;
+}
+.exam-draft-center .exam-draft-item .hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.exam-draft-center .exam-draft-item .hero-copy .exam-subtitle {
+  margin-top: 0;
+}
+@media (max-width: 650px) {
+  .exam-draft-center .exam-draft-item .collapsed-summary {
+    left: 10px !important;
+    right: 45px !important;
+  }
+}
