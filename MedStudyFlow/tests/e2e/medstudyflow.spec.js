@@ -758,6 +758,68 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
 });
 
 
+test('General and Test Flashcard modes keep independent card positions', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('E2E Independent Flashcard Cursors');
+  await page.locator('#studySetImportForm select[name="delimiter"]').selectOption('pipe');
+  await page.locator('#studySetRawText').fill([
+    'Card One|Answer One',
+    'Card Two|Answer Two',
+    'Card Three|Answer Three',
+    'Card Four|Answer Four',
+    'Card Five|Answer Five',
+    'Card Six|Answer Six'
+  ].join('\\n'));
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  await expect(page.locator('.study-draft-panel')).toContainText('6 บัตร');
+  await page.locator('[data-action="study-set-save"]').click();
+
+  const flashcardSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'E2E Independent Flashcard Cursors' });
+  await flashcardSet.locator('[data-action="study-set-start"]').click();
+  const generalNavigation = page.locator('.study-flashcard-navigation');
+  await expect(generalNavigation).toContainText('1/6');
+
+  for (let step = 0; step < 4; step += 1) {
+    await page.locator('[data-action="study-card-next"]').click();
+  }
+  await expect(generalNavigation).toContainText('5/6');
+  const generalCardFive = (await page.locator('.study-flashcard strong').innerText()).trim();
+
+  // Test Mode has an independent cursor and starts at its own first card.
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await expect(page.locator('.study-test-progress')).toHaveText('1/6');
+  await expect(page.locator('.study-flashcard strong')).not.toHaveText(generalCardFive);
+
+  // Progress Test Mode to card 2 without changing General Mode's saved position.
+  await page.locator('.study-flashcard').click();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-test-progress')).toHaveText('2/6');
+  const testCardTwo = (await page.locator('.study-flashcard strong').innerText()).trim();
+
+  await page.locator('[data-action="study-test-menu-toggle"]').click();
+  await page.locator('[data-action="study-test-return-general"]').click();
+  await expect(generalNavigation).toContainText('5/6');
+  await expect(page.locator('.study-flashcard strong')).toHaveText(generalCardFive);
+
+  // Re-entering Test Mode restores its own card 2, not General Mode's card 5.
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await expect(page.locator('.study-test-progress')).toHaveText('2/6');
+  await expect(page.locator('.study-flashcard strong')).toHaveText(testCardTwo);
+
+  // Switching back again still restores General Mode's independent card 5.
+  await page.locator('[data-action="study-test-menu-toggle"]').click();
+  await page.locator('[data-action="study-test-return-general"]').click();
+  await expect(generalNavigation).toContainText('5/6');
+  await expect(page.locator('.study-flashcard strong')).toHaveText(generalCardFive);
+});
+
+
 test('Spaced Flashcard Auto-play alternates question and answer every five seconds', async ({ page }) => {
   await preparePage(page);
   await page.setViewportSize({ width: 1440, height: 900 });
