@@ -7260,3 +7260,19 @@ html.dark .exam-draft-item,
     padding-top: 9px;
   }
 }
+
+
+/* Exam Draft Center — hide internal scrollbar without disabling scrolling */
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  overflow-y: auto;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main::-webkit-scrollbar,
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main::-webkit-scrollbar-track,
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main::-webkit-scrollbar-thumb {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
