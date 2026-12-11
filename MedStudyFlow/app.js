@@ -2360,26 +2360,102 @@
   }
 
   function setExamDraftCardExpanded(draftId, expanded) {
-    if (String(draftId || '') !== String(examDraftActiveId || '')) return;
-    examDraftCenterCollapsed = !expanded;
+    if (String(draftId || '') !== String(examDraftActiveId || '') || examDraftFeedWheelLocked) return;
+
+    const center = document.querySelector('.exam-draft-center');
+    const stage = center?.querySelector('.exam-draft-feed-stage');
+    const track = center?.querySelector('.exam-draft-feed-track');
+    const card = getExamDraftFeedCards().find((item) => item.dataset.draftId === String(draftId || ''));
+    if (!center || !stage || !track || !card) return;
+
+    // Collapsing can return to its compact state immediately. Expanding uses
+    // measured height animation so the very same compact card grows upward
+    // from its lower edge instead of being replaced by a full-size card.
+    if (!expanded) {
+      examDraftCenterCollapsed = true;
+      syncExamDraftFeedLayout();
+      return;
+    }
+
+    const startCardHeight = Math.max(1, Math.ceil(card.getBoundingClientRect().height));
+    const startStageHeight = Math.max(1, Math.ceil(stage.getBoundingClientRect().height));
+    const startTrackHeight = Math.max(1, Math.ceil(track.getBoundingClientRect().height));
+    const originalCardTransition = card.style.transition;
+    const originalStageTransition = stage.style.transition;
+    const originalTrackTransition = track.style.transition;
+    const prefersReducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+    const restoreTransition = (element, value) => {
+      if (value) element.style.transition = value;
+      else element.style.removeProperty('transition');
+    };
+
+    // Stop CSS padding/height transitions while we read the true expanded
+    // geometry. WAAPI below animates the card and its feed viewport together.
+    card.style.transition = 'none';
+    stage.style.transition = 'none';
+    track.style.transition = 'none';
+    examDraftCenterCollapsed = false;
     syncExamDraftFeedLayout();
 
-    if (expanded) {
-      // The card has a padding transition. Re-measure after that transition
-      // settles so the fixed feed viewport is correct on the first click,
-      // without needing a later wheel/scroll event to refresh its height.
-      const refreshExpandedGeometry = () => {
-        if (
-          String(draftId || '') !== String(examDraftActiveId || '') ||
-          examDraftCenterCollapsed
-        ) return;
-        syncExamDraftFeedLayout();
-      };
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(refreshExpandedGeometry);
-      });
-      window.setTimeout(refreshExpandedGeometry, 260);
+    const targetCardHeight = Math.max(startCardHeight, Math.ceil(card.getBoundingClientRect().height));
+    const targetStageHeight = Math.max(startStageHeight, Math.ceil(stage.getBoundingClientRect().height));
+    const targetTrackHeight = Math.max(startTrackHeight, Math.ceil(track.getBoundingClientRect().height));
+
+    // Return all three boxes to the compact geometry before starting the
+    // transition. The fixed bottom anchor therefore remains stationary.
+    card.style.height = startCardHeight + 'px';
+    stage.style.height = startStageHeight + 'px';
+    track.style.height = startTrackHeight + 'px';
+    void card.offsetHeight;
+    void stage.offsetHeight;
+    restoreTransition(card, originalCardTransition);
+    restoreTransition(stage, originalStageTransition);
+    restoreTransition(track, originalTrackTransition);
+
+    if (prefersReducedMotion || typeof card.animate !== 'function') {
+      card.style.removeProperty('height');
+      stage.style.height = targetStageHeight + 'px';
+      track.style.height = targetTrackHeight + 'px';
+      syncExamDraftFeedLayout();
+      return;
     }
+
+    examDraftFeedWheelLocked = true;
+    clearTimeout(examDraftFeedUnlockTimer);
+    const duration = 440;
+    const easing = 'cubic-bezier(.22,.72,.24,1)';
+    const cardAnimation = card.animate(
+      [{ height: startCardHeight + 'px' }, { height: targetCardHeight + 'px' }],
+      { duration, easing, fill: 'both' }
+    );
+    const stageAnimation = stage.animate(
+      [{ height: startStageHeight + 'px' }, { height: targetStageHeight + 'px' }],
+      { duration, easing, fill: 'both' }
+    );
+    const trackAnimation = track.animate(
+      [{ height: startTrackHeight + 'px' }, { height: targetTrackHeight + 'px' }],
+      { duration, easing, fill: 'both' }
+    );
+
+    let finished = false;
+    const finishExpansion = () => {
+      if (finished) return;
+      finished = true;
+      cardAnimation.cancel();
+      stageAnimation.cancel();
+      trackAnimation.cancel();
+      card.style.removeProperty('height');
+      stage.style.height = targetStageHeight + 'px';
+      track.style.height = targetTrackHeight + 'px';
+      syncExamDraftFeedLayout();
+      clearTimeout(examDraftFeedUnlockTimer);
+      examDraftFeedUnlockTimer = null;
+      examDraftFeedWheelLocked = false;
+    };
+
+    cardAnimation.onfinish = finishExpansion;
+    examDraftFeedUnlockTimer = window.setTimeout(finishExpansion, duration + 120);
   }
 
   function moveExamDraftFeed(direction) {
