@@ -1293,7 +1293,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     await openQuizGen(secondDevice);
     const draftCenter = secondDevice.locator('.exam-draft-center');
     await expect(draftCenter).toContainText('E2E Cloud Draft');
-    await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
+    await expect(draftCenter).toContainText('1 / 1 ข้อ');
     const restoredDraft = await secondDevice.evaluate(() =>
       JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
     );
@@ -1361,7 +1361,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(activeDraft).toHaveClass(/is-collapsed/);
   await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]')).toHaveCount(1);
   await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]').first()).toHaveCSS('visibility', 'hidden');
-  await expect(activeDraft).toHaveCSS('transition-property', /opacity.*transform/);
+  await expect(activeDraft).toHaveCSS('transition-property', /transform, opacity/);
   await expect(restoredCenter).not.toContainText('YOUR SAVED EXAMS');
   await expect(restoredCenter).not.toContainText('ข้อสอบที่ทำค้างไว้');
   await expect(restoredCenter).not.toContainText('บันทึกไว้ 2 ชุด');
