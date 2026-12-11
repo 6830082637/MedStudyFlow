@@ -785,8 +785,30 @@
     return true;
   }
 
+  function getExamDraftCenterViewFingerprint() {
+    const visibleDraftState = getExamDraftSyncRecords().map((record) => {
+      const draft = record?.draft || {};
+      const status = Array.isArray(draft.answerStatus) ? draft.answerStatus : [];
+      return {
+        id: String(record?.id || ''),
+        title: String(draft.title || ''),
+        subjectId: String(draft.subjectId || ''),
+        total: Array.isArray(draft.questions) ? draft.questions.length : 0,
+        answered: status.filter(Boolean).length,
+        index: Math.max(0, Number(draft.index) || 0),
+        mode: String(draft.mode || ''),
+        deadlineAt: Number(draft.deadlineAt) || 0
+      };
+    });
+    return stableExamDraftValue(visibleDraftState);
+  }
+
   function render(options = {}) {
     const container = $('#pageContent');
+    const existingExamDraftCenter = currentPage === 'quizgen'
+      ? container.querySelector('.exam-draft-center') : null;
+    const existingExamDraftFingerprint = existingExamDraftCenter
+      ? getExamDraftCenterViewFingerprint() : '';
     const preserveUi = Boolean(options.preserveUi || options.flushPending);
     if (options.preserveUi && hasActiveUiInteraction()) {
       pendingCloudRender = true;
@@ -821,6 +843,14 @@
         catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
       }
       container.innerHTML = (pages[currentPage] || renderDashboard)();
+      const renderedExamDraftCenter = currentPage === 'quizgen'
+        ? container.querySelector('.exam-draft-center') : null;
+      if (existingExamDraftCenter && renderedExamDraftCenter &&
+          existingExamDraftFingerprint === getExamDraftCenterViewFingerprint()) {
+        // Reuse the live card, preserving its animations and visual state.
+        // Only the surrounding QuizGen library content needs to be refreshed.
+        renderedExamDraftCenter.replaceWith(existingExamDraftCenter);
+      }
       if (container.querySelector('.exam-draft-feed-stage')) {
         window.requestAnimationFrame(() => syncExamDraftFeedLayout({ animate: false }));
       }
@@ -2614,7 +2644,7 @@
     moveExamDraftFeed(direction);
   }
 
-  function truncateExamDraftDisplayTitle(value, maxLength = 22) {
+  function truncateExamDraftDisplayTitle(value, maxLength = 14) {
     const fullTitle = String(value || '').trim();
     if (!fullTitle) return 'ข้อสอบฉบับร่าง';
 
@@ -2662,7 +2692,7 @@
       const id = escapeHTML(record.id);
       const artId = 'edc-' + String(record.id).replace(/[^a-zA-Z0-9_-]/g, '');
       const titleFullSafe = escapeHTML(title);
-      const titleSafe = escapeHTML(truncateExamDraftDisplayTitle(title, 22));
+      const titleSafe = escapeHTML(truncateExamDraftDisplayTitle(title, 14));
       const subjectSafe = escapeHTML(subjectLabel);
       const modeIcon = draft.mode === 'timed'
         ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2.5"/></svg>'
