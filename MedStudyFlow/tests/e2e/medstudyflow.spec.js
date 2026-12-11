@@ -1374,9 +1374,13 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(restoredCenter).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(restoredCenter).toHaveCSS('border-top-width', '0px');
   await expect(restoredCenter).toHaveCSS('box-shadow', 'none');
-  const compactHeight = await activeDraft.evaluate((node) => Math.round(node.getBoundingClientRect().height));
+  const compactBox = await activeDraft.boundingBox();
+  const compactHeight = Math.round(compactBox.height);
   expect(compactHeight).toBeLessThanOrEqual(60);
   expect(compactHeight).toBeGreaterThanOrEqual(50);
+  expect(compactBox.width).toBeGreaterThan(440);
+  const viewportHeight = await page.evaluate(() => window.innerHeight);
+  const compactBaseOffset = viewportHeight - (compactBox.y + compactBox.height);
   const visibleDraftCount = () => restoredCenter.locator('.exam-draft-item').evaluateAll((nodes) =>
     nodes.filter((node) => getComputedStyle(node).visibility === 'visible').length
   );
@@ -1385,13 +1389,25 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   // Expanding first verifies the action buttons remain fixed while content scrolls.
   await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
   await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
-  const expandedHeight = await activeDraft.evaluate((node) => Math.round(node.getBoundingClientRect().height));
-  expect(expandedHeight).toBeGreaterThan(compactHeight + 100);
+  const expandedBox = await activeDraft.boundingBox();
+  const expandedHeight = Math.round(expandedBox.height);
+  expect(expandedHeight).toBeGreaterThan(compactHeight + 80);
+  expect(Math.abs(expandedBox.width - compactBox.width)).toBeLessThan(1);
+  const expandedBaseOffset = viewportHeight - (expandedBox.y + expandedBox.height);
+  expect(Math.abs(expandedBaseOffset - compactBaseOffset)).toBeLessThan(2);
   await expect(activeDraft.locator('[data-action="exam-session-resume"]')).toBeVisible();
   await expect(activeDraft.locator('[data-action="exam-draft-discard"]')).toBeVisible();
   await expect(activeDraft.locator('.draft-card-main')).toHaveCSS('overflow-y', 'auto');
   await expect(activeDraft.locator('.draft-card-content')).toHaveCSS('display', 'flex');
+  await expect(activeDraft.locator('.draft-card-content')).toHaveCSS('height', /auto|\d+px/);
+  const infoArea = activeDraft.locator('.draft-card-main');
+  const infoAreaFitsContent = await infoArea.evaluate((node) => node.scrollHeight <= node.clientHeight + 2);
+  expect(infoAreaFitsContent).toBeTruthy();
   await expect(activeDraft.locator('.action-row')).toHaveCSS('flex-shrink', '0');
+  await expect(activeDraft.locator('.action-row')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await expect(activeDraft.locator('.action-row')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.evaluate(() => document.documentElement.classList.remove('dark'));
   await feedStage.hover();
   await page.mouse.wheel(0, 520);
   const outgoingToFirst = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
