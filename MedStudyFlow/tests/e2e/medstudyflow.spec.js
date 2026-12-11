@@ -1501,7 +1501,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(firstActive.locator('[data-action="exam-draft-discard"]')).toBeVisible();
   await expect(firstActive.locator('.draft-card-main')).toHaveCSS('overflow-y', 'auto');
   await expect(firstActive.locator('.draft-card-content')).toHaveCSS('display', 'flex');
-  await expect(firstActive.locator('.draft-card-content')).toHaveCSS('height', /auto|\\d+px/);
+  await expect(firstActive.locator('.draft-card-content')).toHaveCSS('height', /auto|\d+px/);
   const infoArea = firstActive.locator('.draft-card-main');
   const infoAreaFitsContent = await infoArea.evaluate((node) => node.scrollHeight <= node.clientHeight + 2);
   expect(infoAreaFitsContent).toBeTruthy();
