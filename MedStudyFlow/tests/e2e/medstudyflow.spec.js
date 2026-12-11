@@ -1528,7 +1528,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(longDraftCard.locator('.draft-card-content')).toBeVisible();
   await page.waitForTimeout(600);
 
-  // 14 grapheme characters are shown plus three periods. Measure the expanded
+  // 12 grapheme characters are shown plus three periods. Measure the expanded
   // title's actual rendered height at the standard desktop viewport.
   const fullDraftTitle = await longDraftCard.locator('.heading-copy h1').getAttribute('title');
   const displayedDraftTitle = await longDraftCard.locator('.heading-copy h1').innerText();
@@ -1538,7 +1538,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
     const segmenter = new Intl.Segmenter('th', { granularity: 'grapheme' });
     return Array.from(segmenter.segment(node.textContent)).length;
   });
-  expect(displayedTitleLength).toBe(17);
+  expect(displayedTitleLength).toBe(15);
   const titleLayout = await longDraftCard.locator('.heading-copy h1').evaluate((node) => {
     const style = getComputedStyle(node);
     const rect = node.getBoundingClientRect();
@@ -1552,7 +1552,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
       clientWidth: node.clientWidth
     };
   });
-  console.log('Exam Draft Center 14-character title layout:', JSON.stringify(titleLayout));
+  console.log('Exam Draft Center 12-character title layout:', JSON.stringify(titleLayout));
   expect(titleLayout.wraps).toBeFalsy();
 
   // Feed navigation starts from the long-title card. Move to the other draft,
@@ -1599,6 +1599,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   }
   await expect(longDraftCardAfterResume.locator('.draft-card-content')).toBeVisible();
   await longDraftCardAfterResume.locator('[data-action="exam-draft-discard"]').click();
+  await expect(page.locator('.exam-draft-center .exam-draft-item[data-draft-id="' + longDraftRecord.id + '"]')).toHaveCount(0);
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(1);
   await expect(page.locator('.exam-draft-center .collapsed-copy strong')).toHaveAttribute('title', otherDraftTitle);
   await expect(page.locator('.exam-draft-center .edc-draft-counter')).toHaveText('DRAFT 1 / 1');
