@@ -775,7 +775,7 @@ test('General and Test Flashcard modes keep independent card positions', async (
     'Card Four|Answer Four',
     'Card Five|Answer Five',
     'Card Six|Answer Six'
-  ].join('\\n'));
+  ].join('\n'));
   await page.locator('#studySetImportForm button[type="submit"]').click();
   await expect(page.locator('.study-draft-panel')).toContainText('6 บัตร');
   await page.locator('[data-action="study-set-save"]').click();
