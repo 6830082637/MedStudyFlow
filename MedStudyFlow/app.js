@@ -2421,9 +2421,15 @@
     if (prefersReducedMotion || typeof card.animate !== 'function') {
       card.style.removeProperty('height');
       if (content) content.style.removeProperty('opacity');
+      stage.style.transition = 'none';
+      track.style.transition = 'none';
       stage.style.height = targetStageHeight + 'px';
       track.style.height = targetTrackHeight + 'px';
       syncExamDraftFeedLayout();
+      window.requestAnimationFrame(() => {
+        restoreTransition(stage, originalStageTransition);
+        restoreTransition(track, originalTrackTransition);
+      });
       return;
     }
 
