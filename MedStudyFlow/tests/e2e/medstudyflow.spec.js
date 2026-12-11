@@ -1394,8 +1394,22 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   // Expanding first verifies the action buttons remain fixed while content scrolls.
   await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
   await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
-  // Initial expansion must settle to its correct measured height without wheel input.
-  await page.waitForTimeout(300);
+  // The original compact card must animate its own height upward from the
+  // same bottom edge, rather than being instantly replaced at expanded size.
+  const activeSizeAnimation = await activeDraft.evaluate((node) =>
+    node.getAnimations().some((animation) =>
+      animation.playState === 'running' &&
+      animation.effect?.getKeyframes().some((frame) => Object.prototype.hasOwnProperty.call(frame, 'height'))
+    )
+  );
+  expect(activeSizeAnimation).toBeTruthy();
+  await page.waitForTimeout(120);
+  const intermediateBox = await activeDraft.boundingBox();
+  expect(intermediateBox.height).toBeGreaterThan(compactHeight);
+  const intermediateBaseOffset = viewportHeight - (intermediateBox.y + intermediateBox.height);
+  expect(Math.abs(intermediateBaseOffset - compactBaseOffset)).toBeLessThan(3);
+  // Wait for the upward-growing card to reach its full expanded geometry.
+  await page.waitForTimeout(430);
   const expandedBox = await activeDraft.boundingBox();
   const expandedHeight = Math.round(expandedBox.height);
   expect(expandedHeight).toBeGreaterThan(compactHeight + 80);
