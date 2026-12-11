@@ -7196,3 +7196,67 @@ html.dark .exam-draft-item,
     max-height: calc(100dvh - 225px);
   }
 }
+
+
+/* Exam Draft Center — first-expand viewport fit and natural-height content */
+/* Constrain the expanded card itself to the usable viewport, not the page.
+   Because the card is fixed to the same lower edge as the compact card, it
+   grows upward and cannot start above the visible screen on first expansion. */
+.exam-draft-center .exam-draft-item:not(.is-collapsed) {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 78px);
+  min-height: 0;
+  overflow: hidden;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0;
+  overflow: hidden;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main {
+  flex: 0 1 auto;
+  height: auto;
+  max-height: calc(100dvh - 250px);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row {
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding-top: 10px;
+  background: transparent !important;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .heading-copy h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+.exam-draft-center .exam-draft-item.is-collapsed .collapsed-copy strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  .exam-draft-center .exam-draft-item:not(.is-collapsed) {
+    max-height: calc(100dvh - 76px);
+  }
+  .exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main {
+    max-height: calc(100dvh - 235px);
+  }
+  .exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row {
+    padding-top: 9px;
+  }
+}
