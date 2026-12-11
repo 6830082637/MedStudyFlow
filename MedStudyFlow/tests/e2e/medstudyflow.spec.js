@@ -1592,7 +1592,7 @@ test('timed Draft Center values show the clock without a duplicate remaining-tim
   await page.goto('/');
   await openQuizGen(page);
   const draftCenter = page.locator('.exam-draft-center');
-  await expect(draftCenter.locator('.time-value')).toHaveText(/^\\d{2}:\\d{2}:\\d{2}$/);
+  await expect(draftCenter.locator('.time-value')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
   await expect(draftCenter).not.toContainText('เหลือเวลา ');
 });
 
