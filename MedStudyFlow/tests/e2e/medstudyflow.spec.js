@@ -1414,6 +1414,41 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
     nodes.filter((node) => getComputedStyle(node).visibility === 'visible').length
   );
 
+  // Capture the actual animated height on an animation frame instead of using
+  // fixed delays that can miss short transitions on faster CI runners.
+  const captureDraftMorphSample = async (card, limits) => card.evaluate(async (node, bounds) => {
+    const deadline = performance.now() + 650;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    while (performance.now() < deadline) {
+      const rect = node.getBoundingClientRect();
+      const activeHeightAnimation = node.getAnimations().some((animation) =>
+        animation.playState === 'running' &&
+        animation.effect?.getKeyframes().some((keyframe) => Object.prototype.hasOwnProperty.call(keyframe, 'height'))
+      );
+      if (activeHeightAnimation && rect.height > bounds.minHeight + 1 && rect.height < bounds.maxHeight - 1) {
+        const summaryContained = [
+          '.collapsed-summary',
+          '.collapsed-draft-icon',
+          '.collapsed-copy',
+          '.collapsed-copy strong'
+        ].every((selector) => {
+          const target = node.querySelector(selector);
+          if (!target) return false;
+          const box = target.getBoundingClientRect();
+          return box.left >= rect.left - 1 && box.right <= rect.right + 1 &&
+            box.top >= rect.top - 1 && box.bottom <= rect.bottom + 1;
+        });
+        return {
+          height: rect.height,
+          bottomOffset: window.innerHeight - rect.bottom,
+          summaryContained
+        };
+      }
+      await frame();
+    }
+    return null;
+  }, limits);
+
   const expectCompactSummaryInsideCard = async (card) => {
     const bounds = await card.evaluate((node) => {
       const cardBox = node.getBoundingClientRect();
@@ -1440,22 +1475,15 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   // it morphs open, then closes and opens again.
   await firstActive.locator('[data-action="exam-draft-toggle"]').click();
   await expect(firstActive.locator('.draft-card-content')).toBeVisible();
-  await page.waitForTimeout(120);
+  const openingSample = await captureDraftMorphSample(firstActive, {
+    minHeight: compactHeight,
+    maxHeight: Number.MAX_SAFE_INTEGER
+  });
+  expect(openingSample).not.toBeNull();
+  expect(openingSample.height).toBeGreaterThan(compactHeight);
+  expect(openingSample.summaryContained).toBeTruthy();
+  expect(Math.abs(openingSample.bottomOffset - compactBaseOffset)).toBeLessThan(3);
   await expectCompactSummaryInsideCard(firstActive);
-  await page.waitForTimeout(120);
-  await expectCompactSummaryInsideCard(firstActive);
-  const activeSizeAnimation = await firstActive.evaluate((node) =>
-    node.getAnimations().some((animation) =>
-      animation.playState === 'running' &&
-      animation.effect?.getKeyframes().some((frame) => Object.prototype.hasOwnProperty.call(frame, 'height'))
-    )
-  );
-  expect(activeSizeAnimation).toBeTruthy();
-  await page.waitForTimeout(120);
-  const intermediateBox = await firstActive.boundingBox();
-  expect(intermediateBox.height).toBeGreaterThan(compactHeight);
-  const intermediateBaseOffset = viewportHeight - (intermediateBox.y + intermediateBox.height);
-  expect(Math.abs(intermediateBaseOffset - compactBaseOffset)).toBeLessThan(3);
   await page.waitForTimeout(430);
   const expandedBox = await firstActive.boundingBox();
   const expandedHeight = Math.round(expandedBox.height);
@@ -1470,23 +1498,16 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
 
   await firstActive.locator('[data-action="exam-draft-toggle"]').click();
   await expect(firstActive.locator('.draft-card-content')).toBeHidden();
-  await page.waitForTimeout(120);
+  const collapseSample = await captureDraftMorphSample(firstActive, {
+    minHeight: compactHeight,
+    maxHeight: expandedHeight
+  });
+  expect(collapseSample).not.toBeNull();
+  expect(collapseSample.height).toBeLessThan(expandedHeight);
+  expect(collapseSample.height).toBeGreaterThan(compactHeight);
+  expect(collapseSample.summaryContained).toBeTruthy();
+  expect(Math.abs(collapseSample.bottomOffset - compactBaseOffset)).toBeLessThan(3);
   await expectCompactSummaryInsideCard(firstActive);
-  await page.waitForTimeout(120);
-  await expectCompactSummaryInsideCard(firstActive);
-  const activeCollapseAnimation = await firstActive.evaluate((node) =>
-    node.getAnimations().some((animation) =>
-      animation.playState === 'running' &&
-      animation.effect?.getKeyframes().some((frame) => Object.prototype.hasOwnProperty.call(frame, 'height'))
-    )
-  );
-  expect(activeCollapseAnimation).toBeTruthy();
-  await page.waitForTimeout(120);
-  const collapseIntermediateBox = await firstActive.boundingBox();
-  expect(collapseIntermediateBox.height).toBeLessThan(expandedHeight);
-  expect(collapseIntermediateBox.height).toBeGreaterThan(compactHeight);
-  const collapseIntermediateBase = viewportHeight - (collapseIntermediateBox.y + collapseIntermediateBox.height);
-  expect(Math.abs(collapseIntermediateBase - compactBaseOffset)).toBeLessThan(3);
   await page.waitForTimeout(430);
   const foldedBox = await firstActive.boundingBox();
   expect(Math.abs(foldedBox.height - compactHeight)).toBeLessThanOrEqual(2);
