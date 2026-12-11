@@ -3000,6 +3000,10 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
     };
   });
   const addSpaceLightStyle = await readAddSpaceStyle();
+  const isVisibleAddSpaceBlock = (style) =>
+    style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+    style.borderColor !== 'rgba(0, 0, 0, 0)';
+  expect(isVisibleAddSpaceBlock(addSpaceLightStyle)).toBeTruthy();
   expect((await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
 
   await toolbar.locator('[data-tool="pen"]').hover();
@@ -3015,7 +3019,13 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await page.locator('.exam-page-heading h1').hover();
   console.log('Exam Tools dark idle styles:', JSON.stringify(await readIdleToolStyles()));
   await expect.poll(async () => (await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
-  expect(await readAddSpaceStyle()).toEqual(addSpaceLightStyle);
+  const addSpaceDarkStyle = await readAddSpaceStyle();
+  expect(isVisibleAddSpaceBlock(addSpaceDarkStyle)).toBeTruthy();
+  // Add Space keeps its original sizing in both themes; its theme-specific
+  // colors are intentionally not forced to match between Light and Dark.
+  expect(addSpaceDarkStyle.borderRadius).toBe(addSpaceLightStyle.borderRadius);
+  expect(addSpaceDarkStyle.minWidth).toBe(addSpaceLightStyle.minWidth);
+  expect(addSpaceDarkStyle.padding).toBe(addSpaceLightStyle.padding);
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
   await expect(page.locator('html')).not.toHaveClass(/dark/);
 
