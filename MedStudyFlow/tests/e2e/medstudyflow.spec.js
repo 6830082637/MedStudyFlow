@@ -1369,6 +1369,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(restoredCenter).not.toContainText('บันทึกในเครื่อง · Cloud Sync');
   await expect(restoredCenter).not.toContainText('เลื่อน Mouse Wheel หรือปัดขึ้นลง');
   await expect(restoredCenter).not.toContainText('ฉบับร่างยังไม่ถูกนับเป็นผลสอบจนกว่าจะส่งข้อสอบ');
+  await expect(restoredCenter).not.toContainText('บันทึกฉบับร่าง');
   await expect(restoredCenter.locator('[data-action="exam-draft-details-toggle"]')).toHaveCount(0);
   await expect(restoredCenter.locator('.exam-draft-detail')).toHaveCount(0);
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 2 / 2');
@@ -1393,8 +1394,17 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
 
   // The current and adjacent card travel together like a vertical video feed.
   // Expanding first verifies the action buttons remain fixed while content scrolls.
+  const compactHeaderIcon = await activeDraft.locator('.collapsed-draft-icon').boundingBox();
+  const compactHeaderTitle = await activeDraft.locator('.collapsed-copy strong').boundingBox();
   await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
   await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
+  await page.waitForTimeout(120);
+  const expandingHeaderIcon = await activeDraft.locator('.collapsed-draft-icon').boundingBox();
+  const expandingHeaderTitle = await activeDraft.locator('.collapsed-copy strong').boundingBox();
+  expect(Math.abs(expandingHeaderIcon.x - compactHeaderIcon.x)).toBeLessThan(1);
+  expect(Math.abs(expandingHeaderIcon.y - compactHeaderIcon.y)).toBeLessThan(2);
+  expect(Math.abs(expandingHeaderTitle.x - compactHeaderTitle.x)).toBeLessThan(1);
+  expect(Math.abs(expandingHeaderTitle.y - compactHeaderTitle.y)).toBeLessThan(2);
   // The original compact card must animate its own height upward from the
   // same bottom edge, rather than being instantly replaced at expanded size.
   const activeSizeAnimation = await activeDraft.evaluate((node) =>
@@ -1425,8 +1435,17 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
 
   // Folding must morph the same card into its compact position. The summary
   // stays anchored to the bottom; the card top moves down as the height closes.
+  const expandedHeaderIcon = await activeDraft.locator('.collapsed-draft-icon').boundingBox();
+  const expandedHeaderTitle = await activeDraft.locator('.collapsed-copy strong').boundingBox();
   await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
   await expect(activeDraft.locator('.draft-card-content')).toBeHidden();
+  await page.waitForTimeout(120);
+  const collapsingHeaderIcon = await activeDraft.locator('.collapsed-draft-icon').boundingBox();
+  const collapsingHeaderTitle = await activeDraft.locator('.collapsed-copy strong').boundingBox();
+  expect(Math.abs(collapsingHeaderIcon.x - expandedHeaderIcon.x)).toBeLessThan(1);
+  expect(Math.abs(collapsingHeaderIcon.y - expandedHeaderIcon.y)).toBeLessThan(2);
+  expect(Math.abs(collapsingHeaderTitle.x - expandedHeaderTitle.x)).toBeLessThan(1);
+  expect(Math.abs(collapsingHeaderTitle.y - expandedHeaderTitle.y)).toBeLessThan(2);
   const activeCollapseAnimation = await activeDraft.evaluate((node) =>
     node.getAnimations().some((animation) =>
       animation.playState === 'running' &&
@@ -1485,15 +1504,18 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   const firstActive = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(firstActive).toContainText('E2E Multi Draft One');
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 1 / 2');
-  const fullDraftTitle = await firstActive.locator('.heading-copy h1').getAttribute('title');
-  const displayedDraftTitle = await firstActive.locator('.heading-copy h1').innerText();
+  const fullDraftTitle = await firstActive.locator('.collapsed-copy strong').getAttribute('title');
+  const displayedDraftTitle = await firstActive.locator('.draft-title-text').innerText();
   expect(fullDraftTitle).toBe(longDraftTitle);
   expect(displayedDraftTitle).toContain('…');
-  const displayedTitleLength = await firstActive.locator('.heading-copy h1').evaluate((node) => {
+  await expect(firstActive.locator('.collapsed-copy strong')).toHaveCSS('white-space', 'nowrap');
+  const displayedTitleLength = await firstActive.locator('.draft-title-text').evaluate((node) => {
     const segmenter = new Intl.Segmenter('th', { granularity: 'grapheme' });
     return Array.from(segmenter.segment(node.textContent)).length;
   });
   expect(displayedTitleLength).toBe(29);
+  const titleLine = await firstActive.locator('.collapsed-copy strong').boundingBox();
+  expect(titleLine.height).toBeLessThan(20);
   await expect(firstActive).not.toHaveClass(/is-collapsed/);
   await expect(firstActive.locator('.draft-card-content')).toBeVisible();
   await expect(firstActive.locator('[data-action="exam-session-resume"]')).toBeVisible();
