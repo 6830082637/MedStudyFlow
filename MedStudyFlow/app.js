@@ -637,7 +637,7 @@
   }
 
   function resumeSavedExam(draftId = '') {
-    const savedDraft = draftId
+    let savedDraft = draftId
       ? readSavedExamDraft(draftId)
       : activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly
         ? activeExamSession : readSavedExamDraft();
@@ -829,7 +829,8 @@
         answered: status.filter(Boolean).length,
         index: Math.max(0, Number(draft.index) || 0),
         mode: String(draft.mode || ''),
-        deadlineAt: Number(draft.deadlineAt) || 0
+        deadlineAt: Number(draft.deadlineAt) || 0,
+        practiceElapsedMs: Math.max(0, Number(draft.practiceElapsedMs) || 0)
       };
     });
     return stableExamDraftValue(visibleDraftState);
@@ -4865,6 +4866,12 @@
       pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
+    }
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && currentPage === 'quizgen' &&
+        activeExamSession?.mode === 'practice' && !activeExamSession.finished) {
+      startPracticeExamStopwatch(activeExamSession);
     }
   });
   $('#pageContent').addEventListener('click', (event) => {
