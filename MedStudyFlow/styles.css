@@ -2240,7 +2240,7 @@ html.dark .exam-draft-detail b { color: var(--text-primary); }
 
 
 /* Exam Tools: hide the five tool-control blocks at rest without touching Add Space. */
-.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button):not(:hover):not(:focus-visible):not(:active) {
+.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button):not(.is-active):not(:hover):not(:focus-visible):not(:active) {
   border-color: transparent !important;
   background: transparent !important;
   box-shadow: none !important;
