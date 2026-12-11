@@ -3004,13 +3004,7 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
     return style.backgroundColor !== 'rgba(0, 0, 0, 0)';
   }).toBeTruthy();
   await page.locator('.exam-page-heading h1').hover();
-  await expect.poll(async () => readIdleToolStyles()).toEqual(
-    expect.arrayContaining(fiveToolSelectors.map(() => expect.objectContaining({
-      backgroundColor: 'rgba(0, 0, 0, 0)',
-      borderColor: 'rgba(0, 0, 0, 0)',
-      boxShadow: 'none'
-    })))
-  );
+  await expect.poll(async () => (await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
 
   await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
