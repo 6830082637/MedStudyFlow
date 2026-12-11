@@ -1419,6 +1419,37 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   expect(Math.abs(expandedBaseOffset - compactBaseOffset)).toBeLessThan(2);
   expect(expandedBox.y).toBeGreaterThan(16);
   expect(expandedBox.y + expandedBox.height).toBeLessThanOrEqual(viewportHeight + 1);
+  const scrollContent = activeDraft.locator('.draft-card-main');
+  await expect(scrollContent).toHaveCSS('overflow-y', 'auto');
+  await expect(scrollContent).toHaveCSS('scrollbar-width', 'none');
+
+  // Folding must morph the same card into its compact position. The summary
+  // stays anchored to the bottom; the card top moves down as the height closes.
+  await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(activeDraft.locator('.draft-card-content')).toBeHidden();
+  const activeCollapseAnimation = await activeDraft.evaluate((node) =>
+    node.getAnimations().some((animation) =>
+      animation.playState === 'running' &&
+      animation.effect?.getKeyframes().some((frame) => Object.prototype.hasOwnProperty.call(frame, 'height'))
+    )
+  );
+  expect(activeCollapseAnimation).toBeTruthy();
+  await page.waitForTimeout(120);
+  const collapseIntermediateBox = await activeDraft.boundingBox();
+  expect(collapseIntermediateBox.height).toBeLessThan(expandedHeight);
+  expect(collapseIntermediateBox.height).toBeGreaterThan(compactHeight);
+  const collapseIntermediateBase = viewportHeight - (collapseIntermediateBox.y + collapseIntermediateBox.height);
+  expect(Math.abs(collapseIntermediateBase - compactBaseOffset)).toBeLessThan(3);
+  await page.waitForTimeout(430);
+  const foldedBox = await activeDraft.boundingBox();
+  expect(Math.abs(foldedBox.height - compactHeight)).toBeLessThanOrEqual(2);
+  const foldedBaseOffset = viewportHeight - (foldedBox.y + foldedBox.height);
+  expect(Math.abs(foldedBaseOffset - compactBaseOffset)).toBeLessThan(2);
+
+  // Reopen the same card and verify its expansion morph again before feed scroll.
+  await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
+  await page.waitForTimeout(600);
   await expect(activeDraft.locator('[data-action="exam-session-resume"]')).toBeVisible();
   await expect(activeDraft.locator('[data-action="exam-draft-discard"]')).toBeVisible();
   await expect(activeDraft.locator('.draft-card-main')).toHaveCSS('overflow-y', 'auto');
