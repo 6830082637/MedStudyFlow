@@ -1631,6 +1631,10 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect.poll(visibleDraftCount).toBe(1);
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT ' + (longDraftIndex + 1) + ' / 2');
   await expect(longDraftCard.locator('.heading-copy h1')).toHaveAttribute('title', longDraftTitle);
+  if (await longDraftCard.locator('.draft-card-content').isHidden()) {
+    await longDraftCard.locator('[data-action="exam-draft-toggle"]').click();
+  }
+  await expect(longDraftCard.locator('.draft-card-content')).toBeVisible();
   await expect(longDraftCard.locator('[data-action="exam-session-resume"]')).toBeVisible();
 
   // Resume the exact long-title draft, then verify it becomes a normal exam
