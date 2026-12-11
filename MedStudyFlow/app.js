@@ -3795,8 +3795,8 @@
       : '';
     const headerActions = (isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
-      : '<strong class="exam-practice-stopwatch" id="practiceElapsedClock" role="timer" aria-label="เวลาที่ใช้ไปในโหมดฝึก" aria-live="off">' +
-        formatExamTime(Math.floor(getPracticeElapsedMs(session) / 1000)) + '</strong>') + renderExamSessionActionMenu(session);
+      : '<div class="exam-countdown" id="practiceElapsedClock" role="timer" aria-label="เวลาที่ใช้ไปในโหมดฝึก" aria-live="off">' +
+        formatExamTime(Math.floor(getPracticeElapsedMs(session) / 1000)) + '</div>') + renderExamSessionActionMenu(session);
     const questionBookmark = getQuestionBookmark(question.id);
     const questionFlags = '<div class="exam-question-flags">' +
       '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' + (questionBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.isBookmarked) + '">' +
