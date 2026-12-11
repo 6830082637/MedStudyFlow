@@ -845,13 +845,15 @@
       container.innerHTML = (pages[currentPage] || renderDashboard)();
       const renderedExamDraftCenter = currentPage === 'quizgen'
         ? container.querySelector('.exam-draft-center') : null;
+      let reusedExamDraftCenter = false;
       if (existingExamDraftCenter && renderedExamDraftCenter &&
           existingExamDraftFingerprint === getExamDraftCenterViewFingerprint()) {
         // Reuse the live card, preserving its animations and visual state.
         // Only the surrounding QuizGen library content needs to be refreshed.
         renderedExamDraftCenter.replaceWith(existingExamDraftCenter);
+        reusedExamDraftCenter = true;
       }
-      if (container.querySelector('.exam-draft-feed-stage')) {
+      if (!reusedExamDraftCenter && container.querySelector('.exam-draft-feed-stage')) {
         window.requestAnimationFrame(() => syncExamDraftFeedLayout({ animate: false }));
       }
       if (currentPage === 'planner') queueMyCourseVilleStatusRefresh();
