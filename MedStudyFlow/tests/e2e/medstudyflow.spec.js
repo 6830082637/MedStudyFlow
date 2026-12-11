@@ -1305,6 +1305,8 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     );
     expect(attempts).toHaveLength(0);
 
+    await draftCenter.locator('[data-action="exam-draft-toggle"]').click();
+    await expect(draftCenter.locator('.draft-card-content')).toBeVisible();
     await draftCenter.locator('[data-action="exam-session-resume"]').click();
     await expect(secondDevice.locator('.exam-page-heading')).toContainText('E2E Cloud Draft');
     await expect(secondDevice.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
@@ -1561,6 +1563,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
     };
   });
   console.log('Exam Draft Center 14-character title layout:', JSON.stringify(titleLayout));
+  expect(titleLayout.wraps).toBeFalsy();
   await expect(firstActive).not.toHaveClass(/is-collapsed/);
   await expect(firstActive.locator('.draft-card-content')).toBeVisible();
   await expect(firstActive.locator('[data-action="exam-session-resume"]')).toBeVisible();
