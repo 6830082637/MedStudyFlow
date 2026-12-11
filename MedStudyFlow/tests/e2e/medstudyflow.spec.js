@@ -1156,7 +1156,7 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
   const draftCenter = page.locator('.exam-draft-center');
   await expect(draftCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 1 / 1');
   const draftCard = draftCenter.locator('.exam-draft-item');
-  await expect(draftCard.locator('.collapsed-copy strong')).toContainText('E2E Draft Center Resume');
+  await expect(draftCard.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Draft Center Resume');
   await expect(draftCard).toContainText('CLIN HEMA');
   await expect(draftCenter).toContainText('1 / 1 ข้อ');
   await expect(draftCenter).toContainText('บันทึกล่าสุด');
@@ -1205,7 +1205,7 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
   await openQuizGen(page);
 
   const draftCenter = page.locator('.exam-draft-center');
-  await expect(draftCenter).toContainText('E2E Draft Center Discard');
+  await expect(draftCenter.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Draft Center Discard');
   await expect(draftCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 1 / 1');
   await draftCenter.locator('[data-action="exam-draft-toggle"]').click();
   await expect(draftCenter.locator('.draft-card-content')).toBeVisible();
@@ -1293,7 +1293,7 @@ test('unfinished exam drafts sync to a second device without creating an exam at
 
     await openQuizGen(secondDevice);
     const draftCenter = secondDevice.locator('.exam-draft-center');
-    await expect(draftCenter).toContainText('E2E Cloud Draft');
+    await expect(draftCenter.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Cloud Draft');
     await expect(draftCenter).toContainText('1 / 1 ข้อ');
     const restoredDraft = await secondDevice.evaluate(() =>
       JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
@@ -1347,7 +1347,9 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   expect(new Set(initialDrafts.map((item) => item.id)).size).toBe(2);
   const longDraftTitle = 'E2E Multi Draft One — ' + 'Clinical Laboratory Classification '.repeat(2);
   const longDraftRecord = initialDrafts.find((item) => item.draft.title === 'E2E Multi Draft One');
+  const secondDraftRecord = initialDrafts.find((item) => item.draft.title === 'E2E Multi Draft Two');
   expect(longDraftRecord).toBeTruthy();
+  expect(secondDraftRecord).toBeTruthy();
   longDraftRecord.draft.title = longDraftTitle;
   await page.evaluate((records) => localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify(records)), initialDrafts);
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
@@ -1358,7 +1360,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(restoredCenter.locator('.exam-draft-item')).toHaveCount(2);
   const feedStage = restoredCenter.locator('.exam-draft-feed-stage');
   const activeDraft = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
-  await expect(activeDraft).toContainText('E2E Multi Draft Two');
+  await expect(activeDraft.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Multi Draft Two');
   await expect(activeDraft).toHaveClass(/is-collapsed/);
   await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]')).toHaveCount(1);
   await expect(restoredCenter.locator('.exam-draft-item[aria-hidden="true"]').first()).toHaveCSS('visibility', 'hidden');
@@ -1511,9 +1513,9 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await feedStage.hover();
   await page.mouse.wheel(0, 520);
   const outgoingToFirst = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
-  await expect(outgoingToFirst).toContainText('E2E Multi Draft Two');
+  await expect(outgoingToFirst.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Multi Draft Two');
   await expect(outgoingToFirst).toHaveClass(/is-sliding-out-up/);
-  const incomingFirst = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
+  const incomingFirst = restoredCenter.locator('.exam-draft-item[data-draft-id="' + longDraftRecord.id + '"]');
   await expect(incomingFirst).toHaveAttribute('aria-hidden', 'true');
   await expect.poll(visibleDraftCount).toBe(2);
   const incomingMotionCard = incomingFirst;
@@ -1528,7 +1530,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(incomingFirst).toHaveAttribute('aria-hidden', 'true');
 
   const firstActive = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
-  await expect(firstActive).toContainText('E2E Multi Draft One');
+  await expect(firstActive.locator('.collapsed-copy strong')).toHaveAttribute('title', longDraftTitle);
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 1 / 2');
   const fullDraftTitle = await firstActive.locator('.heading-copy h1').getAttribute('title');
   const displayedDraftTitle = await firstActive.locator('.heading-copy h1').innerText();
@@ -1567,7 +1569,7 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await feedStage.hover();
   await page.mouse.wheel(0, -520);
   const outgoingToSecond = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
-  await expect(outgoingToSecond).toContainText('E2E Multi Draft One');
+  await expect(outgoingToSecond.locator('.collapsed-copy strong')).toHaveAttribute('title', longDraftTitle);
   await expect(outgoingToSecond).toHaveClass(/is-sliding-out-down/);
   await page.waitForTimeout(330);
   const reverseOffset = await outgoingToSecond.evaluate((node) => ({
@@ -1576,10 +1578,10 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   }));
   expect(Math.abs(reverseOffset.offset)).toBeGreaterThan(reverseOffset.height * 0.8);
   await expect.poll(visibleDraftCount).toBe(2);
-  const incomingSecond = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
+  const incomingSecond = restoredCenter.locator('.exam-draft-item[data-draft-id="' + secondDraftRecord.id + '"]');
   await expect(incomingSecond).toHaveAttribute('aria-hidden', 'true');
   const second = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
-  await expect(second).toContainText('E2E Multi Draft Two');
+  await expect(second.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Multi Draft Two');
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 2 / 2');
   await expect.poll(visibleDraftCount).toBe(1);
   await expect(second.locator('.draft-card-content')).toBeVisible();
@@ -1596,14 +1598,14 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await page.mouse.wheel(0, 520);
   const outgoingBeforeDelete = page.locator('.exam-draft-center .exam-draft-item[aria-hidden="false"]');
   await expect(outgoingBeforeDelete).toHaveClass(/is-sliding-out-up/);
-  const enteringBeforeDelete = page.locator('.exam-draft-center .exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
+  const enteringBeforeDelete = page.locator('.exam-draft-center .exam-draft-item[data-draft-id="' + longDraftRecord.id + '"]');
   await expect(enteringBeforeDelete).toHaveClass(/is-sliding-in-from-bottom/);
   const first = page.locator('.exam-draft-center .exam-draft-item[aria-hidden="false"]');
-  await expect(first).toContainText('E2E Multi Draft One');
+  await expect(first.locator('.collapsed-copy strong')).toHaveAttribute('title', longDraftTitle);
   await expect(first.locator('.draft-card-content')).toBeVisible();
   await first.locator('[data-action="exam-draft-discard"]').click();
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(1);
-  await expect(page.locator('.exam-draft-center')).toContainText('E2E Multi Draft Two');
+  await expect(page.locator('.exam-draft-center .collapsed-copy strong')).toHaveAttribute('title', 'E2E Multi Draft Two');
   await expect(page.locator('.exam-draft-center .edc-draft-counter')).toHaveText('DRAFT 1 / 1');
   const remaining = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
   expect(remaining).toHaveLength(1);
@@ -1658,8 +1660,8 @@ test('Cloud Sync stores and restores multiple independent exam drafts across dev
     await second.locator('#cloudClose').click();
     await openQuizGen(second);
     await expect(second.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
-    await expect(second.locator('.exam-draft-center')).toContainText('Cloud Multi A');
-    await expect(second.locator('.exam-draft-center')).toContainText('Cloud Multi B');
+    await expect(second.locator('.exam-draft-center .exam-draft-item').nth(0).locator('.collapsed-copy strong')).toHaveAttribute('title', 'Cloud Multi B');
+    await expect(second.locator('.exam-draft-center .exam-draft-item').nth(1).locator('.collapsed-copy strong')).toHaveAttribute('title', 'Cloud Multi A');
   } finally {
     await secondContext.close();
   }
