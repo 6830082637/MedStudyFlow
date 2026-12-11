@@ -2252,20 +2252,18 @@ html.dark .exam-draft-detail b { color: var(--text-primary); }
   background: color-mix(in srgb, currentColor 10%, transparent) !important;
   box-shadow: none !important;
 }
-.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active:not(:hover) {
-  border-color: transparent !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: #2f70a9;
+/* Keep the selected drawing tool visibly framed and highlighted in both themes. */
+.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active {
+  border-color: #9abce0 !important;
+  background: #eaf3fc !important;
+  box-shadow: inset 0 0 0 1px rgba(85,143,195,.08) !important;
+  color: #2f70a9 !important;
 }
-html.dark .exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active:not(:hover) {
-  color: #c6a0e8;
-}
-.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active:hover {
-  color: #2f70a9;
-}
-html.dark .exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active:hover {
-  color: #c6a0e8;
+html.dark .exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active {
+  border-color: #80619f !important;
+  background: rgba(198,160,232,.16) !important;
+  box-shadow: inset 0 0 0 1px rgba(198,160,232,.12) !important;
+  color: #c6a0e8 !important;
 }
 
 /* Practice Mode uses the exact Timed Mode clock class; JavaScript keeps its stopwatch behavior. */
