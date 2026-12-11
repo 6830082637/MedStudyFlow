@@ -2363,6 +2363,23 @@
     if (String(draftId || '') !== String(examDraftActiveId || '')) return;
     examDraftCenterCollapsed = !expanded;
     syncExamDraftFeedLayout();
+
+    if (expanded) {
+      // The card has a padding transition. Re-measure after that transition
+      // settles so the fixed feed viewport is correct on the first click,
+      // without needing a later wheel/scroll event to refresh its height.
+      const refreshExpandedGeometry = () => {
+        if (
+          String(draftId || '') !== String(examDraftActiveId || '') ||
+          examDraftCenterCollapsed
+        ) return;
+        syncExamDraftFeedLayout();
+      };
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(refreshExpandedGeometry);
+      });
+      window.setTimeout(refreshExpandedGeometry, 260);
+    }
   }
 
   function moveExamDraftFeed(direction) {
@@ -2457,6 +2474,22 @@
     moveExamDraftFeed(direction);
   }
 
+  function truncateExamDraftDisplayTitle(value, maxLength = 28) {
+    const fullTitle = String(value || '').trim();
+    if (!fullTitle) return 'ข้อสอบฉบับร่าง';
+
+    let characters;
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      const segmenter = new Intl.Segmenter('th', { granularity: 'grapheme' });
+      characters = Array.from(segmenter.segment(fullTitle), (part) => part.segment);
+    } else {
+      // Fallback keeps combining marks attached to their preceding character.
+      characters = fullTitle.match(/\\P{M}\\p{M}*|\\p{M}+/gu) || Array.from(fullTitle);
+    }
+    if (characters.length <= maxLength) return fullTitle;
+    return characters.slice(0, maxLength).join('').trimEnd() + '…';
+  }
+
   function renderExamDraftCenter() {
     const drafts = getExamDraftSyncRecords();
     if (!drafts.length) {
@@ -2481,14 +2514,15 @@
         : 'ยังไม่มีข้อมูลเวลาบันทึก';
       const modeLabel = draft.mode === 'timed' ? 'Timed Exam' : 'Practice Mode';
       const timeLabel = draft.mode === 'timed'
-        ? (Number(draft.deadlineAt) <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((Number(draft.deadlineAt) - Date.now()) / 1000))))
+        ? (Number(draft.deadlineAt) <= Date.now() ? 'หมดเวลาแล้ว' : formatExamTime(Math.max(0, Math.ceil((Number(draft.deadlineAt) - Date.now()) / 1000))))
         : 'ข้อปัจจุบัน ' + (Math.max(0, Number(draft.index) || 0) + 1) + ' / ' + total;
       const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
       const subjectLabel = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา' ? draftSubject : 'ไม่ระบุรายวิชา';
       const title = draft.title || 'ข้อสอบฉบับร่าง';
       const id = escapeHTML(record.id);
       const artId = 'edc-' + String(record.id).replace(/[^a-zA-Z0-9_-]/g, '');
-      const titleSafe = escapeHTML(title);
+      const titleFullSafe = escapeHTML(title);
+      const titleSafe = escapeHTML(truncateExamDraftDisplayTitle(title, 28));
       const subjectSafe = escapeHTML(subjectLabel);
       const modeIcon = draft.mode === 'timed'
         ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2.5"/></svg>'
@@ -2524,13 +2558,13 @@
         '<button class="minimize-toggle" type="button" data-action="exam-draft-toggle" data-draft-id="' + id + '" aria-expanded="false" aria-label="ขยายข้อสอบฉบับร่าง" title="ขยาย">' +
         '<svg class="minimize-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg><svg class="expand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' +
         '<div class="collapsed-summary" aria-hidden="true"><div class="collapsed-draft-icon">' + docIcon + '</div>' +
-        '<div class="collapsed-copy"><span class="collapsed-eyebrow">EXAM DRAFT CENTER</span><strong>' + titleSafe + ' <span>·</span> ' + subjectSafe + '</strong></div>' +
+        '<div class="collapsed-copy"><span class="collapsed-eyebrow">EXAM DRAFT CENTER</span><strong title="' + titleFullSafe + '">' + titleSafe + ' <span>·</span> ' + subjectSafe + '</strong></div>' +
         '<span class="collapsed-status"><span></span> บันทึกฉบับร่าง</span></div>' +
         '<div class="draft-card-content" hidden aria-hidden="true" inert>' +
         '<div class="draft-card-main">' +
         '<div class="hero-row"><div class="hero-copy"><div class="hero-heading-row"><div class="draft-icon">' + docIcon +
         '</div><div class="heading-divider" aria-hidden="true"></div><div class="heading-copy"><div class="eyebrow">EXAM DRAFT CENTER</div>' +
-        '<h1>' + titleSafe + '</h1><p class="exam-subtitle">' + subjectSafe + ' <span class="subtitle-separator">·</span> บันทึกไว้แล้ว กลับมาทำต่อได้ทุกเมื่อ</p>' +
+        '<h1 title="' + titleFullSafe + '">' + titleSafe + '</h1><p class="exam-subtitle">' + subjectSafe + ' <span class="subtitle-separator">·</span> บันทึกไว้แล้ว กลับมาทำต่อได้ทุกเมื่อ</p>' +
         '<div class="exam-tags"><span class="tag">' + modeIcon + escapeHTML(modeLabel) + '</span>' +
         '<span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM8 9h8M8 13h5"/></svg>' + total + ' Questions</span></div></div></div></div>' +
         '<div class="hero-illustration" aria-hidden="true">' + illustration + '</div></div>' +
