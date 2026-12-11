@@ -1097,11 +1097,20 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await examCard.locator('[data-action="exam-set-continue"]').click();
   await page.locator('[data-action="exam-launch-practice"]').click();
   await expect(page.locator('#examQuestionAnswerForm')).toBeVisible();
+  const stopwatch = page.locator('#practiceElapsedClock');
+  await expect(stopwatch).toBeVisible();
+  await expect(stopwatch).toHaveText(/^\\d{2}:\\d{2}:\\d{2}$/);
+  const parseClock = (value) => {
+    const [hours, minutes, seconds] = value.split(':').map(Number);
+    return hours * 3600 + minutes * 60 + seconds;
+  };
+  await expect.poll(async () => parseClock(await stopwatch.innerText())).toBeGreaterThan(0);
 
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
 
+  const elapsedImmediatelyBeforeExit = parseClock(await stopwatch.innerText());
   await exitExamSession(page);
   await expect(page.locator('.welcome-row')).toBeVisible();
 
@@ -1109,15 +1118,32 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   expect(savedDraft).toBeTruthy();
   expect(savedDraft.finished).toBe(false);
   expect(savedDraft.answerStatus).toEqual([true]);
+  expect(savedDraft.practiceElapsedMs).toBeGreaterThanOrEqual((elapsedImmediatelyBeforeExit - 1) * 1000);
+  const savedElapsedSeconds = Math.floor(savedDraft.practiceElapsedMs / 1000);
+  const formatClock = (seconds) => {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
+    return [hours, minutes, remainder].map((part) => String(part).padStart(2, '0')).join(':');
+  };
+
+  // Leaving the Practice page freezes the saved elapsed time.
+  await page.waitForTimeout(1300);
+  const pausedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null);
+  expect(Math.floor(pausedDraft.practiceElapsedMs / 1000)).toBe(savedElapsedSeconds);
 
   await openQuizGen(page);
   await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Practice Exit');
   await expect(page.locator('#examQuestionAnswerForm')).toHaveCount(0);
+  await expect(page.locator('.exam-draft-center .time-value')).toHaveText(formatClock(savedElapsedSeconds));
 
   await page.locator('.nav-item[data-page="dashboard"]').click();
   await page.locator('[data-action="exam-session-resume"]').click();
   await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+  const resumedStopwatch = page.locator('#practiceElapsedClock');
+  const elapsedAtResume = parseClock(await resumedStopwatch.innerText());
+  await expect.poll(async () => parseClock(await resumedStopwatch.innerText())).toBeGreaterThan(elapsedAtResume);
 });
 
 
@@ -2938,6 +2964,60 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(toolbar.locator('[data-tool="eraser"]')).toHaveText('');
   await expect(toolbar.locator('[data-action="exam-annotation-color-open"]')).toHaveText('');
   await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
+
+  const fiveToolSelectors = [
+    '[data-tool="transform"]',
+    '[data-tool="pen"]',
+    '[data-tool="highlighter"]',
+    '[data-tool="eraser"]',
+    '[data-action="exam-annotation-color-open"]'
+  ];
+  const readIdleToolStyles = () => page.evaluate((selectors) => selectors.map((selector) => {
+    const style = getComputedStyle(document.querySelector('.exam-annotation-toolbar ' + selector));
+    return {
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderTopColor,
+      boxShadow: style.boxShadow
+    };
+  }), fiveToolSelectors);
+  const isInvisibleToolBlock = (style) =>
+    style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+    style.borderColor === 'rgba(0, 0, 0, 0)' &&
+    style.boxShadow === 'none';
+  const addSpace = toolbar.locator('[data-action="exam-add-space"]');
+  const readAddSpaceStyle = () => addSpace.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return {
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderTopColor,
+      borderRadius: style.borderTopLeftRadius,
+      minWidth: style.minWidth,
+      padding: style.padding
+    };
+  });
+  const addSpaceLightStyle = await readAddSpaceStyle();
+  expect((await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
+
+  await toolbar.locator('[data-tool="pen"]').hover();
+  await expect.poll(async () => {
+    const style = (await readIdleToolStyles())[1];
+    return style.backgroundColor !== 'rgba(0, 0, 0, 0)';
+  }).toBeTruthy();
+  await page.locator('.exam-page-heading h1').hover();
+  await expect.poll(async () => readIdleToolStyles()).toEqual(
+    expect.arrayContaining(fiveToolSelectors.map(() => expect.objectContaining({
+      backgroundColor: 'rgba(0, 0, 0, 0)',
+      borderColor: 'rgba(0, 0, 0, 0)',
+      boxShadow: 'none'
+    })))
+  );
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect((await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
+  expect(await readAddSpaceStyle()).toEqual(addSpaceLightStyle);
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
 
   await menuToggle.click();
   await page.locator('.exam-page-heading h1').click();
