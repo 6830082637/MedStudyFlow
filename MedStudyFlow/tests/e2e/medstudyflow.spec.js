@@ -1100,6 +1100,41 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   const stopwatch = page.locator('#practiceElapsedClock');
   await expect(stopwatch).toBeVisible();
   await expect(stopwatch).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  const stopwatchAppearance = await page.evaluate(() => {
+    const clock = document.querySelector('#practiceElapsedClock');
+    const reference = document.createElement('div');
+    reference.className = 'exam-countdown';
+    reference.style.position = 'absolute';
+    reference.style.visibility = 'hidden';
+    document.body.appendChild(reference);
+    const properties = ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'fontVariantNumeric'];
+    const readTypography = (element) => {
+      const style = getComputedStyle(element);
+      return Object.fromEntries(properties.map((property) => [property, style[property]]));
+    };
+    const clockStyle = getComputedStyle(clock);
+    const result = {
+      tagName: clock.tagName,
+      typography: readTypography(clock),
+      timedTypography: readTypography(reference),
+      color: clockStyle.color,
+      background: clockStyle.backgroundColor,
+      border: clockStyle.borderWidth,
+      boxShadow: clockStyle.boxShadow,
+      padding: clockStyle.padding,
+      hasLabel: Boolean(clock.querySelector('span'))
+    };
+    reference.remove();
+    return result;
+  });
+  expect(stopwatchAppearance.tagName).toBe('STRONG');
+  expect(stopwatchAppearance.typography).toEqual(stopwatchAppearance.timedTypography);
+  expect(stopwatchAppearance.color).toBe('rgb(0, 0, 0)');
+  expect(stopwatchAppearance.background).toBe('rgba(0, 0, 0, 0)');
+  expect(stopwatchAppearance.border).toBe('0px');
+  expect(stopwatchAppearance.boxShadow).toBe('none');
+  expect(stopwatchAppearance.padding).toBe('0px');
+  expect(stopwatchAppearance.hasLabel).toBe(false);
   const parseClock = (value) => {
     const [hours, minutes, seconds] = value.split(':').map(Number);
     return hours * 3600 + minutes * 60 + seconds;
