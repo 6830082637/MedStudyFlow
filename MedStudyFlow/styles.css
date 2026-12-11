@@ -2268,20 +2268,4 @@ html.dark .exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annota
   color: #c6a0e8;
 }
 
-/* Practice Mode keeps the same clock typography as Timed Mode without a badge. */
-.exam-practice-stopwatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: #000;
-  font: 800 19px Inter, monospace;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 1px;
-  white-space: nowrap;
-}
+/* Practice Mode uses the exact Timed Mode clock class; JavaScript keeps its stopwatch behavior. */
