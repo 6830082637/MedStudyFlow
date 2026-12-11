@@ -2735,9 +2735,15 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   await expect(page.locator('.exam-question-jump.is-bookmarked .exam-question-star')).toHaveText('★');
 
   await page.locator('[data-tool="highlighter"]').click();
-  await expect(page.locator('[data-tool="highlighter"]')).toHaveAttribute('aria-pressed', 'true');
+  const highlighterTool = page.locator('[data-tool="highlighter"]');
+  await expect(highlighterTool).toHaveAttribute('aria-pressed', 'true');
+  await expect(highlighterTool).toHaveCSS('border-top-color', 'rgb(154, 188, 224)');
+  await expect(highlighterTool).toHaveCSS('background-color', 'rgb(234, 243, 252)');
   await page.locator('[data-tool="eraser"]').click();
-  await expect(page.locator('[data-tool="eraser"]')).toHaveAttribute('aria-pressed', 'true');
+  const eraserTool = page.locator('[data-tool="eraser"]');
+  await expect(eraserTool).toHaveAttribute('aria-pressed', 'true');
+  await expect(eraserTool).toHaveCSS('border-top-color', 'rgb(154, 188, 224)');
+  await expect(eraserTool).toHaveCSS('background-color', 'rgb(234, 243, 252)');
   await page.locator('[data-tool="transform"]').click();
   await expect(page.locator('#examAnnotationCanvasHost')).not.toHaveClass(/is-drawing/);
 
@@ -2788,6 +2794,11 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   await page.locator('[data-action="exam-session-menu-toggle"]').click();
   await page.locator('[data-action="exam-theme-toggle"]').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  const selectedTransform = page.locator('.exam-annotation-toolbar [data-tool="transform"]');
+  await expect(selectedTransform).toHaveAttribute('aria-pressed', 'true');
+  await expect(selectedTransform).toHaveCSS('border-top-color', 'rgb(128, 97, 159)');
+  await expect(selectedTransform).toHaveCSS('background-color', 'rgba(198, 160, 232, 0.16)');
+  await expect(selectedTransform).toHaveCSS('color', 'rgb(198, 160, 232)');
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).toHaveClass(/is-maximized/);
   const darkScratchpadSurface = await page.evaluate(() => {
