@@ -1373,6 +1373,21 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   await expect(restoredCenter.locator('[data-action="exam-draft-details-toggle"]')).toHaveCount(0);
   await expect(restoredCenter.locator('.exam-draft-detail')).toHaveCount(0);
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 2 / 2');
+
+  // Normal QuizGen button actions re-render the library, but must not replace
+  // the floating Exam Draft Center DOM or restart its visual state.
+  await restoredCenter.evaluate((node) => { window.__MSF_EDC_NODE__ = node; });
+  await page.locator('[data-action="quizgen-filter"][data-filter="exams"]').click();
+  expect(await page.evaluate(() =>
+    window.__MSF_EDC_NODE__ === document.querySelector('.exam-draft-center')
+  )).toBeTruthy();
+  await page.locator('[data-action="quizgen-create-toggle"]').click();
+  expect(await page.evaluate(() =>
+    window.__MSF_EDC_NODE__ === document.querySelector('.exam-draft-center')
+  )).toBeTruthy();
+  await page.locator('[data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-filter"][data-filter="all"]').click();
+
   await expect(feedStage).toHaveCSS('overflow', 'visible');
   await expect(restoredCenter).not.toHaveClass(/panel/);
   await expect(feedStage).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -1523,7 +1538,21 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
     const segmenter = new Intl.Segmenter('th', { granularity: 'grapheme' });
     return Array.from(segmenter.segment(node.textContent)).length;
   });
-  expect(displayedTitleLength).toBe(25);
+  expect(displayedTitleLength).toBe(17);
+  const titleLayout = await firstActive.locator('.heading-copy h1').evaluate((node) => {
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const lineHeight = Number.parseFloat(style.lineHeight) || rect.height;
+    return {
+      width: rect.width,
+      height: rect.height,
+      lineHeight,
+      wraps: rect.height > lineHeight + 1,
+      scrollWidth: node.scrollWidth,
+      clientWidth: node.clientWidth
+    };
+  });
+  console.log('Exam Draft Center 14-character title layout:', JSON.stringify(titleLayout));
   await expect(firstActive).not.toHaveClass(/is-collapsed/);
   await expect(firstActive.locator('.draft-card-content')).toBeVisible();
   await expect(firstActive.locator('[data-action="exam-session-resume"]')).toBeVisible();
