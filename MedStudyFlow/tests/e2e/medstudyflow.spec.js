@@ -1344,6 +1344,11 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   const initialDrafts = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
   expect(initialDrafts).toHaveLength(2);
   expect(new Set(initialDrafts.map((item) => item.id)).size).toBe(2);
+  const longDraftTitle = 'E2E Multi Draft One — ' + 'Clinical Laboratory Classification '.repeat(2);
+  const longDraftRecord = initialDrafts.find((item) => item.draft.title === 'E2E Multi Draft One');
+  expect(longDraftRecord).toBeTruthy();
+  longDraftRecord.draft.title = longDraftTitle;
+  await page.evaluate((records) => localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify(records)), initialDrafts);
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
 
   await page.reload();
@@ -1389,12 +1394,16 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   // Expanding first verifies the action buttons remain fixed while content scrolls.
   await activeDraft.locator('[data-action="exam-draft-toggle"]').click();
   await expect(activeDraft.locator('.draft-card-content')).toBeVisible();
+  // Initial expansion must settle to its correct measured height without wheel input.
+  await page.waitForTimeout(300);
   const expandedBox = await activeDraft.boundingBox();
   const expandedHeight = Math.round(expandedBox.height);
   expect(expandedHeight).toBeGreaterThan(compactHeight + 80);
   expect(Math.abs(expandedBox.width - compactBox.width)).toBeLessThan(1);
   const expandedBaseOffset = viewportHeight - (expandedBox.y + expandedBox.height);
   expect(Math.abs(expandedBaseOffset - compactBaseOffset)).toBeLessThan(2);
+  expect(expandedBox.y).toBeGreaterThan(16);
+  expect(expandedBox.y + expandedBox.height).toBeLessThanOrEqual(viewportHeight + 1);
   await expect(activeDraft.locator('[data-action="exam-session-resume"]')).toBeVisible();
   await expect(activeDraft.locator('[data-action="exam-draft-discard"]')).toBeVisible();
   await expect(activeDraft.locator('.draft-card-main')).toHaveCSS('overflow-y', 'auto');
@@ -1430,6 +1439,15 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   const firstActive = restoredCenter.locator('.exam-draft-item[aria-hidden="false"]');
   await expect(firstActive).toContainText('E2E Multi Draft One');
   await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 1 / 2');
+  const fullDraftTitle = await firstActive.locator('.heading-copy h1').getAttribute('title');
+  const displayedDraftTitle = await firstActive.locator('.heading-copy h1').innerText();
+  expect(fullDraftTitle).toBe(longDraftTitle);
+  expect(displayedDraftTitle).toContain('…');
+  const displayedTitleLength = await firstActive.locator('.heading-copy h1').evaluate((node) => {
+    const segmenter = new Intl.Segmenter('th', { granularity: 'grapheme' });
+    return Array.from(segmenter.segment(node.textContent)).length;
+  });
+  expect(displayedTitleLength).toBe(29);
   await expect(firstActive).not.toHaveClass(/is-collapsed/);
   await expect(firstActive.locator('.draft-card-content')).toBeVisible();
   await expect(firstActive.locator('[data-action="exam-session-resume"]')).toBeVisible();
