@@ -24,6 +24,7 @@ async function preparePage(page) {
   );
   await page.addInitScript(() => {
     window.confirm = () => true;
+    window.__MSF_NATIVE_SCROLL_TO__ = window.scrollTo.bind(window);
     window.scrollTo = () => {};
   });
 }
@@ -757,6 +758,68 @@ test('Spaced Flashcards card navigation and icon bookmark stay on the card', asy
 });
 
 
+test('General and Test Flashcard modes keep independent card positions', async ({ page }) => {
+  await preparePage(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await openQuizGen(page);
+
+  await page.locator('.quizgen-create-wrap [data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-create-flashcards"]').click();
+  await page.locator('#studySetTitle').fill('E2E Independent Flashcard Cursors');
+  await page.locator('#studySetImportForm select[name="delimiter"]').selectOption('pipe');
+  await page.locator('#studySetRawText').fill([
+    'Card One|Answer One',
+    'Card Two|Answer Two',
+    'Card Three|Answer Three',
+    'Card Four|Answer Four',
+    'Card Five|Answer Five',
+    'Card Six|Answer Six'
+  ].join('\n'));
+  await page.locator('#studySetImportForm button[type="submit"]').click();
+  await expect(page.locator('.study-draft-panel')).toContainText('6 บัตร');
+  await page.locator('[data-action="study-set-save"]').click();
+
+  const flashcardSet = page.locator('.quizgen-flashcard-card').filter({ hasText: 'E2E Independent Flashcard Cursors' });
+  await flashcardSet.locator('[data-action="study-set-start"]').click();
+  const generalNavigation = page.locator('.study-flashcard-navigation');
+  await expect(generalNavigation).toContainText('1/6');
+
+  for (let step = 0; step < 4; step += 1) {
+    await page.locator('[data-action="study-card-next"]').click();
+  }
+  await expect(generalNavigation).toContainText('5/6');
+  const generalCardFive = (await page.locator('.study-flashcard strong').innerText()).trim();
+
+  // Test Mode has an independent cursor and starts at its own first card.
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await expect(page.locator('.study-test-progress')).toHaveText('1/6');
+  await expect(page.locator('.study-flashcard strong')).not.toHaveText(generalCardFive);
+
+  // Progress Test Mode to card 2 without changing General Mode's saved position.
+  await page.locator('.study-flashcard').click();
+  await page.locator('[data-action="study-card-rate"][data-rating="good"]').click();
+  await expect(page.locator('.study-test-progress')).toHaveText('2/6');
+  const testCardTwo = (await page.locator('.study-flashcard strong').innerText()).trim();
+
+  await page.locator('[data-action="study-test-menu-toggle"]').click();
+  await page.locator('[data-action="study-test-return-general"]').click();
+  await expect(generalNavigation).toContainText('5/6');
+  await expect(page.locator('.study-flashcard strong')).toHaveText(generalCardFive);
+
+  // Re-entering Test Mode restores its own card 2, not General Mode's card 5.
+  await page.locator('[data-action="study-test-mode-enter"]').click();
+  await expect(page.locator('.study-test-progress')).toHaveText('2/6');
+  await expect(page.locator('.study-flashcard strong')).toHaveText(testCardTwo);
+
+  // Switching back again still restores General Mode's independent card 5.
+  await page.locator('[data-action="study-test-menu-toggle"]').click();
+  await page.locator('[data-action="study-test-return-general"]').click();
+  await expect(generalNavigation).toContainText('5/6');
+  await expect(page.locator('.study-flashcard strong')).toHaveText(generalCardFive);
+});
+
+
 test('Spaced Flashcard Auto-play alternates question and answer every five seconds', async ({ page }) => {
   await preparePage(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -884,6 +947,13 @@ test('Cloud Realtime refreshes remote changes and retries offline edits without 
   await page.locator('#cloudPassword').fill('test-password-123');
   await page.locator('#cloudLogin').click();
   await expect(page.locator('#cloudStatusLine')).toContainText('รับการเพิ่ม/แก้ไข และตรวจรายการลบทุก 30 วินาที');
+
+  await page.evaluate(() => {
+    window.__MSF_PAGE_NODE_BEFORE_NOOP_SYNC__ = document.querySelector('#pageContent').firstElementChild;
+    window.__MSF_E2E_REALTIME__.emit('tasks');
+  });
+  await page.waitForTimeout(1100);
+  expect(await page.evaluate(() => window.__MSF_PAGE_NODE_BEFORE_NOOP_SYNC__ === document.querySelector('#pageContent').firstElementChild)).toBeTruthy();
 
   const filters = await page.evaluate(() => window.__MSF_E2E_REALTIME__.channels
     .flatMap((channel) => channel.handlers.map((handler) => handler.filter)));
@@ -1089,11 +1159,73 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await examCard.locator('[data-action="exam-set-continue"]').click();
   await page.locator('[data-action="exam-launch-practice"]').click();
   await expect(page.locator('#examQuestionAnswerForm')).toBeVisible();
+  const stopwatch = page.locator('#practiceElapsedClock');
+  await expect(stopwatch).toBeVisible();
+  await expect(stopwatch).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  const stopwatchAppearance = await page.evaluate(() => {
+    const clock = document.querySelector('#practiceElapsedClock');
+    const properties = [
+      'display', 'alignItems', 'justifyContent', 'minWidth', 'padding',
+      'borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderRadius',
+      'backgroundColor', 'boxShadow', 'color', 'fontFamily', 'fontSize',
+      'fontWeight', 'letterSpacing', 'fontVariantNumeric', 'lineHeight', 'whiteSpace'
+    ];
+    const inspectAgainstTimedClock = () => {
+      const reference = document.createElement('div');
+      reference.className = 'exam-countdown';
+      reference.style.position = 'absolute';
+      reference.style.visibility = 'hidden';
+      document.body.appendChild(reference);
+      const readStyle = (element) => {
+        const style = getComputedStyle(element);
+        return Object.fromEntries(properties.map((property) => [property, style[property]]));
+      };
+      const result = { actual: readStyle(clock), timed: readStyle(reference) };
+      reference.remove();
+      return result;
+    };
+    const originalDark = document.documentElement.classList.contains('dark');
+    let light, dark;
+    try {
+      document.documentElement.classList.remove('dark');
+      light = inspectAgainstTimedClock();
+      document.documentElement.classList.add('dark');
+      dark = inspectAgainstTimedClock();
+    } finally {
+      document.documentElement.classList.toggle('dark', originalDark);
+    }
+    return {
+      tagName: clock.tagName,
+      className: clock.className,
+      light,
+      dark,
+      hasLabel: Boolean(clock.querySelector('span'))
+    };
+  });
+  expect(stopwatchAppearance.tagName).toBe('DIV');
+  expect(stopwatchAppearance.className).toBe('exam-countdown');
+  expect(stopwatchAppearance.light.actual).toEqual(stopwatchAppearance.light.timed);
+  expect(stopwatchAppearance.dark.actual).toEqual(stopwatchAppearance.dark.timed);
+  expect(stopwatchAppearance.light.actual.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(stopwatchAppearance.dark.actual.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(stopwatchAppearance.light.actual.borderTopWidth).toBe('0px');
+  expect(stopwatchAppearance.dark.actual.borderTopWidth).toBe('0px');
+  expect(stopwatchAppearance.light.actual.boxShadow).toBe('none');
+  expect(stopwatchAppearance.dark.actual.boxShadow).toBe('none');
+  expect(stopwatchAppearance.light.actual.padding).toBe('0px');
+  expect(stopwatchAppearance.dark.actual.padding).toBe('0px');
+  expect(stopwatchAppearance.hasLabel).toBe(false);
+  const parseClock = (value) => {
+    const [hours, minutes, seconds] = value.split(':').map(Number);
+    return hours * 3600 + minutes * 60 + seconds;
+  };
+  await expect.poll(async () => parseClock(await stopwatch.innerText())).toBeGreaterThan(0);
 
   await page.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]').check();
   await page.locator('#examQuestionAnswerForm button[type="submit"]').click();
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
 
+  const elapsedImmediatelyBeforeExit = parseClock(await stopwatch.innerText());
   await exitExamSession(page);
   await expect(page.locator('.welcome-row')).toBeVisible();
 
@@ -1101,15 +1233,32 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   expect(savedDraft).toBeTruthy();
   expect(savedDraft.finished).toBe(false);
   expect(savedDraft.answerStatus).toEqual([true]);
+  expect(savedDraft.practiceElapsedMs).toBeGreaterThanOrEqual((elapsedImmediatelyBeforeExit - 1) * 1000);
+  const savedElapsedSeconds = Math.floor(savedDraft.practiceElapsedMs / 1000);
+  const formatClock = (seconds) => {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
+    return [hours, minutes, remainder].map((part) => String(part).padStart(2, '0')).join(':');
+  };
+
+  // Leaving the Practice page freezes the saved elapsed time.
+  await page.waitForTimeout(1300);
+  const pausedDraft = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null);
+  expect(Math.floor(pausedDraft.practiceElapsedMs / 1000)).toBe(savedElapsedSeconds);
 
   await openQuizGen(page);
   await expect(page.locator('.quizgen-exam-card')).toContainText('E2E Practice Exit');
   await expect(page.locator('#examQuestionAnswerForm')).toHaveCount(0);
+  await expect(page.locator('.exam-draft-center .time-value')).toHaveText(formatClock(savedElapsedSeconds));
 
   await page.locator('.nav-item[data-page="dashboard"]').click();
   await page.locator('[data-action="exam-session-resume"]').click();
   await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
   await expect(page.locator('.study-answer-feedback')).toContainText('ตอบถูกต้อง');
+  const resumedStopwatch = page.locator('#practiceElapsedClock');
+  const elapsedAtResume = parseClock(await resumedStopwatch.innerText());
+  await expect.poll(async () => parseClock(await resumedStopwatch.innerText())).toBeGreaterThan(elapsedAtResume);
 });
 
 
@@ -1146,21 +1295,30 @@ test('QuizGen Draft Center resumes an unfinished exam directly from the library'
 
   await openQuizGen(page);
   const draftCenter = page.locator('.exam-draft-center');
-  await expect(draftCenter).toContainText('ข้อสอบที่ทำค้างไว้');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('บันทึกไว้ 1 ชุด');
-  await expect(draftCenter.locator('.exam-draft-item h3')).toContainText('CLIN HEMA - E2E Draft Center Resume');
-  await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
+  await expect(draftCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 1 / 1');
+  const draftCard = draftCenter.locator('.exam-draft-item');
+  await expect(draftCard.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Draft Center Resume');
+  await expect(draftCard).toContainText('CLIN HEMA');
+  await expect(draftCenter).toContainText('1 / 1 ข้อ');
   await expect(draftCenter).toContainText('บันทึกล่าสุด');
-  await expect(draftCenter).toContainText('บันทึกในเครื่อง');
   await expect(draftCenter).toHaveCSS('position', 'fixed');
-  const draftBody = draftCenter.locator('.exam-draft-floating-body');
-  const draftToggle = draftCenter.locator('[data-action="exam-draft-toggle"]');
+  await expect(draftCard).toHaveClass(/is-collapsed/);
+  const draftBody = draftCard.locator('.draft-card-content');
+  const draftToggle = draftCard.locator('[data-action="exam-draft-toggle"]');
+  await expect(draftBody).toBeHidden();
+  await draftToggle.click();
   await expect(draftBody).toBeVisible();
+  await expect(draftToggle).toHaveAttribute('aria-expanded', 'true');
+  await page.waitForTimeout(600);
   await draftToggle.click();
   await expect(draftBody).toBeHidden();
   await expect(draftToggle).toHaveAttribute('aria-expanded', 'false');
   await draftToggle.click();
   await expect(draftBody).toBeVisible();
+  await expect(draftCenter.locator('[data-action="exam-session-resume"]')).toBeVisible();
+  await expect(draftCenter.locator('[data-action="exam-draft-discard"]')).toBeVisible();
+  await expect(draftCenter.locator('[data-action="exam-draft-details-toggle"]')).toHaveCount(0);
+  await expect(draftCenter.locator('.exam-draft-detail')).toHaveCount(0);
 
   await draftCenter.locator('[data-action="exam-session-resume"]').click();
   await expect(page.locator('.exam-page-heading')).toContainText('PRACTICE EXAM');
@@ -1188,8 +1346,13 @@ test('QuizGen Draft Center discards a saved exam draft only after confirmation',
   await openQuizGen(page);
 
   const draftCenter = page.locator('.exam-draft-center');
-  await expect(draftCenter).toContainText('E2E Draft Center Discard');
-  await expect(draftCenter.locator('.exam-draft-floating-subtitle')).toHaveText('บันทึกไว้ 1 ชุด');
+  await expect(draftCenter.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Draft Center Discard');
+  await expect(draftCenter.locator('.edc-draft-counter')).toHaveText('DRAFT 1 / 1');
+  await draftCenter.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(draftCenter.locator('.draft-card-content')).toBeVisible();
+  await expect(draftCenter.locator('[data-action="exam-session-resume"]')).toBeVisible();
+  await expect(draftCenter.locator('[data-action="exam-draft-discard"]')).toBeVisible();
+  await expect(draftCenter.locator('[data-action="exam-draft-details-toggle"]')).toHaveCount(0);
   await page.evaluate(() => {
     const responses = [false, true];
     window.confirm = () => responses.shift() ?? false;
@@ -1271,8 +1434,8 @@ test('unfinished exam drafts sync to a second device without creating an exam at
 
     await openQuizGen(secondDevice);
     const draftCenter = secondDevice.locator('.exam-draft-center');
-    await expect(draftCenter).toContainText('E2E Cloud Draft');
-    await expect(draftCenter).toContainText('1 / 1 ข้อที่ตอบแล้ว');
+    await expect(draftCenter.locator('.collapsed-copy strong')).toHaveAttribute('title', 'E2E Cloud Draft');
+    await expect(draftCenter).toContainText('1 / 1 ข้อ');
     const restoredDraft = await secondDevice.evaluate(() =>
       JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]')?.[0]?.draft || null
     );
@@ -1283,6 +1446,8 @@ test('unfinished exam drafts sync to a second device without creating an exam at
     );
     expect(attempts).toHaveLength(0);
 
+    await draftCenter.locator('[data-action="exam-draft-toggle"]').click();
+    await expect(draftCenter.locator('.draft-card-content')).toBeVisible();
     await draftCenter.locator('[data-action="exam-session-resume"]').click();
     await expect(secondDevice.locator('.exam-page-heading')).toContainText('E2E Cloud Draft');
     await expect(secondDevice.locator('#examQuestionAnswerForm input[name="examAnswer"][value="1"]')).toBeChecked();
@@ -1323,28 +1488,290 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   const initialDrafts = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
   expect(initialDrafts).toHaveLength(2);
   expect(new Set(initialDrafts.map((item) => item.id)).size).toBe(2);
+  const longDraftRecord = initialDrafts.find((item) => item.draft.title === 'E2E Multi Draft One');
+  const otherDraftRecord = initialDrafts.find((item) => item.draft.title === 'E2E Multi Draft Two');
+  expect(longDraftRecord).toBeTruthy();
+  expect(otherDraftRecord).toBeTruthy();
+  const longDraftOriginalTitle = longDraftRecord.draft.title;
+  const otherDraftTitle = otherDraftRecord.draft.title;
+  const longDraftTitle = longDraftOriginalTitle + ' — ' + 'Clinical Laboratory Classification '.repeat(2);
+  longDraftRecord.draft.title = longDraftTitle;
+  await page.evaluate((records) => localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify(records)), initialDrafts);
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
 
   await page.reload();
   await openQuizGen(page);
   const restoredCenter = page.locator('.exam-draft-center');
   await expect(restoredCenter.locator('.exam-draft-item')).toHaveCount(2);
+  const feedStage = restoredCenter.locator('.exam-draft-feed-stage');
+  const firstActiveId = await restoredCenter.locator('.exam-draft-item[aria-hidden="false"]').getAttribute('data-draft-id');
+  const firstActive = restoredCenter.locator('.exam-draft-item[data-draft-id="' + firstActiveId + '"]');
+  const hiddenCard = restoredCenter.locator('.exam-draft-item[aria-hidden="true"]');
+  await expect(firstActive).toHaveClass(/is-collapsed/);
+  await expect(hiddenCard).toHaveCount(1);
+  await expect(hiddenCard.first()).toHaveCSS('visibility', 'hidden');
+  await expect(firstActive).toHaveCSS('transition-property', /transform, opacity/);
+  await expect(restoredCenter).not.toContainText('YOUR SAVED EXAMS');
+  await expect(restoredCenter).not.toContainText('ข้อสอบที่ทำค้างไว้');
+  await expect(restoredCenter).not.toContainText('บันทึกไว้ 2 ชุด');
+  await expect(restoredCenter).not.toContainText('บันทึกในเครื่อง · Cloud Sync');
+  await expect(restoredCenter).not.toContainText('เลื่อน Mouse Wheel หรือปัดขึ้นลง');
+  await expect(restoredCenter).not.toContainText('ฉบับร่างยังไม่ถูกนับเป็นผลสอบจนกว่าจะส่งข้อสอบ');
+  await expect(restoredCenter).not.toContainText('บันทึกฉบับร่าง');
+  await expect(restoredCenter.locator('[data-action="exam-draft-details-toggle"]')).toHaveCount(0);
+  await expect(restoredCenter.locator('.exam-draft-detail')).toHaveCount(0);
+  await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText(/DRAFT [12] \/ 2/);
 
-  const second = restoredCenter.locator('.exam-draft-item').filter({ hasText: 'E2E Multi Draft Two' });
-  await second.locator('[data-action="exam-draft-details-toggle"]').click();
-  await expect(second.locator('.exam-draft-detail')).toContainText('1 ข้อ');
-  await second.locator('[data-action="exam-session-resume"]').click();
-  await expect(page.locator('.exam-page-heading')).toContainText('E2E Multi Draft Two');
+  // QuizGen button actions may refresh the library, but must retain the same
+  // floating Draft Center node whenever the visible draft records are unchanged.
+  await restoredCenter.evaluate((node) => { window.__MSF_EDC_NODE__ = node; });
+  await page.locator('[data-action="quizgen-filter"][data-filter="exams"]').click();
+  expect(await page.evaluate(() =>
+    window.__MSF_EDC_NODE__ === document.querySelector('.exam-draft-center')
+  )).toBeTruthy();
+  await page.locator('[data-action="quizgen-create-toggle"]').click();
+  expect(await page.evaluate(() =>
+    window.__MSF_EDC_NODE__ === document.querySelector('.exam-draft-center')
+  )).toBeTruthy();
+  await page.locator('[data-action="quizgen-create-toggle"]').click();
+  await page.locator('[data-action="quizgen-filter"][data-filter="all"]').click();
+
+  await expect(feedStage).toHaveCSS('overflow', 'visible');
+  await expect(restoredCenter).not.toHaveClass(/panel/);
+  await expect(feedStage).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(restoredCenter.locator('.exam-draft-feed-track')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(restoredCenter).toHaveCSS('position', 'fixed');
+  await expect(restoredCenter).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(restoredCenter).toHaveCSS('border-top-width', '0px');
+  await expect(restoredCenter).toHaveCSS('box-shadow', 'none');
+  const compactBox = await firstActive.boundingBox();
+  const compactHeight = Math.round(compactBox.height);
+  expect(compactHeight).toBeLessThanOrEqual(60);
+  expect(compactHeight).toBeGreaterThanOrEqual(50);
+  expect(compactBox.width).toBeGreaterThan(440);
+  const viewportHeight = await page.evaluate(() => window.innerHeight);
+  const compactBaseOffset = viewportHeight - (compactBox.y + compactBox.height);
+  const visibleDraftCount = () => restoredCenter.locator('.exam-draft-item').evaluateAll((nodes) =>
+    nodes.filter((node) => getComputedStyle(node).visibility === 'visible').length
+  );
+
+  // Capture the actual animated height on an animation frame instead of using
+  // fixed delays that can miss short transitions on faster CI runners.
+  const captureDraftMorphSample = async (card, limits) => card.evaluate(async (node, bounds) => {
+    const deadline = performance.now() + 650;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    while (performance.now() < deadline) {
+      const rect = node.getBoundingClientRect();
+      const activeHeightAnimation = node.getAnimations().some((animation) =>
+        animation.playState === 'running' &&
+        animation.effect?.getKeyframes().some((keyframe) => Object.prototype.hasOwnProperty.call(keyframe, 'height'))
+      );
+      if (activeHeightAnimation && rect.height > bounds.minHeight + 1 && rect.height < bounds.maxHeight - 1) {
+        const summaryContained = [
+          '.collapsed-summary',
+          '.collapsed-draft-icon',
+          '.collapsed-copy',
+          '.collapsed-copy strong'
+        ].every((selector) => {
+          const target = node.querySelector(selector);
+          if (!target) return false;
+          const box = target.getBoundingClientRect();
+          return box.left >= rect.left - 1 && box.right <= rect.right + 1 &&
+            box.top >= rect.top - 1 && box.bottom <= rect.bottom + 1;
+        });
+        return {
+          height: rect.height,
+          bottomOffset: window.innerHeight - rect.bottom,
+          summaryContained
+        };
+      }
+      await frame();
+    }
+    return null;
+  }, limits);
+
+  const expectCompactSummaryInsideCard = async (card) => {
+    const bounds = await card.evaluate((node) => {
+      const cardBox = node.getBoundingClientRect();
+      const selectors = [
+        '.collapsed-summary',
+        '.collapsed-draft-icon',
+        '.collapsed-copy',
+        '.collapsed-copy strong'
+      ];
+      return selectors.map((selector) => {
+        const box = node.querySelector(selector).getBoundingClientRect();
+        return {
+          left: box.left >= cardBox.left - 1,
+          right: box.right <= cardBox.right + 1,
+          top: box.top >= cardBox.top - 1,
+          bottom: box.bottom <= cardBox.bottom + 1
+        };
+      });
+    });
+    expect(bounds.every((box) => box.left && box.right && box.top && box.bottom)).toBeTruthy();
+  };
+
+  // Verify the current collapsed card's summary remains inside the card while
+  // it morphs open, then closes and opens again.
+  await firstActive.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(firstActive.locator('.draft-card-content')).toBeVisible();
+  const openingSample = await captureDraftMorphSample(firstActive, {
+    minHeight: compactHeight,
+    maxHeight: Number.MAX_SAFE_INTEGER
+  });
+  expect(openingSample).not.toBeNull();
+  expect(openingSample.height).toBeGreaterThan(compactHeight);
+  expect(openingSample.summaryContained).toBeTruthy();
+  expect(Math.abs(openingSample.bottomOffset - compactBaseOffset)).toBeLessThan(3);
+  await expectCompactSummaryInsideCard(firstActive);
+  await page.waitForTimeout(430);
+  const expandedBox = await firstActive.boundingBox();
+  const expandedHeight = Math.round(expandedBox.height);
+  expect(expandedHeight).toBeGreaterThan(compactHeight + 80);
+  expect(Math.abs(expandedBox.width - compactBox.width)).toBeLessThan(1);
+  const expandedBaseOffset = viewportHeight - (expandedBox.y + expandedBox.height);
+  expect(Math.abs(expandedBaseOffset - compactBaseOffset)).toBeLessThan(2);
+  expect(expandedBox.y).toBeGreaterThan(16);
+  expect(expandedBox.y + expandedBox.height).toBeLessThanOrEqual(viewportHeight + 1);
+  await expect(firstActive.locator('.draft-card-main')).toHaveCSS('overflow-y', 'auto');
+  await expect(firstActive.locator('.draft-card-main')).toHaveCSS('scrollbar-width', 'none');
+
+  await firstActive.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(firstActive.locator('.draft-card-content')).toBeHidden();
+  const collapseSample = await captureDraftMorphSample(firstActive, {
+    minHeight: compactHeight,
+    maxHeight: expandedHeight
+  });
+  expect(collapseSample).not.toBeNull();
+  expect(collapseSample.height).toBeLessThan(expandedHeight);
+  expect(collapseSample.height).toBeGreaterThan(compactHeight);
+  expect(collapseSample.summaryContained).toBeTruthy();
+  expect(Math.abs(collapseSample.bottomOffset - compactBaseOffset)).toBeLessThan(3);
+  await expectCompactSummaryInsideCard(firstActive);
+  await page.waitForTimeout(430);
+  const foldedBox = await firstActive.boundingBox();
+  expect(Math.abs(foldedBox.height - compactHeight)).toBeLessThanOrEqual(2);
+  const foldedBaseOffset = viewportHeight - (foldedBox.y + foldedBox.height);
+  expect(Math.abs(foldedBaseOffset - compactBaseOffset)).toBeLessThan(2);
+
+  // Reopen and verify the information area and pinned action buttons.
+  await firstActive.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(firstActive.locator('.draft-card-content')).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(firstActive.locator('[data-action="exam-session-resume"]')).toBeVisible();
+  await expect(firstActive.locator('[data-action="exam-draft-discard"]')).toBeVisible();
+  await expect(firstActive.locator('.draft-card-main')).toHaveCSS('overflow-y', 'auto');
+  await expect(firstActive.locator('.draft-card-content')).toHaveCSS('display', 'flex');
+  await expect(firstActive.locator('.draft-card-content')).toHaveCSS('height', /auto|\d+px/);
+  const infoArea = firstActive.locator('.draft-card-main');
+  const infoAreaFitsContent = await infoArea.evaluate((node) => node.scrollHeight <= node.clientHeight + 2);
+  expect(infoAreaFitsContent).toBeTruthy();
+  await expect(firstActive.locator('.action-row')).toHaveCSS('flex-shrink', '0');
+  await expect(firstActive.locator('.action-row')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await expect(firstActive.locator('.action-row')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.evaluate(() => document.documentElement.classList.remove('dark'));
+
+  const longDraftCard = restoredCenter.locator('.exam-draft-item[data-draft-id="' + longDraftRecord.id + '"]');
+  const firstActiveTitle = await firstActive.locator('.collapsed-copy strong').getAttribute('title');
+  if (firstActiveTitle !== longDraftTitle) {
+    await feedStage.hover();
+    const longDraftIndex = await longDraftCard.evaluate((node) =>
+      Array.from(node.parentElement.querySelectorAll('.exam-draft-item')).indexOf(node)
+    );
+    await page.mouse.wheel(0, longDraftIndex === 1 ? 520 : -520);
+    await expect(longDraftCard).toHaveAttribute('aria-hidden', 'false');
+  }
+
+  if (await longDraftCard.locator('.draft-card-content').isHidden()) {
+    await longDraftCard.locator('[data-action="exam-draft-toggle"]').click();
+  }
+  await expect(longDraftCard.locator('.draft-card-content')).toBeVisible();
+  await page.waitForTimeout(600);
+
+  // 12 grapheme characters are shown plus three periods. Measure the expanded
+  // title's actual rendered height at the standard desktop viewport.
+  const fullDraftTitle = await longDraftCard.locator('.heading-copy h1').getAttribute('title');
+  const displayedDraftTitle = await longDraftCard.locator('.heading-copy h1').innerText();
+  expect(fullDraftTitle).toBe(longDraftTitle);
+  expect(displayedDraftTitle.endsWith('...')).toBeTruthy();
+  const displayedTitleLength = await longDraftCard.locator('.heading-copy h1').evaluate((node) => {
+    const segmenter = new Intl.Segmenter('th', { granularity: 'grapheme' });
+    return Array.from(segmenter.segment(node.textContent)).length;
+  });
+  expect(displayedTitleLength).toBe(15);
+  const titleLayout = await longDraftCard.locator('.heading-copy h1').evaluate((node) => {
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const lineHeight = Number.parseFloat(style.lineHeight) || rect.height;
+    return {
+      width: rect.width,
+      height: rect.height,
+      lineHeight,
+      wraps: rect.height > lineHeight + 1,
+      scrollWidth: node.scrollWidth,
+      clientWidth: node.clientWidth
+    };
+  });
+  console.log('Exam Draft Center 12-character title layout:', JSON.stringify(titleLayout));
+  expect(titleLayout.wraps).toBeFalsy();
+
+  // Feed navigation starts from the long-title card. Move to the other draft,
+  // then reverse direction to return to the long-title card.
+  const longDraftIndex = await longDraftCard.evaluate((node) =>
+    Array.from(node.parentElement.querySelectorAll('.exam-draft-item')).indexOf(node)
+  );
+  await longDraftCard.locator('[data-action="exam-draft-toggle"]').click();
+  await expect(longDraftCard.locator('.draft-card-content')).toBeHidden();
+  await page.waitForTimeout(500);
+  await feedStage.hover();
+  const toOtherDelta = longDraftIndex === 0 ? 520 : -520;
+  await page.mouse.wheel(0, toOtherDelta);
+  await expect(longDraftCard).toHaveClass(/is-sliding-out/);
+  await expect.poll(visibleDraftCount).toBe(2);
+  const otherActiveCard = restoredCenter.locator('.exam-draft-item[data-draft-id="' + otherDraftRecord.id + '"]');
+  await expect(otherActiveCard).toHaveAttribute('aria-hidden', 'true');
+  await page.waitForTimeout(600);
+  await expect(otherActiveCard).toHaveAttribute('aria-hidden', 'false');
+  await expect.poll(visibleDraftCount).toBe(1);
+  await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT ' + (longDraftIndex === 0 ? '2' : '1') + ' / 2');
+
+  await feedStage.hover();
+  await page.mouse.wheel(0, -toOtherDelta);
+  await expect(otherActiveCard).toHaveClass(/is-sliding-out/);
+  await expect.poll(visibleDraftCount).toBe(2);
+  await page.waitForTimeout(600);
+  await expect(longDraftCard).toHaveAttribute('aria-hidden', 'false');
+  await expect.poll(visibleDraftCount).toBe(1);
+  await expect(restoredCenter.locator('.edc-draft-counter')).toHaveText('DRAFT ' + (longDraftIndex + 1) + ' / 2');
+  await expect(longDraftCard.locator('.heading-copy h1')).toHaveAttribute('title', longDraftTitle);
+  if (await longDraftCard.locator('.draft-card-content').isHidden()) {
+    await longDraftCard.locator('[data-action="exam-draft-toggle"]').click();
+  }
+  await expect(longDraftCard.locator('.draft-card-content')).toBeVisible();
+  await expect(longDraftCard.locator('[data-action="exam-session-resume"]')).toBeVisible();
+
+  // Resume the exact long-title draft, then verify it becomes a normal exam
+  // attempt only after submission elsewhere in the existing lifecycle tests.
+  await longDraftCard.locator('[data-action="exam-session-resume"]').click();
+  await expect(page.locator('.exam-page-heading')).toContainText(longDraftOriginalTitle);
   await exitExamSession(page);
   await openQuizGen(page);
 
-  const first = page.locator('.exam-draft-center .exam-draft-item').filter({ hasText: 'E2E Multi Draft One' });
-  await first.locator('[data-action="exam-draft-discard"]').click();
+  const longDraftCardAfterResume = page.locator('.exam-draft-center .exam-draft-item[data-draft-id="' + longDraftRecord.id + '"]');
+  if (await longDraftCardAfterResume.locator('.draft-card-content').isHidden()) {
+    await longDraftCardAfterResume.locator('[data-action="exam-draft-toggle"]').click();
+  }
+  await expect(longDraftCardAfterResume.locator('.draft-card-content')).toBeVisible();
+  await longDraftCardAfterResume.locator('[data-action="exam-draft-discard"]').click();
+  await expect(page.locator('.exam-draft-center .exam-draft-item[data-draft-id="' + longDraftRecord.id + '"]')).toHaveCount(0);
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(1);
-  await expect(page.locator('.exam-draft-center')).toContainText('E2E Multi Draft Two');
+  await expect(page.locator('.exam-draft-center .collapsed-copy strong')).toHaveAttribute('title', otherDraftTitle);
+  await expect(page.locator('.exam-draft-center .edc-draft-counter')).toHaveText('DRAFT 1 / 1');
   const remaining = await page.evaluate(() => JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]'));
   expect(remaining).toHaveLength(1);
-  expect(remaining[0].draft.title).toBe('E2E Multi Draft Two');
+  expect(remaining[0].draft.title).toBe(otherDraftTitle);
 });
 
 
@@ -1395,11 +1822,47 @@ test('Cloud Sync stores and restores multiple independent exam drafts across dev
     await second.locator('#cloudClose').click();
     await openQuizGen(second);
     await expect(second.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
-    await expect(second.locator('.exam-draft-center')).toContainText('Cloud Multi A');
-    await expect(second.locator('.exam-draft-center')).toContainText('Cloud Multi B');
+    await expect(second.locator('.exam-draft-center .exam-draft-item').nth(0).locator('.collapsed-copy strong')).toHaveAttribute('title', 'Cloud Multi B');
+    await expect(second.locator('.exam-draft-center .exam-draft-item').nth(1).locator('.collapsed-copy strong')).toHaveAttribute('title', 'Cloud Multi A');
   } finally {
     await secondContext.close();
   }
+});
+
+test('timed Draft Center values show the clock without a duplicate remaining-time prefix', async ({ page }) => {
+  await preparePage(page);
+  const question = {
+    id: '30000000-0000-4000-8000-000000000051',
+    subjectId: '',
+    topic: '__MSF_EXAM__|timed-display|Timed%20Display%20Draft|MCQ',
+    prompt: 'Timed display question?',
+    options: ['A', 'B'],
+    answer: 1,
+    explanation: '',
+    createdAt: 1000
+  };
+  const draftId = '30000000-0000-4000-8000-000000000052';
+  const now = Date.now();
+  const draft = {
+    draftId, setId: 'timed-display', title: 'Timed Display Draft', subjectId: '',
+    questions: [question], answers: [null], answerStatus: [false], results: [null], index: 0,
+    startedAt: now - 10000, savedAt: now, finished: false,
+    mode: 'timed', durationMinutes: 5, deadlineAt: now + 240000
+  };
+  await page.addInitScript(({ item, examDraft, id }) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [item], attempts: [], bookmarks: []
+    }));
+    localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify([{
+      id, createdAt: examDraft.startedAt, updatedAt: examDraft.savedAt, version: 1, draft: examDraft
+    }]));
+  }, { item: question, examDraft: draft, id: draftId });
+
+  await page.goto('/');
+  await openQuizGen(page);
+  const draftCenter = page.locator('.exam-draft-center');
+  await expect(draftCenter.locator('.time-value')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  await expect(draftCenter).not.toContainText('เหลือเวลา ');
 });
 
 test('expired timed exam drafts are submitted once when the app reopens', async ({ page }) => {
@@ -2253,6 +2716,52 @@ test('saved Flashcard review opens only the selected card and clears Mark for Re
 });
 
 
+
+test('Exam dropdown stays open and usable during a Cloud-driven state update', async ({ page }) => {
+  const question = {
+    id: 'e2e-cloud-menu-stability-question',
+    subjectId: '',
+    topic: '__MSF_EXAM__|cloud-menu-stability|Cloud%20Menu%20Stability|MCQ',
+    prompt: 'Which cell produces antibodies?',
+    options: ['Neutrophil', 'Plasma cell', 'Basophil', 'Eosinophil'],
+    answer: 1,
+    explanation: 'Plasma cells produce antibodies.',
+    createdAt: 1795000005000
+  };
+  await preparePage(page);
+  await page.addInitScript((initialQuestion) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [initialQuestion], attempts: [], bookmarks: []
+    }));
+  }, question);
+  await page.goto('/');
+  await openQuizGen(page);
+
+  const examCard = page.locator('.quizgen-exam-card').filter({ hasText: 'Cloud Menu Stability' });
+  await examCard.locator('[data-action="exam-set-continue"]').click();
+  await page.locator('[data-action="exam-launch-practice"]').click();
+
+  const toggle = page.locator('[data-action="exam-session-menu-toggle"]');
+  await toggle.click();
+  const menu = page.locator('.exam-session-menu');
+  await expect(menu).toBeVisible();
+
+  await page.evaluate(() => {
+    const snapshot = window.MedStudyFlowBridge.getState();
+    snapshot.tasks.push({
+      id: 'e2e-cloud-change-with-menu-open', subjectId: '',
+      title: 'Cloud update with exam menu open', due: '',
+      kind: 'อ่านหนังสือ', notes: '', done: false, createdAt: Date.now()
+    });
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+
+  await expect(menu).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.locator('[data-action="exam-theme-toggle"]')).toBeVisible();
+});
+
+
 test('exam question workspace combines prompt and choices, shows Bookmark stars, and saves drawing tools and scratchpad strokes', async ({ page }) => {
   const questionId = 'e2e-annotation-question';
   const examQuestion = {
@@ -2288,9 +2797,15 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   await expect(page.locator('.exam-question-jump.is-bookmarked .exam-question-star')).toHaveText('★');
 
   await page.locator('[data-tool="highlighter"]').click();
-  await expect(page.locator('[data-tool="highlighter"]')).toHaveAttribute('aria-pressed', 'true');
+  const highlighterTool = page.locator('[data-tool="highlighter"]');
+  await expect(highlighterTool).toHaveAttribute('aria-pressed', 'true');
+  await expect(highlighterTool).toHaveCSS('border-top-color', 'rgb(154, 188, 224)');
+  await expect(highlighterTool).toHaveCSS('background-color', 'rgb(234, 243, 252)');
   await page.locator('[data-tool="eraser"]').click();
-  await expect(page.locator('[data-tool="eraser"]')).toHaveAttribute('aria-pressed', 'true');
+  const eraserTool = page.locator('[data-tool="eraser"]');
+  await expect(eraserTool).toHaveAttribute('aria-pressed', 'true');
+  await expect(eraserTool).toHaveCSS('border-top-color', 'rgb(154, 188, 224)');
+  await expect(eraserTool).toHaveCSS('background-color', 'rgb(234, 243, 252)');
   await page.locator('[data-tool="transform"]').click();
   await expect(page.locator('#examAnnotationCanvasHost')).not.toHaveClass(/is-drawing/);
 
@@ -2304,8 +2819,21 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   const mainCanvasBox = await page.locator('#examAnnotationCanvas').boundingBox();
   await page.mouse.move(mainCanvasBox.x + 70, mainCanvasBox.y + 150);
   await page.mouse.down();
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => {
+    window.__MSF_ACTIVE_CANVAS_BEFORE_REFRESH__ = document.querySelector('#examAnnotationCanvas');
+    const snapshot = window.MedStudyFlowBridge.getState();
+    snapshot.tasks.push({ id: 'e2e-cloud-refresh-during-draw', subjectId: '', title: 'Refresh during drawing', due: '', kind: 'อ่านหนังสือ', notes: '', done: false, createdAt: Date.now() });
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+  expect(await page.evaluate(() => window.__MSF_ACTIVE_CANVAS_BEFORE_REFRESH__ === document.querySelector('#examAnnotationCanvas'))).toBeTruthy();
+  await page.waitForTimeout(1200);
   await page.mouse.move(mainCanvasBox.x + 170, mainCanvasBox.y + 190, { steps: 5 });
   await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => {
+    const records = JSON.parse(localStorage.getItem('medstudyflow-exam-drafts-v2') || '[]');
+    return records[0]?.draft?.annotationsByQuestion?.['e2e-annotation-question']?.length || 0;
+  })).toBe(1);
 
   await page.locator('[data-action="exam-add-space"]').click();
   const scratchpadPanel = page.locator('#examScratchpadPanel');
@@ -2328,6 +2856,11 @@ test('exam question workspace combines prompt and choices, shows Bookmark stars,
   await page.locator('[data-action="exam-session-menu-toggle"]').click();
   await page.locator('[data-action="exam-theme-toggle"]').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  const selectedTransform = page.locator('.exam-annotation-toolbar [data-tool="transform"]');
+  await expect(selectedTransform).toHaveAttribute('aria-pressed', 'true');
+  await expect(selectedTransform).toHaveCSS('border-top-color', 'rgb(128, 97, 159)');
+  await expect(selectedTransform).toHaveCSS('background-color', 'rgba(198, 160, 232, 0.16)');
+  await expect(selectedTransform).toHaveCSS('color', 'rgb(198, 160, 232)');
   await page.locator('[data-action="exam-space-maximize"]').click();
   await expect(scratchpadPanel).toHaveClass(/is-maximized/);
   const darkScratchpadSurface = await page.evaluate(() => {
@@ -2561,6 +3094,66 @@ test('Timed exam uses HH:MM:SS, a compact menu, hidden helper copy, and icon-onl
   await expect(toolbar.locator('[data-tool="eraser"]')).toHaveText('');
   await expect(toolbar.locator('[data-action="exam-annotation-color-open"]')).toHaveText('');
   await expect(toolbar.locator('[data-action="exam-add-space"]')).toContainText('Add Space');
+
+  const fiveToolSelectors = [
+    '[data-tool="transform"]',
+    '[data-tool="pen"]',
+    '[data-tool="highlighter"]',
+    '[data-tool="eraser"]',
+    '[data-action="exam-annotation-color-open"]'
+  ];
+  const readIdleToolStyles = () => page.evaluate((selectors) => selectors.map((selector) => {
+    const style = getComputedStyle(document.querySelector('.exam-annotation-toolbar ' + selector));
+    return {
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderTopColor,
+      boxShadow: style.boxShadow
+    };
+  }), fiveToolSelectors);
+  const isInvisibleToolBlock = (style) =>
+    style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+    style.borderColor === 'rgba(0, 0, 0, 0)' &&
+    style.boxShadow === 'none';
+  const addSpace = toolbar.locator('[data-action="exam-add-space"]');
+  const readAddSpaceStyle = () => addSpace.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return {
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderTopColor,
+      borderRadius: style.borderTopLeftRadius,
+      minWidth: style.minWidth,
+      padding: style.padding
+    };
+  });
+  const addSpaceLightStyle = await readAddSpaceStyle();
+  const isVisibleAddSpaceBlock = (style) =>
+    style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+    style.borderColor !== 'rgba(0, 0, 0, 0)';
+  expect(isVisibleAddSpaceBlock(addSpaceLightStyle)).toBeTruthy();
+  expect((await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
+
+  await toolbar.locator('[data-tool="pen"]').hover();
+  await expect.poll(async () => {
+    const style = (await readIdleToolStyles())[1];
+    return style.backgroundColor !== 'rgba(0, 0, 0, 0)';
+  }).toBeTruthy();
+  await page.locator('.exam-page-heading h1').hover();
+  await expect.poll(async () => (await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
+
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.locator('.exam-page-heading h1').hover();
+  console.log('Exam Tools dark idle styles:', JSON.stringify(await readIdleToolStyles()));
+  await expect.poll(async () => (await readIdleToolStyles()).every(isInvisibleToolBlock)).toBeTruthy();
+  const addSpaceDarkStyle = await readAddSpaceStyle();
+  expect(isVisibleAddSpaceBlock(addSpaceDarkStyle)).toBeTruthy();
+  // Add Space keeps its original sizing in both themes; its theme-specific
+  // colors are intentionally not forced to match between Light and Dark.
+  expect(addSpaceDarkStyle.borderRadius).toBe(addSpaceLightStyle.borderRadius);
+  expect(addSpaceDarkStyle.minWidth).toBe(addSpaceLightStyle.minWidth);
+  expect(addSpaceDarkStyle.padding).toBe(addSpaceLightStyle.padding);
+  await page.evaluate(() => window.MedStudyFlowAppearance.setPreference('light'));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
 
   await menuToggle.click();
   await page.locator('.exam-page-heading h1').click();
@@ -3071,6 +3664,59 @@ test('QuizGen creation menu and unsaved Flashcard and exam forms survive Cloud S
   await expect(page.locator('.quizgen-create-modal')).toBeVisible();
   await expect(page.locator('.exam-draft-card')).toHaveCount(1);
   await expect(examForm.locator('input[name="title"]')).toHaveValue('Cloud Refresh Exam');
+});
+
+
+
+test('Cloud state refresh preserves focused form input and scroll position', async ({ page }) => {
+  const subjects = Array.from({ length: 30 }, (_, index) => ({
+    id: 'e2e-subject-' + index, name: 'Subject ' + (index + 1), code: 'MT ' + (index + 1), description: ''
+  }));
+  await preparePage(page);
+  await page.addInitScript((items) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: items, tasks: [], questions: [], attempts: [], bookmarks: []
+    }));
+  }, subjects);
+  await page.goto('/');
+  await page.locator('.nav-item[data-page="subjects"]').click();
+
+  const name = page.locator('#subjectForm input[name="name"]');
+  const code = page.locator('#subjectForm input[name="code"]');
+  const description = page.locator('#subjectForm textarea[name="description"]');
+  await name.fill('Unsaved subject name');
+  await code.fill('MT 999');
+  await description.fill('Unsaved notes that must remain available after a refresh.');
+  await description.focus();
+
+  await page.evaluate(() => {
+    window.scrollTo = window.__MSF_NATIVE_SCROLL_TO__;
+    const scroller = document.querySelector('.main-area');
+    if (scroller) scroller.scrollTop = 420;
+    window.scrollTo(0, 420);
+    const snapshot = window.MedStudyFlowBridge.getState();
+    snapshot.tasks.push({
+      id: 'e2e-refresh-task', subjectId: '', title: 'Remote update while editing',
+      due: '', kind: 'อ่านหนังสือ', notes: '', done: false, createdAt: Date.now()
+    });
+    window.MedStudyFlowBridge.replaceState(snapshot, { preserveStudySession: true });
+  });
+
+  await expect(description).toBeFocused();
+  await expect(name).toHaveValue('Unsaved subject name');
+  await expect(code).toHaveValue('MT 999');
+  await expect(description).toHaveValue('Unsaved notes that must remain available after a refresh.');
+
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.waitForTimeout(420);
+  await expect(name).toHaveValue('Unsaved subject name');
+  await expect(code).toHaveValue('MT 999');
+  await expect(description).toHaveValue('Unsaved notes that must remain available after a refresh.');
+  const scroll = await page.evaluate(() => ({
+    window: window.scrollY,
+    main: document.querySelector('.main-area')?.scrollTop || 0
+  }));
+  expect(Math.max(scroll.window, scroll.main)).toBeGreaterThan(200);
 });
 
 

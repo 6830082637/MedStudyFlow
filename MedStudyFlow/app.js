@@ -67,9 +67,16 @@
   let quizGenExamLaunchId = '';
   let quizGenExamDuration = 30;
   let quizGenExamDurationCustom = false;
-  let examDraftCenterCollapsed = false;
-  let examDraftDetailsOpen = new Set();
+  let examDraftCenterCollapsed = true;
+  let examDraftActiveId = '';
+  let examDraftFeedWheelLocked = false;
+  let examDraftFeedUnlockTimer = null;
+  let examDraftFeedTouchStartY = null;
+  let examDraftFeedTouchActive = false;
   let examAnnotationResizeObservers = [];
+  let pendingCloudRender = false;
+  let pendingCloudRenderTimer = null;
+  let pendingCloudFormSnapshot = null;
   let quizGenExamCustomMinutes = 90;
   let calculatorTab = 'dilution';
   let editingSubjectId = null;
@@ -357,6 +364,10 @@
       const saved = JSON.parse(JSON.stringify(record.draft));
       if (!isValidExamDraftPayload(saved)) return null;
       saved.draftId = record.id;
+      saved.practiceElapsedMs = Math.max(0, Number(saved.practiceElapsedMs) || 0);
+      saved.practiceStartedAt = 0;
+      saved.practiceTimerId = null;
+      saved.practiceLastCheckpointAt = 0;
       const total = saved.questions.length;
       saved.answers = Array.from({ length: total }, (_, index) =>
         Array.isArray(saved.answers) && index < saved.answers.length ? saved.answers[index] : null);
@@ -437,12 +448,21 @@
     return JSON.stringify(value);
   }
 
+  function hasActiveExamInteraction() {
+    const active = document.activeElement;
+    if (active?.closest?.('#examQuestionAnswerForm, #examScratchpadPanel')) return true;
+    return ['#examAnnotationCanvas', '#examScratchpadCanvas'].some((selector) => {
+      const canvas = $(selector);
+      return Boolean(canvas?.__msfActiveStroke);
+    });
+  }
+
   function applyExamDraftFromCloud(records) {
     const sourceRecords = Array.isArray(records) ? records : [];
     if (sourceRecords.some((record) => !isValidExamDraftPayload(record?.draft))) {
       console.warn('Cloud exam draft payload is incomplete; preserving all local drafts.');
       toast('พบร่างข้อสอบจาก Cloud ที่ไม่สมบูรณ์ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
-      return;
+      return false;
     }
     const incoming = sourceRecords
       .filter((record) => EXAM_DRAFT_UUID_RE.test(String(record?.id || '')) && isValidExamDraftPayload(record?.draft))
@@ -459,9 +479,6 @@
         };
       });
     const current = getExamDraftSyncRecords();
-    const pendingLegacy = incoming.filter((record) => record.legacyIdPending);
-    const cloudRecords = incoming.filter((record) => !record.legacyIdPending);
-    const matchedLegacyIds = new Set();
     const comparableDraft = (value) => {
       const copy = JSON.parse(JSON.stringify(value || {}));
       delete copy.draftId;
@@ -469,36 +486,88 @@
       delete copy.questionNavPage;
       delete copy.showAllQuestions;
       delete copy.examMenuOpen;
+      delete copy.savedAt;
+      delete copy.remainingSeconds;
+      delete copy.elapsedSeconds;
       return stableExamDraftValue(copy);
     };
+    const comparableRecords = (items) => items.map((record) => ({
+      id: String(record.id),
+      draft: comparableDraft(record.draft)
+    })).sort((a, b) => a.id.localeCompare(b.id));
+
+    const pendingLegacy = incoming.filter((record) => record.legacyIdPending);
+    const cloudRecords = incoming.filter((record) => !record.legacyIdPending);
+    const matchedLegacyIds = new Set();
     pendingLegacy.forEach((legacy) => {
-      if (cloudRecords.some((remote) => comparableDraft(remote.draft) === comparableDraft(legacy.draft))) matchedLegacyIds.add(legacy.id);
+      if (cloudRecords.some((remote) => comparableDraft(remote.draft) === comparableDraft(legacy.draft))) {
+        matchedLegacyIds.add(legacy.id);
+      }
     });
     const deduplicated = [...new Map(incoming.filter((record) => !matchedLegacyIds.has(record.id))
       .map((record) => [record.id, record])).values()]
       .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
-    if (stableExamDraftValue(current) === stableExamDraftValue(deduplicated)) return;
+    if (stableExamDraftValue(current) === stableExamDraftValue(deduplicated)) return false;
 
     const activeId = activeExamSession && !activeExamSession.reviewOnly
       ? String(activeExamSession.draftId || '') : '';
     const currentActive = current.find((record) => record.id === activeId);
     const incomingActive = deduplicated.find((record) => record.id === activeId);
-    const activeChanged = Boolean(activeId && stableExamDraftValue(currentActive) !== stableExamDraftValue(incomingActive));
-    if (activeChanged) clearExamTimer();
+    const activeChanged = Boolean(activeId &&
+      comparableDraft(currentActive?.draft) !== comparableDraft(incomingActive?.draft));
+    const preserveActiveDraft = Boolean(activeChanged && currentActive && hasActiveExamInteraction());
+    const activePracticeElapsedMs = activeChanged && !preserveActiveDraft && activeExamSession?.mode === 'practice'
+      ? getPracticeElapsedMs(activeExamSession) : 0;
+
+    let recordsToStore = deduplicated;
+    if (preserveActiveDraft) {
+      recordsToStore = deduplicated.filter((record) => record.id !== activeId);
+      recordsToStore.push(currentActive);
+      recordsToStore.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+    }
+    const meaningfulChanges =
+      stableExamDraftValue(comparableRecords(current)) !==
+      stableExamDraftValue(comparableRecords(recordsToStore));
+
     try {
-      writeExamDraftRecords(deduplicated);
+      writeExamDraftRecords(recordsToStore);
     } catch (error) {
       console.error('Could not apply Cloud exam drafts:', error);
       toast('รับร่างข้อสอบจาก Cloud ไม่สำเร็จ · คงข้อมูลในอุปกรณ์นี้ไว้ก่อน');
-      return;
+      return false;
     }
-    if (activeChanged) {
+
+    if (activeChanged && !preserveActiveDraft) {
+      const activeUiState = activeExamSession ? {
+        examMenuOpen: Boolean(activeExamSession.examMenuOpen),
+        scratchpadOpen: Boolean(activeExamSession.scratchpadOpen),
+        scratchpadMaximized: Boolean(activeExamSession.scratchpadMaximized),
+        scratchpadRect: activeExamSession.scratchpadRect ? { ...activeExamSession.scratchpadRect } : null,
+        annotationTool: activeExamSession.annotationTool,
+        annotationColor: activeExamSession.annotationColor,
+        questionNavPage: activeExamSession.questionNavPage,
+        showAllQuestions: activeExamSession.showAllQuestions
+      } : null;
+      if (activeExamSession?.mode === 'practice') pausePracticeExamStopwatch(activeExamSession);
+      clearExamTimer();
       activeExamSession = incomingActive ? readSavedExamDraft(activeId) : null;
+      if (activeExamSession && activeUiState) Object.assign(activeExamSession, activeUiState);
+      if (activeExamSession?.mode === 'practice') {
+        activeExamSession.practiceElapsedMs = Math.max(
+          Number(activeExamSession.practiceElapsedMs) || 0,
+          activePracticeElapsedMs
+        );
+        if (currentPage === 'quizgen') {
+          startPracticeExamStopwatch(activeExamSession);
+          persistExamDraft(activeExamSession);
+        }
+      }
       if (!activeExamSession) quizGenView = 'library';
     }
+    return meaningfulChanges;
   }
 
-  function persistExamDraft(session = activeExamSession) {
+  function persistExamDraft(session = activeExamSession, options = {}) {
     if (!session || session.finished || session.reviewOnly) return false;
     try {
       const now = Date.now();
@@ -506,7 +575,13 @@
         ? String(session.draftId) : createExamDraftId();
       session.draftId = draftId;
       const snapshot = JSON.parse(JSON.stringify(session));
+      if (snapshot.mode === 'practice') {
+        snapshot.practiceElapsedMs = getPracticeElapsedMs(session);
+      }
       delete snapshot.timerId;
+      delete snapshot.practiceStartedAt;
+      delete snapshot.practiceTimerId;
+      delete snapshot.practiceLastCheckpointAt;
       delete snapshot.questionNavPage;
       delete snapshot.showAllQuestions;
       delete snapshot.examMenuOpen;
@@ -527,7 +602,7 @@
       if (existingIndex >= 0) records[existingIndex] = record;
       else records.push(record);
       writeExamDraftRecords(records);
-      notifyExamDraftCloudChange();
+      if (options.notifyCloud !== false) notifyExamDraftCloudChange();
       return true;
     } catch (error) {
       console.warn('Could not save exam draft:', error);
@@ -555,7 +630,6 @@
   function clearAllExamDrafts() {
     try {
       writeExamDraftRecords([]);
-      examDraftDetailsOpen.clear();
       notifyExamDraftCloudChange();
     } catch (error) {
       console.warn('Could not clear all saved exam drafts:', error);
@@ -563,7 +637,7 @@
   }
 
   function resumeSavedExam(draftId = '') {
-    const savedDraft = draftId
+    let savedDraft = draftId
       ? readSavedExamDraft(draftId)
       : activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly
         ? activeExamSession : readSavedExamDraft();
@@ -572,16 +646,24 @@
       render();
       return;
     }
-    if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly &&
-        String(activeExamSession.draftId || '') !== String(savedDraft.draftId || '')) {
+    if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      const previousDraftId = String(activeExamSession.draftId || '');
+      pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
+      if (previousDraftId && previousDraftId === String(savedDraft.draftId || '') && savedDraft !== activeExamSession) {
+        savedDraft = readSavedExamDraft(previousDraftId) || savedDraft;
+      }
     }
     clearExamTimer();
     activeExamSession = savedDraft;
     activeExamSession.timerId = null;
+    activeExamSession.practiceStartedAt = 0;
+    activeExamSession.practiceTimerId = null;
+    activeExamSession.practiceLastCheckpointAt = 0;
     goTo('quizgen');
     if (activeExamSession.mode === 'timed') startExamTimer();
+    else startPracticeExamStopwatch();
   }
 
   function toast(message) {
@@ -603,6 +685,7 @@
     // The saved draft remains available through the Dashboard resume action.
     if (page !== 'quizgen' && activeExamSession) {
       if (!activeExamSession.finished) {
+        pausePracticeExamStopwatch(activeExamSession);
         captureCurrentExamQuestionDraft();
         persistExamDraft(activeExamSession);
       }
@@ -636,8 +719,151 @@
     typesetQuizGenMath($('#pageContent'));
   });
 
-  function render() {
+  function isEditableControl(element) {
+    return Boolean(element?.matches?.('input, textarea, select, [contenteditable="true"]'));
+  }
+
+  function hasActivePointerInteraction() {
+    const hasStroke = ['#examAnnotationCanvas', '#examScratchpadCanvas'].some((selector) => {
+      const canvas = $(selector);
+      return Boolean(canvas?.__msfActiveStroke);
+    });
+    const isDragging = $$('[data-scratchpad-drag-handle], .exam-scratchpad-paper')
+      .some((surface) => surface.__msfActivePointerId !== undefined);
+    return hasStroke || isDragging;
+  }
+
+  function hasActiveUiInteraction() {
+    return isEditableControl(document.activeElement) || hasActivePointerInteraction();
+  }
+
+  function capturePendingFormState() {
+    const active = document.activeElement;
+    if (!isEditableControl(active)) return null;
     const container = $('#pageContent');
+    const form = active.closest?.('form');
+    if (!form || !container?.contains(form)) {
+      return {
+        formIndex: -1,
+        fields: [{
+          index: -1, id: active.id || '', name: active.name || '',
+          tag: active.tagName, type: active.type || '',
+          value: active.isContentEditable ? active.textContent : active.value,
+          checked: Boolean(active.checked)
+        }]
+      };
+    }
+    const forms = Array.from(container.querySelectorAll('form'));
+    return {
+      formIndex: forms.indexOf(form),
+      formId: form.id || '',
+      fields: Array.from(form.elements).map((field, index) => ({
+        index, id: field.id || '', name: field.name || '',
+        tag: field.tagName, type: field.type || '',
+        value: field.type === 'file' ? '' : field.value,
+        checked: Boolean(field.checked),
+        selectedValues: field.tagName === 'SELECT' && field.multiple
+          ? Array.from(field.selectedOptions).map((option) => option.value) : null
+      })).filter((field) => field.type !== 'file')
+    };
+  }
+
+  function restorePendingFormState(container, snapshot) {
+    if (!snapshot || !container) return;
+    const forms = Array.from(container.querySelectorAll('form'));
+    const form = snapshot.formId
+      ? forms.find((item) => item.id === snapshot.formId)
+      : forms[snapshot.formIndex];
+    const controls = form
+      ? Array.from(form.elements)
+      : Array.from(container.querySelectorAll('input, textarea, select, [contenteditable="true"]'));
+    snapshot.fields.forEach((saved) => {
+      let field = saved.index >= 0 ? controls[saved.index] : null;
+      if (!field || (saved.id && field.id !== saved.id) ||
+          (!saved.id && saved.name && field.name !== saved.name) ||
+          (saved.tag && field.tagName !== saved.tag)) {
+        field = saved.id
+          ? document.getElementById(saved.id)
+          : controls.find((candidate) => candidate.name === saved.name && candidate.tagName === saved.tag);
+      }
+      if (!field || saved.type === 'file') return;
+      if (field.type === 'checkbox' || field.type === 'radio') field.checked = Boolean(saved.checked);
+      else if (field.isContentEditable) field.textContent = String(saved.value ?? '');
+      else if (saved.selectedValues && field.multiple) {
+        Array.from(field.options).forEach((option) => {
+          option.selected = saved.selectedValues.includes(option.value);
+        });
+      } else if ('value' in field) field.value = String(saved.value ?? '');
+    });
+  }
+
+  function schedulePendingCloudRenderFlush(delay = 260) {
+    if (!pendingCloudRender) return;
+    clearTimeout(pendingCloudRenderTimer);
+    pendingCloudRenderTimer = window.setTimeout(() => {
+      pendingCloudRenderTimer = null;
+      flushPendingCloudRender();
+    }, delay);
+  }
+
+  function flushPendingCloudRender() {
+    if (!pendingCloudRender || hasActiveUiInteraction()) return false;
+    clearTimeout(pendingCloudRenderTimer);
+    pendingCloudRenderTimer = null;
+    const formSnapshot = pendingCloudFormSnapshot;
+    pendingCloudFormSnapshot = null;
+    pendingCloudRender = false;
+    render({ preserveUi: true, flushPending: true, formSnapshot });
+    return true;
+  }
+
+  function getExamDraftCenterViewFingerprint() {
+    const visibleDraftState = getExamDraftSyncRecords().map((record) => {
+      const draft = record?.draft || {};
+      const status = Array.isArray(draft.answerStatus) ? draft.answerStatus : [];
+      return {
+        id: String(record?.id || ''),
+        title: String(draft.title || ''),
+        subjectId: String(draft.subjectId || ''),
+        total: Array.isArray(draft.questions) ? draft.questions.length : 0,
+        answered: status.filter(Boolean).length,
+        index: Math.max(0, Number(draft.index) || 0),
+        mode: String(draft.mode || ''),
+        deadlineAt: Number(draft.deadlineAt) || 0,
+        practiceElapsedMs: Math.max(0, Number(draft.practiceElapsedMs) || 0)
+      };
+    });
+    return stableExamDraftValue(visibleDraftState);
+  }
+
+  function render(options = {}) {
+    const container = $('#pageContent');
+    const existingExamDraftCenter = currentPage === 'quizgen'
+      ? container.querySelector('.exam-draft-center') : null;
+    // Compare against the state represented by the existing DOM, not the already-mutated
+    // storage state. This is essential when a draft is removed before render() runs.
+    const existingExamDraftFingerprint = existingExamDraftCenter
+      ? String(existingExamDraftCenter.dataset.viewFingerprint || '') : '';
+    const preserveUi = Boolean(options.preserveUi || options.flushPending);
+    if (options.preserveUi && hasActiveUiInteraction()) {
+      pendingCloudRender = true;
+      pendingCloudFormSnapshot = capturePendingFormState() || pendingCloudFormSnapshot;
+      return;
+    }
+    if (!options.flushPending) {
+      pendingCloudRender = false;
+      pendingCloudFormSnapshot = null;
+      clearTimeout(pendingCloudRenderTimer);
+      pendingCloudRenderTimer = null;
+    }
+    const scrollState = preserveUi ? {
+      x: Number(window.scrollX) || 0,
+      y: Number(window.scrollY) || 0,
+      pageContentTop: Number(container.scrollTop) || 0,
+      mainAreaTop: Number(document.querySelector('.main-area')?.scrollTop) || 0
+    } : null;
+    const openDetails = preserveUi
+      ? Array.from(container.querySelectorAll('details')).map((item) => Boolean(item.open)) : [];
     try {
       document.body.classList.toggle('exam-focus-mode', currentPage === 'quizgen' && Boolean(activeExamSession));
       document.body.classList.toggle('study-test-focus-mode', currentPage === 'quizgen' && Boolean(activeStudySession?.mode === 'flashcards' && activeStudySession?.testMode));
@@ -652,10 +878,41 @@
         catch (error) { console.warn('Could not clear previous QuizGen math typesetting:', error); }
       }
       container.innerHTML = (pages[currentPage] || renderDashboard)();
+      const renderedExamDraftCenter = currentPage === 'quizgen'
+        ? container.querySelector('.exam-draft-center') : null;
+      const renderedExamDraftFingerprint = renderedExamDraftCenter
+        ? getExamDraftCenterViewFingerprint() : '';
+      if (renderedExamDraftCenter) {
+        renderedExamDraftCenter.dataset.viewFingerprint = renderedExamDraftFingerprint;
+      }
+      let reusedExamDraftCenter = false;
+      if (existingExamDraftCenter && renderedExamDraftCenter &&
+          existingExamDraftFingerprint &&
+          existingExamDraftFingerprint === renderedExamDraftFingerprint) {
+        // Reuse the live card, preserving its animations and visual state.
+        // Only the surrounding QuizGen library content needs to be refreshed.
+        renderedExamDraftCenter.replaceWith(existingExamDraftCenter);
+        reusedExamDraftCenter = true;
+      }
+      if (!reusedExamDraftCenter && container.querySelector('.exam-draft-feed-stage')) {
+        window.requestAnimationFrame(() => syncExamDraftFeedLayout({ animate: false }));
+      }
       if (currentPage === 'planner') queueMyCourseVilleStatusRefresh();
       typesetQuizGenMath(container);
       const legacyDetails = container.querySelector('.legacy-quiz-details');
       if (legacyDetails && legacyDetailsOpen) legacyDetails.open = true;
+      if (preserveUi) {
+        Array.from(container.querySelectorAll('details')).forEach((item, index) => {
+          if (openDetails[index]) item.open = true;
+        });
+        restorePendingFormState(container, options.formSnapshot || null);
+        window.requestAnimationFrame(() => {
+          try { window.scrollTo(scrollState.x, scrollState.y); } catch (error) {}
+          container.scrollTop = scrollState.pageContentTop;
+          const mainArea = document.querySelector('.main-area');
+          if (mainArea) mainArea.scrollTop = scrollState.mainAreaTop;
+        });
+      }
       if (currentPage === 'quizgen' && activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
         initializeExamAnnotationTools();
       } else {
@@ -673,6 +930,7 @@
       container.querySelector('[data-render-retry]')?.addEventListener('click', render);
     }
   }
+
   function renderDashboard() {
     const pending = state.tasks.filter((task) => !task.done);
     const overdue = pending.filter((task) => task.due && task.due < todayISO());
@@ -2108,9 +2366,356 @@
   }
 
 
+
+  function getExamDraftFeedCards() {
+    return Array.from(document.querySelectorAll('.exam-draft-feed-track .exam-draft-item'));
+  }
+
+  function syncExamDraftFeedLayout(options = {}) {
+    const center = document.querySelector('.exam-draft-center');
+    if (!center) return;
+    const stage = center.querySelector('.exam-draft-feed-stage');
+    const track = center.querySelector('.exam-draft-feed-track');
+    const cards = track ? Array.from(track.querySelectorAll('.exam-draft-item')) : [];
+    if (!stage || !track || !cards.length) return;
+
+    let activeCard = cards.find((card) => card.dataset.draftId === String(examDraftActiveId || ''));
+    if (!activeCard) {
+      activeCard = cards[0];
+      examDraftActiveId = activeCard.dataset.draftId || '';
+      examDraftCenterCollapsed = true;
+    }
+
+    const activeIndex = cards.indexOf(activeCard);
+    cards.forEach((card, index) => {
+      const isActive = card === activeCard;
+      const content = card.querySelector('.draft-card-content');
+      const summary = card.querySelector('.collapsed-summary');
+      const toggle = card.querySelector('[data-action="exam-draft-toggle"]');
+      const collapsed = !isActive || examDraftCenterCollapsed;
+
+      card.classList.toggle('is-active', isActive);
+      card.classList.toggle('is-previous', index === activeIndex - 1);
+      card.classList.toggle('is-next', index === activeIndex + 1);
+      card.classList.toggle('is-collapsed', collapsed);
+      card.setAttribute('aria-hidden', String(!isActive));
+      card.inert = !isActive;
+
+      if (content) {
+        content.hidden = collapsed;
+        content.inert = collapsed;
+        content.setAttribute('aria-hidden', String(collapsed));
+      }
+      if (summary) summary.setAttribute('aria-hidden', String(!collapsed));
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.setAttribute('aria-label', collapsed ? 'ขยายข้อสอบฉบับร่าง' : 'ย่อข้อสอบฉบับร่าง');
+        toggle.title = collapsed ? 'ขยาย' : 'ย่อ';
+      }
+    });
+
+    const counter = center.querySelector('.edc-draft-counter');
+    if (counter) counter.textContent = 'DRAFT ' + (activeIndex + 1) + ' / ' + cards.length;
+
+    // The stage measures only the active card. The stage and track themselves
+    // stay transparent and do not clip the outgoing/incoming card animation.
+    const stageHeight = Math.max(1, Math.ceil(
+      activeCard.getBoundingClientRect().height || activeCard.scrollHeight || (examDraftCenterCollapsed ? 56 : 70)
+    ));
+    stage.style.height = stageHeight + 'px';
+    track.style.height = stageHeight + 'px';
+    track.style.transform = 'none';
+
+    if (options.animate === false) {
+      stage.style.transition = 'none';
+      window.requestAnimationFrame(() => stage.style.removeProperty('transition'));
+    }
+  }
+
+  function setExamDraftCardExpanded(draftId, expanded) {
+    if (String(draftId || '') !== String(examDraftActiveId || '') || examDraftFeedWheelLocked) return;
+
+    const center = document.querySelector('.exam-draft-center');
+    const stage = center?.querySelector('.exam-draft-feed-stage');
+    const track = center?.querySelector('.exam-draft-feed-track');
+    const card = getExamDraftFeedCards().find((item) => item.dataset.draftId === String(draftId || ''));
+    if (!center || !stage || !track || !card || expanded === !examDraftCenterCollapsed) return;
+
+    const startCardHeight = Math.max(1, Math.ceil(card.getBoundingClientRect().height));
+    const startStageHeight = Math.max(1, Math.ceil(stage.getBoundingClientRect().height));
+    const startTrackHeight = Math.max(1, Math.ceil(track.getBoundingClientRect().height));
+    const startPadding = getComputedStyle(card).padding;
+    const startRadius = getComputedStyle(card).borderRadius;
+    const originalCardTransition = card.style.transition;
+    const originalStageTransition = stage.style.transition;
+    const originalTrackTransition = track.style.transition;
+    const originalContentStyle = card.querySelector('.draft-card-content')?.getAttribute('style') ?? null;
+    const originalSummaryStyle = card.querySelector('.collapsed-summary')?.getAttribute('style') ?? null;
+    const content = card.querySelector('.draft-card-content');
+    const summary = card.querySelector('.collapsed-summary');
+    const prefersReducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const restoreTransition = (element, value) => {
+      if (value) element.style.transition = value;
+      else element.style.removeProperty('transition');
+    };
+    const restoreInlineStyle = (element, value) => {
+      if (!element) return;
+      if (value === null) element.removeAttribute('style');
+      else element.setAttribute('style', value);
+    };
+
+    const cleanupOverlays = () => {
+      restoreInlineStyle(content, originalContentStyle);
+      restoreInlineStyle(summary, originalSummaryStyle);
+    };
+
+    // Read the compact/expanded target layout using the same card element.
+    // The summary is temporarily anchored to the card's lower edge as an
+    // overlay, so it stays in place while the expanded content folds into it.
+    card.style.transition = 'none';
+    stage.style.transition = 'none';
+    track.style.transition = 'none';
+    examDraftCenterCollapsed = !expanded;
+    syncExamDraftFeedLayout();
+
+    if (summary) {
+      summary.style.display = 'flex';
+      summary.style.position = 'absolute';
+      summary.style.left = '0';
+      summary.style.right = '0';
+      summary.style.bottom = '0';
+      summary.style.zIndex = '3';
+      summary.style.pointerEvents = 'none';
+      summary.style.opacity = expanded ? '1' : '0';
+    }
+    if (content && !expanded) {
+      // Keep the outgoing expanded information visible as a non-interactive
+      // overlay until its opacity animation finishes; it no longer affects
+      // the compact target's measured height.
+      content.hidden = false;
+      content.inert = true;
+      content.setAttribute('aria-hidden', 'true');
+      content.style.position = 'absolute';
+      content.style.inset = '0';
+      content.style.zIndex = '2';
+      content.style.overflow = 'hidden';
+      content.style.pointerEvents = 'none';
+      content.style.opacity = '1';
+    } else if (content) {
+      content.style.opacity = '0';
+    }
+
+    const targetCardHeight = Math.max(1, Math.ceil(card.getBoundingClientRect().height));
+    const targetStageHeight = Math.max(1, Math.ceil(stage.getBoundingClientRect().height));
+    const targetTrackHeight = Math.max(1, Math.ceil(track.getBoundingClientRect().height));
+    const targetPadding = getComputedStyle(card).padding;
+    const targetRadius = getComputedStyle(card).borderRadius;
+
+    // Reset to the starting geometry before playing. Since the parent is
+    // bottom-fixed, animating the card and stage heights together keeps the
+    // lower edge stationary in both directions.
+    card.style.height = startCardHeight + 'px';
+    stage.style.height = startStageHeight + 'px';
+    track.style.height = startTrackHeight + 'px';
+    void card.offsetHeight;
+    void stage.offsetHeight;
+    restoreTransition(card, originalCardTransition);
+    restoreTransition(stage, originalStageTransition);
+    restoreTransition(track, originalTrackTransition);
+
+    const finishMorph = () => {
+      card.style.removeProperty('height');
+      cleanupOverlays();
+      stage.style.transition = 'none';
+      track.style.transition = 'none';
+      stage.style.height = targetStageHeight + 'px';
+      track.style.height = targetTrackHeight + 'px';
+      syncExamDraftFeedLayout();
+      window.requestAnimationFrame(() => {
+        restoreTransition(stage, originalStageTransition);
+        restoreTransition(track, originalTrackTransition);
+      });
+      clearTimeout(examDraftFeedUnlockTimer);
+      examDraftFeedUnlockTimer = null;
+      examDraftFeedWheelLocked = false;
+    };
+
+    if (prefersReducedMotion || typeof card.animate !== 'function') {
+      finishMorph();
+      return;
+    }
+
+    examDraftFeedWheelLocked = true;
+    clearTimeout(examDraftFeedUnlockTimer);
+    const duration = 460;
+    const easing = 'cubic-bezier(.22,.72,.24,1)';
+    const startKeyframe = {
+      height: startCardHeight + 'px',
+      padding: startPadding,
+      borderRadius: startRadius
+    };
+    const targetKeyframe = {
+      height: targetCardHeight + 'px',
+      padding: targetPadding,
+      borderRadius: targetRadius
+    };
+    const cardAnimation = card.animate([startKeyframe, targetKeyframe], { duration, easing, fill: 'both' });
+    const stageAnimation = stage.animate(
+      [{ height: startStageHeight + 'px' }, { height: targetStageHeight + 'px' }],
+      { duration, easing, fill: 'both' }
+    );
+    const trackAnimation = track.animate(
+      [{ height: startTrackHeight + 'px' }, { height: targetTrackHeight + 'px' }],
+      { duration, easing, fill: 'both' }
+    );
+    const contentAnimation = content
+      ? content.animate(
+          expanded ? [{ opacity: 0.15 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+          { duration: expanded ? 320 : 250, easing: 'ease-out', fill: 'both' }
+        )
+      : null;
+    const summaryAnimation = summary
+      ? summary.animate(
+          expanded ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }],
+          { duration: 250, easing: 'ease-out', fill: 'both' }
+        )
+      : null;
+    let finished = false;
+    const completeMorph = () => {
+      if (finished) return;
+      finished = true;
+      cardAnimation.cancel();
+      stageAnimation.cancel();
+      trackAnimation.cancel();
+      contentAnimation?.cancel();
+      summaryAnimation?.cancel();
+      finishMorph();
+    };
+
+    cardAnimation.onfinish = completeMorph;
+    examDraftFeedUnlockTimer = window.setTimeout(completeMorph, duration + 120);
+  }
+  function moveExamDraftFeed(direction) {
+    if (examDraftFeedWheelLocked) return false;
+    const cards = getExamDraftFeedCards();
+    if (cards.length < 2) return false;
+
+    const currentIndex = cards.findIndex((card) => card.dataset.draftId === String(examDraftActiveId || ''));
+    const nextIndex = Math.max(0, Math.min(cards.length - 1, (currentIndex < 0 ? 0 : currentIndex) + direction));
+    if (nextIndex === currentIndex) return false;
+
+    const currentCard = currentIndex >= 0 ? cards[currentIndex] : null;
+    const nextCard = cards[nextIndex];
+    if (!currentCard || !nextCard) return false;
+
+    examDraftFeedWheelLocked = true;
+    clearTimeout(examDraftFeedUnlockTimer);
+    const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const wasCollapsed = examDraftCenterCollapsed;
+    const transitionMs = 500;
+    const leaveClass = direction > 0 ? 'is-sliding-out-up' : 'is-sliding-out-down';
+    const enterClass = direction > 0 ? 'is-sliding-in-from-bottom' : 'is-sliding-in-from-top';
+
+    const unlockFeed = () => {
+      examDraftFeedUnlockTimer = window.setTimeout(() => {
+        examDraftFeedWheelLocked = false;
+        examDraftFeedUnlockTimer = null;
+      }, 60);
+    };
+
+    const finishMove = () => {
+      currentCard.classList.remove('is-sliding-out', 'is-sliding-out-up', 'is-sliding-out-down', 'is-sliding-out-now');
+      nextCard.classList.remove('is-sliding-in', 'is-sliding-in-from-bottom', 'is-sliding-in-from-top', 'is-sliding-in-now');
+      examDraftActiveId = nextCard.dataset.draftId || '';
+      // Preserve the current view mode. When expanded, the incoming card is
+      // expanded before it enters, so both complete Draft blocks slide past.
+      examDraftCenterCollapsed = wasCollapsed;
+      syncExamDraftFeedLayout();
+      unlockFeed();
+    };
+
+    // Prepare the incoming card in the same collapsed/expanded state as the
+    // current card while keeping it inert until the transition has completed.
+    if (!wasCollapsed) {
+      nextCard.classList.remove('is-collapsed');
+      const nextContent = nextCard.querySelector('.draft-card-content');
+      const nextSummary = nextCard.querySelector('.collapsed-summary');
+      const nextToggle = nextCard.querySelector('[data-action="exam-draft-toggle"]');
+      if (nextContent) {
+        nextContent.hidden = false;
+        nextContent.inert = true;
+        nextContent.setAttribute('aria-hidden', 'true');
+      }
+      if (nextSummary) nextSummary.setAttribute('aria-hidden', 'true');
+      if (nextToggle) {
+        nextToggle.setAttribute('aria-expanded', 'true');
+        nextToggle.setAttribute('aria-label', 'ย่อข้อสอบฉบับร่าง');
+        nextToggle.title = 'ย่อ';
+      }
+    }
+
+    // Start with the current card centered and the adjacent card just outside
+    // the slot. Both full cards travel together in the same scroll step.
+    currentCard.classList.add('is-sliding-out', leaveClass);
+    nextCard.classList.add('is-sliding-in', enterClass);
+    void currentCard.offsetWidth;
+    void nextCard.offsetWidth;
+
+    if (reducedMotion) {
+      finishMove();
+      return true;
+    }
+
+    window.requestAnimationFrame(() => {
+      currentCard.classList.add('is-sliding-out-now');
+      nextCard.classList.add('is-sliding-in-now');
+      examDraftFeedUnlockTimer = window.setTimeout(finishMove, transitionMs);
+    });
+    return true;
+  }
+  function handleExamDraftFeedWheel(event) {
+    const stage = event.target?.closest?.('.exam-draft-feed-stage');
+    if (!stage || Math.abs(event.deltaY) < 12) return;
+    if (event.target?.closest?.('button, a, input, select, textarea, [contenteditable="true"]')) return;
+    const direction = event.deltaY > 0 ? 1 : -1;
+    const cards = getExamDraftFeedCards();
+    const currentIndex = cards.findIndex((card) => card.dataset.draftId === String(examDraftActiveId || ''));
+    const canMove = currentIndex + direction >= 0 && currentIndex + direction < cards.length;
+    if (!canMove) return;
+    event.preventDefault();
+    if (examDraftFeedWheelLocked) return;
+    moveExamDraftFeed(direction);
+  }
+
+  function truncateExamDraftDisplayTitle(value, maxLength = 12) {
+    const fullTitle = String(value || '').trim();
+    if (!fullTitle) return 'ข้อสอบฉบับร่าง';
+
+    let characters;
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      const segmenter = new Intl.Segmenter('th', { granularity: 'grapheme' });
+      characters = Array.from(segmenter.segment(fullTitle), (part) => part.segment);
+    } else {
+      // Fallback keeps combining marks attached to their preceding character.
+      characters = fullTitle.match(/\P{M}\p{M}*|\p{M}+/gu) || Array.from(fullTitle);
+    }
+    if (characters.length <= maxLength) return fullTitle;
+    return characters.slice(0, maxLength).join('').trimEnd() + '...';
+  }
+
   function renderExamDraftCenter() {
     const drafts = getExamDraftSyncRecords();
-    if (!drafts.length) return '';
+    if (!drafts.length) {
+      examDraftActiveId = '';
+      examDraftCenterCollapsed = true;
+      return '';
+    }
+    if (!drafts.some((record) => String(record.id) === String(examDraftActiveId || ''))) {
+      examDraftActiveId = String(drafts[0].id);
+      examDraftCenterCollapsed = true;
+    }
+
+    const currentDraftIndex = Math.max(0, drafts.findIndex((record) => String(record.id) === String(examDraftActiveId || '')));
     const draftItems = drafts.map((record) => {
       const draft = record.draft;
       const total = draft.questions.length;
@@ -2120,51 +2725,79 @@
       const savedLabel = savedAt
         ? new Date(savedAt).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
         : 'ยังไม่มีข้อมูลเวลาบันทึก';
-      const modeLabel = draft.mode === 'timed' ? 'สอบจับเวลา' : 'โหมดฝึก';
+      const modeLabel = draft.mode === 'timed' ? 'Timed Exam' : 'Practice Mode';
       const timeLabel = draft.mode === 'timed'
-        ? (Number(draft.deadlineAt) <= Date.now() ? 'หมดเวลาแล้ว' : 'เหลือเวลา ' + formatExamTime(Math.max(0, Math.ceil((Number(draft.deadlineAt) - Date.now()) / 1000))))
-        : 'ข้อปัจจุบัน ' + (Math.max(0, Number(draft.index) || 0) + 1) + ' / ' + total;
+        ? (Number(draft.deadlineAt) <= Date.now() ? 'หมดเวลาแล้ว' : formatExamTime(Math.max(0, Math.ceil((Number(draft.deadlineAt) - Date.now()) / 1000))))
+        : formatExamTime(Math.floor(Math.max(0, Number(draft.practiceElapsedMs) || 0) / 1000));
       const draftSubject = draft.subjectId ? subjectName(draft.subjectId) : '';
-      const draftDisplayName = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา'
-        ? draftSubject + ' - ' + (draft.title || 'ข้อสอบที่ทำค้างไว้')
-        : (draft.title || 'ข้อสอบที่ทำค้างไว้');
+      const subjectLabel = draftSubject && draftSubject !== 'ไม่ระบุรายวิชา' ? draftSubject : 'ไม่ระบุรายวิชา';
+      const title = draft.title || 'ข้อสอบฉบับร่าง';
       const id = escapeHTML(record.id);
-      const detailsOpen = examDraftDetailsOpen.has(record.id);
-      const startedLabel = Number(draft.startedAt) ? new Date(Number(draft.startedAt)).toLocaleString('th-TH') : 'ไม่ระบุ';
-      const durationDetail = draft.mode === 'timed' ? (Number(draft.durationMinutes) || 0) + ' นาที' : 'ไม่จำกัดเวลา';
-      const deadlineDetail = draft.mode === 'timed' && Number(draft.deadlineAt)
-        ? new Date(Number(draft.deadlineAt)).toLocaleString('th-TH') : 'ไม่มี';
-      const detailsMarkup = detailsOpen
-        ? '<div class="exam-draft-detail"><span><b>รายวิชา</b>' + escapeHTML(draftSubject || 'ไม่ระบุรายวิชา') + '</span>' +
-          '<span><b>ชุดข้อสอบ</b>' + escapeHTML(draft.setId || 'ไม่ระบุ') + '</span>' +
-          '<span><b>จำนวนข้อ</b>' + total + ' ข้อ</span>' +
-          '<span><b>รูปแบบเวลา</b>' + escapeHTML(durationDetail) + '</span>' +
-          '<span><b>เริ่มทำเมื่อ</b>' + escapeHTML(startedLabel) + '</span>' +
-          '<span><b>กำหนดหมดเวลา</b>' + escapeHTML(deadlineDetail) + '</span></div>' : '';
-      return '<article class="exam-draft-item" data-draft-id="' + id + '">' +
-        '<div class="exam-draft-item-copy"><div class="exam-draft-item-title-row"><h3>' + escapeHTML(draftDisplayName) + '</h3>' +
-        '<span class="exam-draft-mode">' + escapeHTML(modeLabel) + '</span></div>' +
-        '<div class="exam-draft-center-meta"><span>' + answered + ' / ' + total + ' ข้อที่ตอบแล้ว</span><span>' + escapeHTML(timeLabel) + '</span></div>' +
-        '<div class="exam-draft-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
-        '<span style="width:' + progress + '%"></span></div>' +
-        '<small>บันทึกล่าสุด ' + escapeHTML(savedLabel) + '</small></div>' +
-        '<div class="exam-draft-item-actions"><button type="button" class="btn btn-primary" data-action="exam-session-resume" data-draft-id="' + id + '">ทำต่อ →</button>' +
-        '<button type="button" class="btn btn-outline" data-action="exam-draft-details-toggle" data-draft-id="' + id + '" aria-expanded="' + detailsOpen + '">รายละเอียด</button>' +
-        '<button type="button" class="btn btn-outline exam-draft-discard-button" data-action="exam-draft-discard" data-draft-id="' + id + '">ลบร่าง</button></div>' + detailsMarkup + '</article>';
+      const artId = 'edc-' + String(record.id).replace(/[^a-zA-Z0-9_-]/g, '');
+      const titleFullSafe = escapeHTML(title);
+      const titleSafe = escapeHTML(truncateExamDraftDisplayTitle(title, 12));
+      const subjectSafe = escapeHTML(subjectLabel);
+      const modeIcon = draft.mode === 'timed'
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2.5"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="8" r="2.5"/><path d="M2.8 19c.4-3.2 2.2-5 5.2-5s4.8 1.8 5.2 5M14 14.4c3.9-.6 6.5 1.1 6.9 4.6"/></svg>';
+      const savedIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h3M8 16.5h2"/></svg>';
+      const progressIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M6.5 16V10M12 16V5M17.5 16v-8"/></svg>';
+      const timeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>';
+      const docIcon = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 10.5h19l11 11v17"/><path d="M37 10.5v12h11"/><path d="M24 31h13M24 39h9"/><path d="M18 10.5v39a4 4 0 0 0 4 4h10"/><circle cx="43.5" cy="45" r="10.5"/><path d="M43.5 39v6.5l4.2 2.5"/></svg>';
+      const illustration = '<svg viewBox="0 0 420 250" role="presentation" aria-hidden="true">' +
+        '<defs><linearGradient id="' + artId + '-orbit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--edc-art-blue)"/><stop offset=".48" stop-color="var(--edc-art-purple)"/><stop offset="1" stop-color="var(--edc-art-blue)"/></linearGradient>' +
+        '<linearGradient id="' + artId + '-paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--edc-art-paper)"/><stop offset="1" stop-color="var(--edc-art-paper-end)"/></linearGradient>' +
+        '<linearGradient id="' + artId + '-clock" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--edc-art-clock)"/><stop offset="1" stop-color="var(--edc-art-clock-end)"/></linearGradient>' +
+        '<filter id="' + artId + '-shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="8"/></filter></defs>' +
+        '<ellipse cx="215" cy="128" rx="170" ry="61" transform="rotate(-13 215 128)" fill="none" stroke="url(#' + artId + '-orbit)" stroke-width="3.2" opacity=".78"/>' +
+        '<ellipse cx="215" cy="128" rx="130" ry="82" transform="rotate(19 215 128)" fill="none" stroke="var(--edc-art-line)" stroke-width="1.5" opacity=".75"/>' +
+        '<ellipse cx="215" cy="128" rx="174" ry="61" transform="rotate(-13 215 128)" fill="none" stroke="var(--edc-art-glow)" stroke-width="12" opacity=".16" filter="url(#' + artId + '-shadow)"/>' +
+        '<path d="M80 116l4 10 10 4-10 4-4 10-4-10-10-4 10-4zM328 40l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="var(--edc-art-star)"/>' +
+        '<circle cx="57" cy="72" r="2.5" fill="var(--edc-art-star)"/><circle cx="360" cy="175" r="2" fill="var(--edc-art-star)"/>' +
+        '<g transform="translate(150 25) rotate(8 75 85)"><rect x="8" y="10" width="148" height="178" rx="18" fill="var(--edc-art-glow)" opacity=".28" filter="url(#' + artId + '-shadow)"/>' +
+        '<rect x="10" y="5" width="148" height="178" rx="17" fill="url(#' + artId + '-paper)" stroke="var(--edc-art-paper-border)" stroke-width="1.5"/>' +
+        '<rect x="31" y="34" width="16" height="16" rx="5" fill="var(--edc-art-check-bg)"/><path d="m35 42 4 4 7-9" fill="none" stroke="var(--edc-art-check)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<rect x="57" y="36" width="73" height="7" rx="3.5" fill="var(--edc-art-paper-line)"/><rect x="57" y="49" width="53" height="5" rx="2.5" fill="var(--edc-art-paper-line)" opacity=".65"/>' +
+        '<rect x="31" y="75" width="16" height="16" rx="5" fill="var(--edc-art-check-bg)"/><path d="m35 83 4 4 7-9" fill="none" stroke="var(--edc-art-check)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<rect x="57" y="77" width="78" height="7" rx="3.5" fill="var(--edc-art-paper-line)"/><rect x="57" y="90" width="48" height="5" rx="2.5" fill="var(--edc-art-paper-line)" opacity=".65"/>' +
+        '<rect x="31" y="116" width="16" height="16" rx="5" fill="var(--edc-art-check-bg)"/><path d="m35 124 4 4 7-9" fill="none" stroke="var(--edc-art-check)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<rect x="57" y="118" width="68" height="7" rx="3.5" fill="var(--edc-art-paper-line)"/><rect x="57" y="131" width="58" height="5" rx="2.5" fill="var(--edc-art-paper-line)" opacity=".65"/></g>' +
+        '<g transform="translate(267 123)"><circle cx="47" cy="47" r="47" fill="var(--edc-art-glow)" opacity=".34" filter="url(#' + artId + '-shadow)"/>' +
+        '<circle cx="47" cy="47" r="43" fill="url(#' + artId + '-clock)" stroke="var(--edc-art-clock-border)" stroke-width="3"/>' +
+        '<circle cx="47" cy="47" r="33" fill="none" stroke="var(--edc-art-clock-inner)" stroke-width="1.2" opacity=".55"/><path d="M47 25v23l17 9" fill="none" stroke="var(--edc-art-clock-hand)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
+
+      return '<article class="exam-draft-item draft-card is-collapsed" data-draft-id="' + id + '">' +
+        '<div class="card-aura aura-one" aria-hidden="true"></div><div class="card-aura aura-two" aria-hidden="true"></div>' +
+        '<button class="minimize-toggle" type="button" data-action="exam-draft-toggle" data-draft-id="' + id + '" aria-expanded="false" aria-label="ขยายข้อสอบฉบับร่าง" title="ขยาย">' +
+        '<svg class="minimize-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg><svg class="expand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' +
+        '<div class="collapsed-summary" aria-hidden="true"><div class="collapsed-draft-icon">' + docIcon + '</div>' +
+        '<div class="collapsed-copy"><span class="collapsed-eyebrow">EXAM DRAFT CENTER</span><strong title="' + titleFullSafe + '">' + titleSafe + ' <span>·</span> ' + subjectSafe + '</strong></div></div>' +
+        '<div class="draft-card-content" hidden aria-hidden="true" inert>' +
+        '<div class="draft-card-main">' +
+        '<div class="hero-row"><div class="hero-copy"><div class="hero-heading-row"><div class="draft-icon">' + docIcon +
+        '</div><div class="heading-divider" aria-hidden="true"></div><div class="heading-copy"><div class="eyebrow">EXAM DRAFT CENTER</div>' +
+        '<h1 title="' + titleFullSafe + '">' + titleSafe + '</h1><p class="exam-subtitle">' + subjectSafe + ' <span class="subtitle-separator">·</span> บันทึกไว้แล้ว กลับมาทำต่อได้ทุกเมื่อ</p>' +
+        '<div class="exam-tags"><span class="tag">' + modeIcon + escapeHTML(modeLabel) + '</span>' +
+        '<span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM8 9h8M8 13h5"/></svg>' + total + ' Questions</span></div></div></div></div>' +
+        '<div class="hero-illustration" aria-hidden="true">' + illustration + '</div></div>' +
+        '<div class="meta-panel" aria-label="รายละเอียดฉบับร่าง">' +
+        '<div class="meta-item"><div class="meta-icon">' + savedIcon + '</div><div class="meta-copy"><span class="meta-label">บันทึกล่าสุด</span><strong>' + escapeHTML(savedLabel) + '</strong></div></div>' +
+        '<div class="meta-item"><div class="meta-icon">' + progressIcon + '</div><div class="meta-copy"><span class="meta-label">ความคืบหน้า</span><strong>' + answered + ' <small>/ ' + total + ' ข้อ</small></strong>' +
+        '<div class="mini-progress" role="progressbar" aria-label="ความคืบหน้าข้อสอบ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '"><span style="width:' + progress + '%"></span></div></div></div>' +
+        '<div class="meta-item"><div class="meta-icon">' + timeIcon + '</div><div class="meta-copy"><span class="meta-label">' + (draft.mode === 'timed' ? 'เวลาสอบที่เหลือ' : 'เวลาที่ใช้') + '</span><strong class="time-value">' + escapeHTML(timeLabel) + '</strong></div></div></div>' +
+        '</div><div class="action-row"><button class="btn edc-btn-primary" type="button" data-action="exam-session-resume" data-draft-id="' + id + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11l3 3v12H5z"/><path d="M8 4.5v6h8v-6M8.5 19.5v-6h7v6"/></svg><span>ทำข้อสอบต่อ</span>' +
+        '<svg class="arrow-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button>' +
+        '<button class="btn edc-btn-secondary" type="button" data-action="exam-draft-discard" data-draft-id="' + id + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg><span>ลบร่าง</span></button></div>' +
+        '</div></article>';
     }).join('');
-    return '<aside class="panel exam-draft-center exam-draft-floating' + (examDraftCenterCollapsed ? ' is-collapsed' : '') + '" aria-label="Exam Draft Center">' +
-      '<div class="exam-draft-center-heading exam-draft-floating-heading"><div>' +
-      '<span class="eyebrow">EXAM DRAFT CENTER</span><h2 id="examDraftCenterTitle">ข้อสอบที่ทำค้างไว้</h2>' +
-      '<p class="exam-draft-floating-subtitle">บันทึกไว้ ' + drafts.length + ' ชุด</p></div>' +
-      '<span class="exam-draft-local-pill">บันทึกในเครื่อง · Cloud Sync</span>' +
-      '<button type="button" class="exam-draft-floating-toggle" data-action="exam-draft-toggle" aria-controls="examDraftFloatingBody" aria-expanded="' + (!examDraftCenterCollapsed) + '" aria-label="' + (examDraftCenterCollapsed ? 'ขยาย Exam Draft Center' : 'ย่อ Exam Draft Center') + '">' +
-      (examDraftCenterCollapsed ? '⌃' : '⌄') + '</button></div>' +
-      '<div class="exam-draft-floating-body" id="examDraftFloatingBody">' +
-      '<div class="exam-draft-list">' + draftItems + '</div>' +
-      '<p class="exam-draft-center-note">แต่ละร่างบันทึกแยกกัน · ร่างที่ยังไม่ส่งจะไม่ถูกนับเป็นผลสอบ · ข้อสอบจับเวลาจะส่งอัตโนมัติเมื่อหมดเวลา</p></div></aside>';
+
+    return '<aside class="exam-draft-center exam-draft-floating" aria-label="Exam Draft Center">' +
+      '<div class="edc-draft-counter" aria-live="polite" aria-atomic="true">DRAFT ' + (currentDraftIndex + 1) + ' / ' + drafts.length + '</div>' +
+      '<div class="exam-draft-feed-stage" role="region" tabindex="0" aria-label="Exam Draft Center">' +
+      '<div class="exam-draft-feed-track">' + draftItems + '</div></div></aside>';
   }
-
-
   function renderNewQuizGen() {
     const sets = getStudySets();
     const exams = getExamSets();
@@ -2286,6 +2919,9 @@
           cardIds: selectedCardIds ? [...selectedCardIds] : null,
           savedQuestionReview: Boolean(options.savedQuestionReview),
           index: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
+          generalIndex: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
+          testIndex: options.testMode && options.startCardId
+            ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
           flipped: false, knownIds: [],
           reviewedCount: 0, includeAll, dueAtStart: stats.due,
           testMode: Boolean(options.testMode), testMenuOpen: false,
@@ -2374,6 +3010,7 @@
         session.flipped = true;
       } else {
         session.index = (session.index + 1) % session.cards.length;
+        session.generalIndex = session.index;
         session.flipped = false;
       }
       render();
@@ -2397,6 +3034,7 @@
     }
     session.cards = shuffled;
     session.index = Math.min(Math.max(currentIndex, 0), shuffled.length - 1);
+    session.generalIndex = session.index;
     session.flipped = wasFlipped;
     render();
   }
@@ -2691,6 +3329,52 @@
     }
   }
 
+  function getPracticeElapsedMs(session = activeExamSession) {
+    if (!session || session.mode !== 'practice') return 0;
+    const savedElapsed = Math.max(0, Number(session.practiceElapsedMs) || 0);
+    const startedAt = Math.max(0, Number(session.practiceStartedAt) || 0);
+    return Math.floor(savedElapsed + (startedAt ? Math.max(0, Date.now() - startedAt) : 0));
+  }
+
+  function updatePracticeExamStopwatch() {
+    const session = activeExamSession;
+    if (!session || session.mode !== 'practice' || session.finished || session.reviewOnly) return;
+    const elapsedMs = getPracticeElapsedMs(session);
+    const display = $('#practiceElapsedClock');
+    if (display) display.textContent = formatExamTime(Math.floor(elapsedMs / 1000));
+
+    const now = Date.now();
+    if (session.practiceLastCheckpointAt && now - session.practiceLastCheckpointAt >= 10000) {
+      session.practiceLastCheckpointAt = now;
+      // Save the accumulated time locally without pushing a Cloud Sync update every tick.
+      persistExamDraft(session, { notifyCloud: false });
+    }
+  }
+
+  function startPracticeExamStopwatch(session = activeExamSession) {
+    if (!session || session.mode !== 'practice' || session.finished || session.reviewOnly) return;
+    if (session.practiceTimerId) clearInterval(session.practiceTimerId);
+    session.practiceElapsedMs = Math.max(0, Number(session.practiceElapsedMs) || 0);
+    session.practiceStartedAt = Date.now();
+    session.practiceLastCheckpointAt = Date.now();
+    updatePracticeExamStopwatch();
+    session.practiceTimerId = window.setInterval(updatePracticeExamStopwatch, 1000);
+  }
+
+  function pausePracticeExamStopwatch(session = activeExamSession) {
+    if (!session || session.mode !== 'practice') return 0;
+    session.practiceElapsedMs = getPracticeElapsedMs(session);
+    session.practiceStartedAt = 0;
+    if (session.practiceTimerId) clearInterval(session.practiceTimerId);
+    session.practiceTimerId = null;
+    session.practiceLastCheckpointAt = 0;
+    const display = $('#practiceElapsedClock');
+    if (display && activeExamSession === session) {
+      display.textContent = formatExamTime(Math.floor(session.practiceElapsedMs / 1000));
+    }
+    return session.practiceElapsedMs;
+  }
+
   function startExamSet(setId, mode = 'practice', durationMinutes = 30, options = {}) {
     quizGenView = 'library';
     viewingAttemptId = '';
@@ -2698,6 +3382,7 @@
     const set = getExamSets().find((item) => item.id === setId);
     if (!set || !set.questions.length) { toast('ไม่พบชุดข้อสอบนี้'); return; }
     if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
     }
@@ -2721,6 +3406,7 @@
       deadlineAt: isTimed ? Date.now() + minutes * 60000 : null,
       remainingSeconds: isTimed ? minutes * 60 : null,
       timerId: null,
+      practiceElapsedMs: 0, practiceStartedAt: 0, practiceTimerId: null, practiceLastCheckpointAt: 0,
       annotationsByQuestion: {}, scratchpadStrokes: [], annotationTool: 'transform',
       annotationColor: '#c36b63', scratchpadOpen: false, scratchpadMaximized: false, scratchpadRect: null,
       examMenuOpen: false
@@ -2730,6 +3416,7 @@
     render();
     persistExamDraft(activeExamSession);
     if (isTimed) startExamTimer();
+    else startPracticeExamStopwatch();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function startSavedQuestionReview(questionId) {
@@ -2740,6 +3427,7 @@
     const savedFlags = getQuestionBookmark(question.id);
 
     if (activeExamSession && !activeExamSession.finished && !activeExamSession.reviewOnly) {
+      pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
     }
@@ -2871,10 +3559,13 @@
       return { question, correct: graded.correct, selected: graded.selected, answered: graded.answered };
     })());
     session.finishedAt = Date.now();
-    const elapsed = Math.max(0, Math.floor((session.finishedAt - (session.startedAt || session.finishedAt)) / 1000));
-    session.elapsedSeconds = session.mode === 'timed'
-      ? Math.min(session.durationMinutes * 60, elapsed)
-      : elapsed;
+    if (session.mode === 'practice') {
+      pausePracticeExamStopwatch(session);
+      session.elapsedSeconds = Math.floor(Math.max(0, Number(session.practiceElapsedMs) || 0) / 1000);
+    } else {
+      const elapsed = Math.max(0, Math.floor((session.finishedAt - (session.startedAt || session.finishedAt)) / 1000));
+      session.elapsedSeconds = Math.min(session.durationMinutes * 60, elapsed);
+    }
     session.reviewVisible = false;
     const details = session.results.map((entry) => {
       const meta = getExamQuestionMeta(entry.question);
@@ -3109,7 +3800,8 @@
       : '';
     const headerActions = (isTimed
       ? '<div class="exam-countdown" id="examCountdown" role="timer" aria-live="off">' + formatExamTime(session.remainingSeconds) + '</div>'
-      : '') + renderExamSessionActionMenu(session);
+      : '<div class="exam-countdown" id="practiceElapsedClock" role="timer" aria-label="เวลาที่ใช้ไปในโหมดฝึก" aria-live="off">' +
+        formatExamTime(Math.floor(getPracticeElapsedMs(session) / 1000)) + '</div>') + renderExamSessionActionMenu(session);
     const questionBookmark = getQuestionBookmark(question.id);
     const questionFlags = '<div class="exam-question-flags">' +
       '<button type="button" class="btn btn-outline btn-small question-bookmark-button ' + (questionBookmark?.isBookmarked ? 'is-active' : '') + '" data-action="question-bookmark-toggle" data-id="' + escapeHTML(question.id) + '" aria-pressed="' + Boolean(questionBookmark?.isBookmarked) + '">' +
@@ -3298,6 +3990,7 @@
           if (event?.cancelable) event.preventDefault();
           canvas.__msfActiveStroke = null;
           persistExamDraft(activeExamSession);
+          schedulePendingCloudRenderFlush(180);
         };
         canvas.addEventListener('pointerup', finishStroke);
         canvas.addEventListener('pointercancel', finishStroke);
@@ -3351,6 +4044,7 @@
           const originY = event.clientY;
           const startLeft = rect.left;
           const startTop = rect.top;
+          dragSurface.__msfActivePointerId = event.pointerId;
           try { dragSurface.setPointerCapture(event.pointerId); } catch (error) {}
           const move = (moveEvent) => {
             const left = Math.max(0, Math.min(Math.max(0, window.innerWidth - rect.width), startLeft + moveEvent.clientX - originX));
@@ -3361,6 +4055,7 @@
             scratchpadPanel.style.bottom = 'auto';
           };
           const end = () => {
+            dragSurface.__msfActivePointerId = undefined;
             dragSurface.removeEventListener('pointermove', move);
             dragSurface.removeEventListener('pointerup', end);
             dragSurface.removeEventListener('pointercancel', end);
@@ -3370,6 +4065,7 @@
               latest.scratchpadRect = { left: finalRect.left, top: finalRect.top, width: finalRect.width, height: finalRect.height };
               persistExamDraft(latest);
             }
+            schedulePendingCloudRenderFlush(180);
           };
           dragSurface.addEventListener('pointermove', move);
           dragSurface.addEventListener('pointerup', end);
@@ -4107,6 +4803,8 @@
     </div>`;
   }
 
+  document.addEventListener('focusout', () => schedulePendingCloudRenderFlush(320));
+
   // Global navigation and event delegation.
   $$('.nav-item[data-page]').forEach((button) => button.addEventListener('click', () => goTo(button.dataset.page)));
   const mobileMenuButton = $('#mobileMenu');
@@ -4117,6 +4815,38 @@
     const isOpen = sidebar.classList.toggle('open');
     mobileMenuButton.setAttribute('aria-expanded', String(isOpen));
   });
+  document.addEventListener('wheel', handleExamDraftFeedWheel, { passive: false });
+  document.addEventListener('touchstart', (event) => {
+    const stage = event.target?.closest?.('.exam-draft-feed-stage');
+    if (!stage || !event.touches?.length || event.touches.length !== 1) {
+      examDraftFeedTouchActive = false;
+      examDraftFeedTouchStartY = null;
+      return;
+    }
+    examDraftFeedTouchActive = true;
+    examDraftFeedTouchStartY = event.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!examDraftFeedTouchActive || examDraftFeedTouchStartY === null || !event.touches?.length) return;
+    const delta = examDraftFeedTouchStartY - event.touches[0].clientY;
+    if (Math.abs(delta) < 12) return;
+    const cards = getExamDraftFeedCards();
+    const currentIndex = cards.findIndex((card) => card.dataset.draftId === String(examDraftActiveId || ''));
+    const direction = delta > 0 ? 1 : -1;
+    const canMove = currentIndex + direction >= 0 && currentIndex + direction < cards.length;
+    if (canMove) event.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchend', (event) => {
+    if (!examDraftFeedTouchActive || examDraftFeedTouchStartY === null || !event.changedTouches?.length) return;
+    const delta = examDraftFeedTouchStartY - event.changedTouches[0].clientY;
+    examDraftFeedTouchActive = false;
+    examDraftFeedTouchStartY = null;
+    if (Math.abs(delta) >= 44) moveExamDraftFeed(delta > 0 ? 1 : -1);
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => {
+    examDraftFeedTouchActive = false;
+    examDraftFeedTouchStartY = null;
+  }, { passive: true });
   document.addEventListener('click', (event) => {
     if (!sidebar.classList.contains('open')) return;
     if (event.target.closest('#sidebar, #mobileMenu')) return;
@@ -4138,8 +4868,15 @@
   });
   window.addEventListener('pagehide', () => {
     if (activeExamSession && !activeExamSession.finished) {
+      pausePracticeExamStopwatch(activeExamSession);
       captureCurrentExamQuestionDraft();
       persistExamDraft(activeExamSession);
+    }
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && currentPage === 'quizgen' &&
+        activeExamSession?.mode === 'practice' && !activeExamSession.finished) {
+      startPracticeExamStopwatch(activeExamSession);
     }
   });
   $('#pageContent').addEventListener('click', (event) => {
@@ -4271,13 +5008,10 @@
       render();
       if (attemptReviewVisible) window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (action === 'exam-draft-toggle') {
-      examDraftCenterCollapsed = !examDraftCenterCollapsed;
-      render();
-    } else if (action === 'exam-draft-details-toggle') {
       const draftId = String(actionButton.dataset.draftId || '');
-      if (examDraftDetailsOpen.has(draftId)) examDraftDetailsOpen.delete(draftId);
-      else examDraftDetailsOpen.add(draftId);
-      render();
+      if (draftId === String(examDraftActiveId || '')) {
+        setExamDraftCardExpanded(draftId, examDraftCenterCollapsed);
+      }
     } else if (action === 'exam-session-resume') {
       resumeSavedExam(actionButton.dataset.draftId || '');
     } else if (action === 'question-bookmark-toggle') {
@@ -4304,12 +5038,16 @@
       const draftId = String(actionButton.dataset.draftId || '');
       const savedDraft = readSavedExamDraft(draftId);
       if (savedDraft && confirm('ต้องการลบร่างข้อสอบ "' + (savedDraft.title || 'ข้อสอบที่ทำค้างไว้') + '" หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้')) {
+        const cleared = clearExamDraft(draftId);
+        if (!cleared) {
+          toast('ไม่พบร่างข้อสอบที่ต้องการลบ · กรุณารีเฟรชหน้าแล้วลองอีกครั้ง');
+          render();
+          return;
+        }
         if (String(activeExamSession?.draftId || '') === String(draftId)) {
           clearExamTimer();
           activeExamSession = null;
         }
-        clearExamDraft(draftId);
-        examDraftDetailsOpen.delete(draftId);
         toast('ลบร่างข้อสอบแล้ว');
         render();
       }
@@ -4446,12 +5184,16 @@
     } else if (action === 'study-card-prev') {
       if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode && activeStudySession.index > 0) {
         stopStudyAutoPlay(activeStudySession);
-        activeStudySession.index -= 1; activeStudySession.flipped = false; render();
+        activeStudySession.index -= 1;
+        activeStudySession.generalIndex = activeStudySession.index;
+        activeStudySession.flipped = false; render();
       }
     } else if (action === 'study-card-next') {
       if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode && activeStudySession.index < activeStudySession.cards.length - 1) {
         stopStudyAutoPlay(activeStudySession);
-        activeStudySession.index += 1; activeStudySession.flipped = false; render();
+        activeStudySession.index += 1;
+        activeStudySession.generalIndex = activeStudySession.index;
+        activeStudySession.flipped = false; render();
       }
     } else if (action === 'study-auto-play-toggle') {
       toggleStudyAutoPlay(activeStudySession);
@@ -4461,14 +5203,25 @@
       if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode) {
         stopStudyAutoPlay(activeStudySession);
         activeStudySession.index = 0;
+        activeStudySession.generalIndex = 0;
         activeStudySession.flipped = false;
         render();
       }
     } else if (action === 'study-test-mode-enter') {
       if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode) {
         stopStudyAutoPlay(activeStudySession);
+        activeStudySession.generalIndex = Math.max(0, Math.min(
+          Number.isInteger(activeStudySession.generalIndex) ? activeStudySession.generalIndex : activeStudySession.index,
+          activeStudySession.cards.length - 1
+        ));
+        activeStudySession.testIndex = Math.max(0, Math.min(
+          Number.isInteger(activeStudySession.testIndex) ? activeStudySession.testIndex : 0,
+          activeStudySession.cards.length - 1
+        ));
         activeStudySession.testMode = true;
+        activeStudySession.index = activeStudySession.testIndex;
         activeStudySession.testMenuOpen = false;
+        activeStudySession.flipped = false;
         render();
       }
     } else if (action === 'study-test-menu-toggle') {
@@ -4496,7 +5249,15 @@
     } else if (action === 'study-test-return-general') {
       if (activeStudySession?.mode === 'flashcards' && activeStudySession.testMode) {
         if (document.fullscreenElement) toggleExamFullscreen();
+        activeStudySession.testIndex = Math.max(0, Math.min(
+          activeStudySession.index,
+          activeStudySession.cards.length - 1
+        ));
         activeStudySession.testMode = false;
+        activeStudySession.index = Math.max(0, Math.min(
+          Number.isInteger(activeStudySession.generalIndex) ? activeStudySession.generalIndex : 0,
+          activeStudySession.cards.length - 1
+        ));
         activeStudySession.testMenuOpen = false;
         activeStudySession.flipped = false;
         render();
@@ -4521,6 +5282,7 @@
           saveState();
           if (session.index >= session.cards.length - 1) session.finished = true;
           else session.index += 1;
+          session.testIndex = session.index;
           session.flipped = false;
           render();
           if (clearedReviewFlag) toast(getQuestionBookmark(card.id)?.isBookmarked
@@ -5219,10 +5981,10 @@
     replaceState(nextState, options = {}) {
       const preserveFlashcardSession = Boolean(options.preserveStudySession && activeStudySession?.mode === 'flashcards');
       const previousStudySession = preserveFlashcardSession ? activeStudySession : null;
-      // Cloud Sync refreshes the application state regularly. Do not let a remote
-      // snapshot dismiss an in-progress QuizGen creation menu or discard its form.
       const preserveQuizGenCreateFlow = currentPage === 'quizgen' &&
         (quizGenCreateMenuOpen || Boolean(quizGenCreateType));
+      const preserveQuizGenUi = Boolean(options.preserveStudySession && currentPage === 'quizgen') ||
+        preserveQuizGenCreateFlow;
       if (preserveQuizGenCreateFlow && quizGenCreateType === 'flashcards') {
         const form = $('#studySetImportForm');
         if (form) {
@@ -5259,17 +6021,20 @@
         }
       }
       const clean = nextState && typeof nextState === 'object' ? nextState : {};
-      state = {
+      const nextAppState = {
         subjects: Array.isArray(clean.subjects) ? clean.subjects : [],
         tasks: Array.isArray(clean.tasks) ? clean.tasks : [],
         questions: Array.isArray(clean.questions) ? clean.questions : [],
         attempts: Array.isArray(clean.attempts) ? clean.attempts : [],
         bookmarks: Array.isArray(clean.bookmarks) ? clean.bookmarks : []
       };
-      if (Array.isArray(clean.exam_drafts)) applyExamDraftFromCloud(clean.exam_drafts);
+      const appDataChanged = stableExamDraftValue(state) !== stableExamDraftValue(nextAppState);
+      state = nextAppState;
+      const examDraftsChanged = Array.isArray(clean.exam_drafts)
+        ? Boolean(applyExamDraftFromCloud(clean.exam_drafts)) : false;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
       catch (error) { console.error('Could not cache cloud data locally:', error); }
-      activeQuiz = null;
+      if (!options.preserveStudySession) activeQuiz = null;
       if (previousStudySession) {
         const questionsById = new Map(state.questions.map((question) => [String(question.id), question]));
         const reboundCards = previousStudySession.cards.map((card) => questionsById.get(String(card.id)));
@@ -5279,10 +6044,10 @@
         } else {
           activeStudySession = null;
         }
-      } else {
+      } else if (!options.preserveStudySession) {
         activeStudySession = null;
       }
-      if (!preserveQuizGenCreateFlow) {
+      if (!preserveQuizGenUi) {
         studySetDraft = null;
         examSetDraft = null;
         quizGenCreateType = '';
@@ -5292,7 +6057,9 @@
         quizGenCardMenu = null;
         quizGenExamLaunchId = '';
       }
-      render();
+      if (appDataChanged || examDraftsChanged) {
+        render({ preserveUi: Boolean(options.preserveStudySession) });
+      }
       autoSubmitExpiredExamDrafts();
       if (activeExamSession?.mode === 'timed' && !activeExamSession.finished && !activeExamSession.timerId && currentPage === 'quizgen') startExamTimer();
     }
