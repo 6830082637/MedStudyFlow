@@ -2662,7 +2662,7 @@
       const id = escapeHTML(record.id);
       const artId = 'edc-' + String(record.id).replace(/[^a-zA-Z0-9_-]/g, '');
       const titleFullSafe = escapeHTML(title);
-      const titleSafe = escapeHTML(truncateExamDraftDisplayTitle(title, 28));
+      const titleSafe = escapeHTML(truncateExamDraftDisplayTitle(title, 22));
       const subjectSafe = escapeHTML(subjectLabel);
       const modeIcon = draft.mode === 'timed'
         ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2.5"/></svg>'
