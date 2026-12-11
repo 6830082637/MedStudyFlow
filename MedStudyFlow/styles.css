@@ -2237,3 +2237,80 @@ html.dark .exam-draft-detail b { color: var(--text-primary); }
   .exam-draft-item-actions { grid-template-columns: 1fr 1fr 1fr; }
   .exam-draft-detail { grid-template-columns: 1fr 1fr; }
 }
+
+
+/* Exam Tools: hide the five tool-control blocks at rest without touching Add Space. */
+.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button):not(:hover):not(:focus-visible):not(:active) {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button):hover,
+.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button):focus-visible,
+.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button):active {
+  border-color: transparent !important;
+  background: color-mix(in srgb, currentColor 10%, transparent) !important;
+  box-shadow: none !important;
+}
+.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active:not(:hover) {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #2f70a9;
+}
+html.dark .exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active:not(:hover) {
+  color: #c6a0e8;
+}
+.exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active:hover {
+  color: #2f70a9;
+}
+html.dark .exam-annotation-toolbar .exam-annotation-tool-button:not(.exam-annotation-space-button).is-active:hover {
+  color: #c6a0e8;
+}
+
+/* Practice stopwatch: shares the exam header rhythm and adapts to both themes. */
+.exam-practice-stopwatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 7px 11px;
+  border: 1px solid #dceafa;
+  border-radius: 10px;
+  background: #edf5ff;
+  color: #527b9f;
+  white-space: nowrap;
+}
+.exam-practice-stopwatch > span {
+  color: #7590a9;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.exam-practice-stopwatch > strong {
+  color: #2d74b4;
+  font: 800 17px Inter, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .6px;
+}
+html.dark .exam-practice-stopwatch {
+  border-color: rgba(198,160,232,.2);
+  background: rgba(198,160,232,.09);
+  color: #c6a0e8;
+}
+html.dark .exam-practice-stopwatch > span {
+  color: #aeb8d2;
+}
+html.dark .exam-practice-stopwatch > strong {
+  color: #c6a0e8;
+}
+@media (max-width: 560px) {
+  .exam-practice-stopwatch {
+    min-height: 36px;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .exam-practice-stopwatch > span { font-size: 8px; }
+  .exam-practice-stopwatch > strong { font-size: 14px; }
+}
