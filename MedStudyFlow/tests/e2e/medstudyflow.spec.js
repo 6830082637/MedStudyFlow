@@ -1560,6 +1560,42 @@ test('Cloud Sync stores and restores multiple independent exam drafts across dev
   }
 });
 
+test('timed Draft Center values show the clock without a duplicate remaining-time prefix', async ({ page }) => {
+  await preparePage(page);
+  const question = {
+    id: '30000000-0000-4000-8000-000000000051',
+    subjectId: '',
+    topic: '__MSF_EXAM__|timed-display|Timed%20Display%20Draft|MCQ',
+    prompt: 'Timed display question?',
+    options: ['A', 'B'],
+    answer: 1,
+    explanation: '',
+    createdAt: 1000
+  };
+  const draftId = '30000000-0000-4000-8000-000000000052';
+  const now = Date.now();
+  const draft = {
+    draftId, setId: 'timed-display', title: 'Timed Display Draft', subjectId: '',
+    questions: [question], answers: [null], answerStatus: [false], results: [null], index: 0,
+    startedAt: now - 10000, savedAt: now, finished: false,
+    mode: 'timed', durationMinutes: 5, deadlineAt: now + 240000
+  };
+  await page.addInitScript(({ item, examDraft, id }) => {
+    localStorage.setItem('medstudyflow-personal-v1', JSON.stringify({
+      subjects: [], tasks: [], questions: [item], attempts: [], bookmarks: []
+    }));
+    localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify([{
+      id, createdAt: examDraft.startedAt, updatedAt: examDraft.savedAt, version: 1, draft: examDraft
+    }]));
+  }, { item: question, examDraft: draft, id: draftId });
+
+  await page.goto('/');
+  await openQuizGen(page);
+  const draftCenter = page.locator('.exam-draft-center');
+  await expect(draftCenter.locator('.time-value')).toHaveText(/^\\d{2}:\\d{2}:\\d{2}$/);
+  await expect(draftCenter).not.toContainText('เหลือเวลา ');
+});
+
 test('expired timed exam drafts are submitted once when the app reopens', async ({ page }) => {
   await preparePage(page);
   const question = {
