@@ -2484,7 +2484,7 @@
       characters = Array.from(segmenter.segment(fullTitle), (part) => part.segment);
     } else {
       // Fallback keeps combining marks attached to their preceding character.
-      characters = fullTitle.match(/\\P{M}\\p{M}*|\\p{M}+/gu) || Array.from(fullTitle);
+      characters = fullTitle.match(/\P{M}\p{M}*|\p{M}+/gu) || Array.from(fullTitle);
     }
     if (characters.length <= maxLength) return fullTitle;
     return characters.slice(0, maxLength).join('').trimEnd() + '…';
