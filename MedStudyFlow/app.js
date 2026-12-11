@@ -2333,7 +2333,10 @@
         content.inert = collapsed;
         content.setAttribute('aria-hidden', String(collapsed));
       }
-      if (summary) summary.setAttribute('aria-hidden', String(!collapsed));
+      if (summary) {
+        summary.setAttribute('aria-hidden', 'false');
+        summary.inert = false;
+      }
       if (toggle) {
         toggle.setAttribute('aria-expanded', String(!collapsed));
         toggle.setAttribute('aria-label', collapsed ? 'ขยายข้อสอบฉบับร่าง' : 'ย่อข้อสอบฉบับร่าง');
@@ -2406,14 +2409,12 @@
     syncExamDraftFeedLayout();
 
     if (summary) {
+      // The single header remains visible and pinned to the card's bottom edge
+      // in both states; only the information content changes visibility.
       summary.style.display = 'flex';
-      summary.style.position = 'absolute';
-      summary.style.left = '0';
-      summary.style.right = '0';
-      summary.style.bottom = '0';
-      summary.style.zIndex = '3';
+      summary.style.zIndex = '4';
       summary.style.pointerEvents = 'none';
-      summary.style.opacity = expanded ? '1' : '0';
+      summary.style.opacity = '1';
     }
     if (content && !expanded) {
       // Keep the outgoing expanded information visible as a non-interactive
@@ -2501,13 +2502,6 @@
           { duration: expanded ? 320 : 250, easing: 'ease-out', fill: 'both' }
         )
       : null;
-    const summaryAnimation = summary
-      ? summary.animate(
-          expanded ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }],
-          { duration: 250, easing: 'ease-out', fill: 'both' }
-        )
-      : null;
-
     let finished = false;
     const completeMorph = () => {
       if (finished) return;
@@ -2516,7 +2510,6 @@
       stageAnimation.cancel();
       trackAnimation.cancel();
       contentAnimation?.cancel();
-      summaryAnimation?.cancel();
       finishMorph();
     };
 
@@ -2699,13 +2692,10 @@
         '<button class="minimize-toggle" type="button" data-action="exam-draft-toggle" data-draft-id="' + id + '" aria-expanded="false" aria-label="ขยายข้อสอบฉบับร่าง" title="ขยาย">' +
         '<svg class="minimize-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg><svg class="expand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' +
         '<div class="collapsed-summary" aria-hidden="true"><div class="collapsed-draft-icon">' + docIcon + '</div>' +
-        '<div class="collapsed-copy"><span class="collapsed-eyebrow">EXAM DRAFT CENTER</span><strong title="' + titleFullSafe + '">' + titleSafe + ' <span>·</span> ' + subjectSafe + '</strong></div>' +
-        '<span class="collapsed-status"><span></span> บันทึกฉบับร่าง</span></div>' +
+        '<div class="collapsed-copy"><span class="collapsed-eyebrow">EXAM DRAFT CENTER</span><strong title="' + titleFullSafe + '"><span class="draft-title-text">' + titleSafe + '</span> <span class="draft-separator">·</span> <span class="draft-subject-text">' + subjectSafe + '</span></strong></div></div>' +
         '<div class="draft-card-content" hidden aria-hidden="true" inert>' +
         '<div class="draft-card-main">' +
-        '<div class="hero-row"><div class="hero-copy"><div class="hero-heading-row"><div class="draft-icon">' + docIcon +
-        '</div><div class="heading-divider" aria-hidden="true"></div><div class="heading-copy"><div class="eyebrow">EXAM DRAFT CENTER</div>' +
-        '<h1 title="' + titleFullSafe + '">' + titleSafe + '</h1><p class="exam-subtitle">' + subjectSafe + ' <span class="subtitle-separator">·</span> บันทึกไว้แล้ว กลับมาทำต่อได้ทุกเมื่อ</p>' +
+        '<div class="hero-row"><div class="hero-copy"><p class="exam-subtitle">บันทึกไว้แล้ว กลับมาทำต่อได้ทุกเมื่อ</p>' +
         '<div class="exam-tags"><span class="tag">' + modeIcon + escapeHTML(modeLabel) + '</span>' +
         '<span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM8 9h8M8 13h5"/></svg>' + total + ' Questions</span></div></div></div></div>' +
         '<div class="hero-illustration" aria-hidden="true">' + illustration + '</div></div>' +
