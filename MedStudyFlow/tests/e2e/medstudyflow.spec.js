@@ -1351,6 +1351,12 @@ test('Exam Draft Center retains multiple unfinished exams independently across r
   expect(longDraftRecord).toBeTruthy();
   expect(secondDraftRecord).toBeTruthy();
   longDraftRecord.draft.title = longDraftTitle;
+  // Make the expected initial card deterministic; production sorts drafts by
+  // updatedAt, so force the second draft to be the newest record for this test.
+  secondDraftRecord.updatedAt = Math.max(
+    Number(longDraftRecord.updatedAt) || 0,
+    Number(secondDraftRecord.updatedAt) || 0
+  ) + 1000;
   await page.evaluate((records) => localStorage.setItem('medstudyflow-exam-drafts-v2', JSON.stringify(records)), initialDrafts);
   await expect(page.locator('.exam-draft-center .exam-draft-item')).toHaveCount(2);
 
