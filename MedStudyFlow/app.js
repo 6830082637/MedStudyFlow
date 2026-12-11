@@ -807,8 +807,10 @@
     const container = $('#pageContent');
     const existingExamDraftCenter = currentPage === 'quizgen'
       ? container.querySelector('.exam-draft-center') : null;
+    // Compare against the state represented by the existing DOM, not the already-mutated
+    // storage state. This is essential when a draft is removed before render() runs.
     const existingExamDraftFingerprint = existingExamDraftCenter
-      ? getExamDraftCenterViewFingerprint() : '';
+      ? String(existingExamDraftCenter.dataset.viewFingerprint || '') : '';
     const preserveUi = Boolean(options.preserveUi || options.flushPending);
     if (options.preserveUi && hasActiveUiInteraction()) {
       pendingCloudRender = true;
@@ -845,9 +847,15 @@
       container.innerHTML = (pages[currentPage] || renderDashboard)();
       const renderedExamDraftCenter = currentPage === 'quizgen'
         ? container.querySelector('.exam-draft-center') : null;
+      const renderedExamDraftFingerprint = renderedExamDraftCenter
+        ? getExamDraftCenterViewFingerprint() : '';
+      if (renderedExamDraftCenter) {
+        renderedExamDraftCenter.dataset.viewFingerprint = renderedExamDraftFingerprint;
+      }
       let reusedExamDraftCenter = false;
       if (existingExamDraftCenter && renderedExamDraftCenter &&
-          existingExamDraftFingerprint === getExamDraftCenterViewFingerprint()) {
+          existingExamDraftFingerprint &&
+          existingExamDraftFingerprint === renderedExamDraftFingerprint) {
         // Reuse the live card, preserving its animations and visual state.
         // Only the surrounding QuizGen library content needs to be refreshed.
         renderedExamDraftCenter.replaceWith(existingExamDraftCenter);
@@ -2646,7 +2654,7 @@
     moveExamDraftFeed(direction);
   }
 
-  function truncateExamDraftDisplayTitle(value, maxLength = 14) {
+  function truncateExamDraftDisplayTitle(value, maxLength = 12) {
     const fullTitle = String(value || '').trim();
     if (!fullTitle) return 'ข้อสอบฉบับร่าง';
 
@@ -2694,7 +2702,7 @@
       const id = escapeHTML(record.id);
       const artId = 'edc-' + String(record.id).replace(/[^a-zA-Z0-9_-]/g, '');
       const titleFullSafe = escapeHTML(title);
-      const titleSafe = escapeHTML(truncateExamDraftDisplayTitle(title, 14));
+      const titleSafe = escapeHTML(truncateExamDraftDisplayTitle(title, 12));
       const subjectSafe = escapeHTML(subjectLabel);
       const modeIcon = draft.mode === 'timed'
         ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2.5"/></svg>'
@@ -4931,11 +4939,16 @@
       const draftId = String(actionButton.dataset.draftId || '');
       const savedDraft = readSavedExamDraft(draftId);
       if (savedDraft && confirm('ต้องการลบร่างข้อสอบ "' + (savedDraft.title || 'ข้อสอบที่ทำค้างไว้') + '" หรือไม่? การลบนี้ไม่สามารถย้อนกลับได้')) {
+        const cleared = clearExamDraft(draftId);
+        if (!cleared) {
+          toast('ไม่พบร่างข้อสอบที่ต้องการลบ · กรุณารีเฟรชหน้าแล้วลองอีกครั้ง');
+          render();
+          return;
+        }
         if (String(activeExamSession?.draftId || '') === String(draftId)) {
           clearExamTimer();
           activeExamSession = null;
         }
-        clearExamDraft(draftId);
         toast('ลบร่างข้อสอบแล้ว');
         render();
       }
