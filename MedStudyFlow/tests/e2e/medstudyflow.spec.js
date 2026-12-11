@@ -1102,38 +1102,56 @@ test('exiting an unfinished Practice Exam returns to QuizGen library and keeps t
   await expect(stopwatch).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
   const stopwatchAppearance = await page.evaluate(() => {
     const clock = document.querySelector('#practiceElapsedClock');
-    const reference = document.createElement('div');
-    reference.className = 'exam-countdown';
-    reference.style.position = 'absolute';
-    reference.style.visibility = 'hidden';
-    document.body.appendChild(reference);
-    const properties = ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'fontVariantNumeric'];
-    const readTypography = (element) => {
-      const style = getComputedStyle(element);
-      return Object.fromEntries(properties.map((property) => [property, style[property]]));
+    const properties = [
+      'display', 'alignItems', 'justifyContent', 'minWidth', 'padding',
+      'borderTopWidth', 'borderTopStyle', 'borderTopColor', 'borderRadius',
+      'backgroundColor', 'boxShadow', 'color', 'fontFamily', 'fontSize',
+      'fontWeight', 'letterSpacing', 'fontVariantNumeric', 'lineHeight', 'whiteSpace'
+    ];
+    const inspectAgainstTimedClock = () => {
+      const reference = document.createElement('div');
+      reference.className = 'exam-countdown';
+      reference.style.position = 'absolute';
+      reference.style.visibility = 'hidden';
+      document.body.appendChild(reference);
+      const readStyle = (element) => {
+        const style = getComputedStyle(element);
+        return Object.fromEntries(properties.map((property) => [property, style[property]]));
+      };
+      const result = { actual: readStyle(clock), timed: readStyle(reference) };
+      reference.remove();
+      return result;
     };
-    const clockStyle = getComputedStyle(clock);
-    const result = {
+    const originalDark = document.documentElement.classList.contains('dark');
+    let light, dark;
+    try {
+      document.documentElement.classList.remove('dark');
+      light = inspectAgainstTimedClock();
+      document.documentElement.classList.add('dark');
+      dark = inspectAgainstTimedClock();
+    } finally {
+      document.documentElement.classList.toggle('dark', originalDark);
+    }
+    return {
       tagName: clock.tagName,
-      typography: readTypography(clock),
-      timedTypography: readTypography(reference),
-      color: clockStyle.color,
-      background: clockStyle.backgroundColor,
-      border: clockStyle.borderWidth,
-      boxShadow: clockStyle.boxShadow,
-      padding: clockStyle.padding,
+      className: clock.className,
+      light,
+      dark,
       hasLabel: Boolean(clock.querySelector('span'))
     };
-    reference.remove();
-    return result;
   });
-  expect(stopwatchAppearance.tagName).toBe('STRONG');
-  expect(stopwatchAppearance.typography).toEqual(stopwatchAppearance.timedTypography);
-  expect(stopwatchAppearance.color).toBe('rgb(0, 0, 0)');
-  expect(stopwatchAppearance.background).toBe('rgba(0, 0, 0, 0)');
-  expect(stopwatchAppearance.border).toBe('0px');
-  expect(stopwatchAppearance.boxShadow).toBe('none');
-  expect(stopwatchAppearance.padding).toBe('0px');
+  expect(stopwatchAppearance.tagName).toBe('DIV');
+  expect(stopwatchAppearance.className).toBe('exam-countdown');
+  expect(stopwatchAppearance.light.actual).toEqual(stopwatchAppearance.light.timed);
+  expect(stopwatchAppearance.dark.actual).toEqual(stopwatchAppearance.dark.timed);
+  expect(stopwatchAppearance.light.actual.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(stopwatchAppearance.dark.actual.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(stopwatchAppearance.light.actual.borderTopWidth).toBe('0px');
+  expect(stopwatchAppearance.dark.actual.borderTopWidth).toBe('0px');
+  expect(stopwatchAppearance.light.actual.boxShadow).toBe('none');
+  expect(stopwatchAppearance.dark.actual.boxShadow).toBe('none');
+  expect(stopwatchAppearance.light.actual.padding).toBe('0px');
+  expect(stopwatchAppearance.dark.actual.padding).toBe('0px');
   expect(stopwatchAppearance.hasLabel).toBe(false);
   const parseClock = (value) => {
     const [hours, minutes, seconds] = value.split(':').map(Number);
