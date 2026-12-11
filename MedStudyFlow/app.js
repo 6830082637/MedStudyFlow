@@ -2919,6 +2919,9 @@
           cardIds: selectedCardIds ? [...selectedCardIds] : null,
           savedQuestionReview: Boolean(options.savedQuestionReview),
           index: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
+          generalIndex: options.startCardId ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
+          testIndex: options.testMode && options.startCardId
+            ? Math.max(0, reviewCards.findIndex((card) => String(card.id) === String(options.startCardId))) : 0,
           flipped: false, knownIds: [],
           reviewedCount: 0, includeAll, dueAtStart: stats.due,
           testMode: Boolean(options.testMode), testMenuOpen: false,
@@ -3007,6 +3010,7 @@
         session.flipped = true;
       } else {
         session.index = (session.index + 1) % session.cards.length;
+        session.generalIndex = session.index;
         session.flipped = false;
       }
       render();
@@ -3030,6 +3034,7 @@
     }
     session.cards = shuffled;
     session.index = Math.min(Math.max(currentIndex, 0), shuffled.length - 1);
+    session.generalIndex = session.index;
     session.flipped = wasFlipped;
     render();
   }
@@ -5179,12 +5184,16 @@
     } else if (action === 'study-card-prev') {
       if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode && activeStudySession.index > 0) {
         stopStudyAutoPlay(activeStudySession);
-        activeStudySession.index -= 1; activeStudySession.flipped = false; render();
+        activeStudySession.index -= 1;
+        activeStudySession.generalIndex = activeStudySession.index;
+        activeStudySession.flipped = false; render();
       }
     } else if (action === 'study-card-next') {
       if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode && activeStudySession.index < activeStudySession.cards.length - 1) {
         stopStudyAutoPlay(activeStudySession);
-        activeStudySession.index += 1; activeStudySession.flipped = false; render();
+        activeStudySession.index += 1;
+        activeStudySession.generalIndex = activeStudySession.index;
+        activeStudySession.flipped = false; render();
       }
     } else if (action === 'study-auto-play-toggle') {
       toggleStudyAutoPlay(activeStudySession);
@@ -5194,14 +5203,25 @@
       if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode) {
         stopStudyAutoPlay(activeStudySession);
         activeStudySession.index = 0;
+        activeStudySession.generalIndex = 0;
         activeStudySession.flipped = false;
         render();
       }
     } else if (action === 'study-test-mode-enter') {
       if (activeStudySession?.mode === 'flashcards' && !activeStudySession.testMode) {
         stopStudyAutoPlay(activeStudySession);
+        activeStudySession.generalIndex = Math.max(0, Math.min(
+          Number.isInteger(activeStudySession.generalIndex) ? activeStudySession.generalIndex : activeStudySession.index,
+          activeStudySession.cards.length - 1
+        ));
+        activeStudySession.testIndex = Math.max(0, Math.min(
+          Number.isInteger(activeStudySession.testIndex) ? activeStudySession.testIndex : 0,
+          activeStudySession.cards.length - 1
+        ));
         activeStudySession.testMode = true;
+        activeStudySession.index = activeStudySession.testIndex;
         activeStudySession.testMenuOpen = false;
+        activeStudySession.flipped = false;
         render();
       }
     } else if (action === 'study-test-menu-toggle') {
@@ -5229,7 +5249,15 @@
     } else if (action === 'study-test-return-general') {
       if (activeStudySession?.mode === 'flashcards' && activeStudySession.testMode) {
         if (document.fullscreenElement) toggleExamFullscreen();
+        activeStudySession.testIndex = Math.max(0, Math.min(
+          activeStudySession.index,
+          activeStudySession.cards.length - 1
+        ));
         activeStudySession.testMode = false;
+        activeStudySession.index = Math.max(0, Math.min(
+          Number.isInteger(activeStudySession.generalIndex) ? activeStudySession.generalIndex : 0,
+          activeStudySession.cards.length - 1
+        ));
         activeStudySession.testMenuOpen = false;
         activeStudySession.flipped = false;
         render();
@@ -5254,6 +5282,7 @@
           saveState();
           if (session.index >= session.cards.length - 1) session.finished = true;
           else session.index += 1;
+          session.testIndex = session.index;
           session.flipped = false;
           render();
           if (clearedReviewFlag) toast(getQuestionBookmark(card.id)?.isBookmarked
