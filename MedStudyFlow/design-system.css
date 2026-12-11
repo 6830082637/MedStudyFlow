@@ -7118,3 +7118,81 @@ html.dark .exam-draft-item,
     transition: none !important;
   }
 }
+
+
+/* Exam Draft Center — horizontal length, natural expanded height and aligned baseline */
+/* Increase horizontal length toward the left while keeping the right edge fixed. */
+.exam-draft-center.exam-draft-floating {
+  right: 22px !important;
+  left: auto !important;
+  width: min(500px, calc(100vw - 32px)) !important;
+  max-width: min(500px, calc(100vw - 32px)) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.exam-draft-center .exam-draft-item {
+  width: 100%;
+  box-sizing: border-box;
+}
+.exam-draft-center .exam-draft-item.is-collapsed {
+  width: 100%;
+}
+@media (max-width: 650px) {
+  .exam-draft-center.exam-draft-floating {
+    right: 16px !important;
+    left: 16px !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+}
+
+/* The fixed bottom edge of the card remains the same in collapsed and expanded
+   states. The information area takes only its natural height unless viewport
+   space is genuinely limited; then just that area scrolls. */
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-content {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto !important;
+  max-height: min(calc(100dvh - 150px), 620px);
+  min-height: 0;
+  overflow: hidden;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main {
+  flex: 0 1 auto;
+  height: auto;
+  max-height: calc(100dvh - 245px);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .hero-row {
+  min-height: 0;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row {
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding: 10px 0 0;
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+}
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row::before,
+.exam-draft-center .exam-draft-item:not(.is-collapsed) .action-row::after {
+  display: none !important;
+  content: none !important;
+}
+@media (max-width: 650px) {
+  .exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-content {
+    height: auto !important;
+    max-height: min(calc(100dvh - 138px), 560px);
+  }
+  .exam-draft-center .exam-draft-item:not(.is-collapsed) .draft-card-main {
+    max-height: calc(100dvh - 225px);
+  }
+}
